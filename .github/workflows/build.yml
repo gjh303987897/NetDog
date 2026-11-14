@@ -27,11 +27,17 @@ jobs:
           go-version: "1.27.4"
           cache-dependency-path: go.sum
 
-      - name: Build
-        run: go build -tags mygo_nowebview -o netcatty-native .
+      - name: Install MyGo
+        run: go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+
+      - name: Build packages
+        run: $(go env GOPATH)/bin/mygo build
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MYGO_WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.MYGO_WINDOWS_CERTIFICATE_PASSWORD }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
           name: netcatty-${{ matrix.os }}
-          path: netcatty-native*
+          path: dist/

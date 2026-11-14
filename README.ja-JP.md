@@ -283,11 +283,8 @@ nix run github:binaricat/Netcatty
 git clone https://github.com/binaricat/Netcatty.git
 cd Netcatty
 
-# 依存関係をインストール
-npm install
-
-# 開発モードを起動（Vite + Electron）
-npm run dev
+# 開発モードを起動
+go run .
 ```
 
 ---
@@ -296,16 +293,11 @@ npm run dev
 # ビルドとパッケージ
 
 ```bash
-# 本番用ビルド
-npm run build
+# ネイティブビルド
+go build -tags mygo_nowebview -o netcatty-native .
 
-# 現在のプラットフォーム用にパッケージ
-npm run pack
-
-# 特定のプラットフォーム用にパッケージ
-npm run pack:mac     # macOS (DMG + ZIP)
-npm run pack:win     # Windows (NSIS インストーラー)
-npm run pack:linux   # Linux (AppImage + DEB + RPM)
+# MyGo CLI をインストールしてパッケージと更新マニフェストをビルド
+mygo build
 ```
 
 ---
@@ -315,14 +307,13 @@ npm run pack:linux   # Linux (AppImage + DEB + RPM)
 
 | カテゴリ | テクノロジー |
 |--------|------------|
-| フレームワーク | Electron 40 |
-| フロントエンド | React 19, TypeScript |
-| ビルドツール | Vite 7 |
-| ターミナル | xterm.js 5 |
-| スタイリング | Tailwind CSS 4 |
-| SSH/SFTP | ssh2, ssh2-sftp-client |
-| PTY | node-pty |
-| アイコン | Lucide React |
+| 言語 | Go |
+| UI | MyGo ネイティブビュー |
+| ターミナル | Ghostty (`plugins/terminal`) |
+| SSH/SFTP | golang.org/x/crypto/ssh, pkg/sftp |
+| シリアル | go.bug.st/serial |
+| 保存 | アトミック JSON + AES-GCM |
+| パッケージ | MyGo CLI |
 
 ---
 

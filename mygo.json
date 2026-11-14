@@ -1,0 +1,17 @@
+{
+  "name": "Netcatty",
+  "slug": "netcatty",
+  "identifier": "app.netcatty.desktop",
+  "version": "0.0.0",
+  "copyright": "Copyright © Netcatty contributors",
+  "publisher": "Netcatty contributors",
+  "license": "GPL-3.0-or-later",
+  "icon": "public/icon.png",
+  "main": ".",
+  "urlSchemes": ["netcatty"],
+  "updates": {
+    "publicKey": "FciQ0isi3mCe3UExZ4iwkFyD6r3mxsYcIWaYJzfkdq8=",
+    "github": "binaricat/Netcatty",
+    "privateKey": "mygo-update.key"
+  }
+}

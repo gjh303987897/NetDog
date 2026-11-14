@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "go run .",
     "build": "go build -tags mygo_nowebview -o netcatty-native .",
+    "package": "mygo build",
     "test": "go test ./...",
     "test:race": "go test -race ./...",
     "vet": "go vet ./...",

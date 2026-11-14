@@ -60,3 +60,37 @@ func TestSettingsPersist(t *testing.T) {
 		t.Fatalf("settings = %+v", restored.Settings)
 	}
 }
+
+func TestSplitLayoutPersists(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts := New().Hosts
+	state := store.State{
+		Hosts:    hosts,
+		Settings: domain.DefaultSettings(),
+		OpenTabs: []domain.Session{
+			{ID: "a", HostID: "local", Title: "Local", Status: domain.SessionConnected},
+			{ID: "b", HostID: "local", Title: "Local", RootID: "a", Status: domain.SessionConnected},
+		},
+		Layouts: map[string]*domain.Pane{"a": {
+			Direction: domain.SplitHorizontal,
+			Children:  []*domain.Pane{{SessionID: "a"}, {SessionID: "b"}},
+		}},
+	}
+	if err := s.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	app := New()
+	if err := app.AttachStore(s); err != nil {
+		t.Fatal(err)
+	}
+	defer app.CloseAll()
+	if len(app.Sessions) != 2 || app.splitTrees["a"] == nil {
+		t.Fatalf("sessions=%d layouts=%+v", len(app.Sessions), app.splitTrees)
+	}
+	if got := domain.PaneSessions(app.splitTrees["a"]); len(got) != 2 {
+		t.Fatalf("panes = %v", got)
+	}
+}

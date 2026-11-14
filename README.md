@@ -20,20 +20,33 @@ terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
 - native window, menus, vault navigation and host search
 - local terminal tabs with Ghostty, title updates and clean shutdown
 - SSH PTY sessions with password, private key or SSH agent authentication
+- Telnet sessions, configurable serial devices, Mosh and ET
+- native split panes with layout restore and close/collapse
 - native SFTP directory browsing and file preview
 - SFTP upload/download with overwrite confirmation
+- resumable SFTP transfer queue and directory transfer
 - real local port-forward tunnels over SSH
 - host-key approval prompts and a dedicated known_hosts file
 - credentials encrypted at rest with AES-GCM
+- migration of legacy Electron `enc:v1` credentials
+- private GitHub Gist sync with three-way merge, local credential preservation and revision restore
+- OpenAI-compatible AI agent with terminal, host and SFTP tools
+- streaming AI responses with terminal-write approval
+- host-rendered plugin tree views with JSON-RPC events
+- SSH monitoring panel for load, memory, disk and processes
+- `netcatty://` deep links, tray integration and signed updates
+- token-protected local CLI for live hosts, terminals and SFTP
+- MCP stdio adapter over the same local control bridge
+- MyGo bundles, installers, update manifests and CI packaging
 - versioned JSON state with atomic writes
 - Netcatty vault export import
 - host create/edit/delete plus keychain, snippets, known hosts, forwards and settings
 - light and dark Netcatty themes
 - accessibility and view tests through `ui.NewTester`
 
-Transfer queues/resume, legacy Netcatty ciphertext migration, sync, AI and
-plugins are the remaining migration work. See
-[`docs/features/native-ui-migration.md`](docs/features/native-ui-migration.md).
+Sync conflict resolution, richer plugin permissions and AI streaming remain
+follow-up work. See
+[`docs/features/remaining-native-migration.md`](docs/features/remaining-native-migration.md).
 
 ## Requirements
 
@@ -71,6 +84,10 @@ The `mygo_nowebview` tag keeps WebView2 out of the Windows binary.
 
 The equivalent npm shortcuts are `npm run dev`, `npm run build`, `npm test`,
 `npm run test:race`, `npm run vet` and `npm run fmt:check`.
+
+Build installers and update manifests with `npm run package` (requires the
+`mygo` CLI). Keep `mygo-update.key` secret and set
+`MYGO_UPDATER_PRIVATE_KEY` in CI.
 
 ## Test
 

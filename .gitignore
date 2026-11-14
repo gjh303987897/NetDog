@@ -30,6 +30,7 @@ Thumbs.db
 node_modules/
 .npm/
 *.log
+mygo-update.key
 
 # Generated assets
 /public/monaco/

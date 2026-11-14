@@ -45,4 +45,37 @@ func TestReadWriteList(t *testing.T) {
 	if info, err := os.Stat(file); err != nil || info.Size() != 5 {
 		t.Fatalf("file stat = %v, %v", info, err)
 	}
+	unused, err := client.OpenUpload(file, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = unused.Close()
+	file2 := filepath.Join(dir, "resume.txt")
+	if err := client.Write(file2, []byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := client.OpenUpload(file2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.Write([]byte("LLO")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := client.Read(file2, 1024)
+	if err != nil || string(resumed) != "heLLO" {
+		t.Fatalf("resumed = %q, %v", resumed, err)
+	}
+	var walked []string
+	if err := client.Walk(dir, func(entry Entry) error {
+		walked = append(walked, entry.Name)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(walked) != 2 {
+		t.Fatalf("walked = %v", walked)
+	}
 }

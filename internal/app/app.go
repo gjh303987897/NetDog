@@ -3,9 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,11 +13,16 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
+	"netcatty/internal/ai"
 	"netcatty/internal/domain"
+	"netcatty/internal/plugins"
 	"netcatty/internal/store"
 	"netcatty/internal/theme"
+	externalTransport "netcatty/internal/transport/external"
+	serialTransport "netcatty/internal/transport/serial"
 	sftptransport "netcatty/internal/transport/sftp"
 	sshTransport "netcatty/internal/transport/ssh"
+	telnetTransport "netcatty/internal/transport/telnet"
 )
 
 // Section identifies a primary vault destination.
@@ -31,6 +34,7 @@ const (
 	SectionSnippets   Section = "snippets"
 	SectionPorts      Section = "port-forwarding"
 	SectionKnownHosts Section = "known-hosts"
+	SectionPlugins    Section = "plugins"
 	SectionSettings   Section = "settings"
 )
 
@@ -38,55 +42,87 @@ const (
 type App struct {
 	Window *mygo.Window
 
-	Section  Section
-	Query    string
-	Selected string
-	Hosts    []domain.Host
-	Sessions []domain.Session
-	Active   string
-	Dark     bool
-	Settings domain.Settings
-	Keys     []domain.SSHKey
-	Snippets []domain.Snippet
-	Known    []domain.KnownHost
-	Ports    []domain.PortForward
+	Section    Section
+	Query      string
+	Selected   string
+	Hosts      []domain.Host
+	Sessions   []domain.Session
+	Active     string
+	splitTrees map[string]*domain.Pane
+	Dark       bool
+	Settings   domain.Settings
+	Keys       []domain.SSHKey
+	Snippets   []domain.Snippet
+	Known      []domain.KnownHost
+	Ports      []domain.PortForward
 
 	portMu     sync.Mutex
 	portRuns   map[string]*portRuntime
 	portStatus map[string]string
 	portErrors map[string]string
 
-	confirmCloseID string
-	nextSession    atomic.Uint64
-	terminals      map[string]*terminal.Terminal
-	themeDark      bool
-	theme          *ui.Theme
-	colors         theme.Palette
-	store          *store.Store
-	saveErr        error
-	hostEditor     bool
-	editingHost    string
-	hostDraft      domain.Host
-	hostTestStatus string
-	hostTesting    bool
-	keyEditor      bool
-	editingKey     string
-	keyDraft       domain.SSHKey
-	keyErr         string
-	portEditor     bool
-	editingPort    string
-	portDraft      domain.PortForward
-	portErr        string
-	knownHostsPath string
-	sftpOpen       bool
-	sftpClient     *sftptransport.Client
-	sftpPath       string
-	sftpEntries    []sftptransport.Entry
-	sftpSelected   string
-	sftpPreview    string
-	sftpError      string
-	sftpNotice     string
-	sftpLoading    bool
+	confirmCloseID  string
+	stateMu         sync.Mutex
+	inView          atomic.Bool
+	nextSession     atomic.Uint64
+	terminals       map[string]*terminal.Terminal
+	sessionConns    map[string]*sshTransport.Conn
+	themeDark       bool
+	theme           *ui.Theme
+	colors          theme.Palette
+	store           *store.Store
+	saveErr         error
+	notice          string
+	hostEditor      bool
+	editingHost     string
+	hostDraft       domain.Host
+	hostTestStatus  string
+	hostTesting     bool
+	keyEditor       bool
+	editingKey      string
+	keyDraft        domain.SSHKey
+	keyErr          string
+	portEditor      bool
+	editingPort     string
+	portDraft       domain.PortForward
+	portErr         string
+	knownHostsPath  string
+	sftpOpen        bool
+	sftpClient      *sftptransport.Client
+	sftpPath        string
+	sftpEntries     []sftptransport.Entry
+	sftpSelected    string
+	sftpSelectedDir bool
+	sftpPreview     string
+	sftpError       string
+	sftpNotice      string
+	sftpLoading     bool
+	transferMu      sync.Mutex
+	transfers       []domain.Transfer
+	nextTransfer    atomic.Uint64
+	transferStop    chan struct{}
+	transferWake    chan struct{}
+	syncMu          sync.Mutex
+	syncStatus      string
+	syncError       string
+	syncing         bool
+	syncStop        chan struct{}
+	aiMu            sync.Mutex
+	aiOpen          bool
+	aiRunning       bool
+	aiMessages      []ai.Message
+	aiPrompt        string
+	aiStop          chan struct{}
+	Plugins         *plugins.Manager
+	updateMu        sync.Mutex
+	updateStatus    string
+	pendingUpdate   *mygo.Update
+	monitorMu       sync.Mutex
+	monitorOpen     bool
+	monitorData     map[string][]monitorRow
+	monitorStop     map[string]chan struct{}
+	pluginViews     map[string]*pluginView
+	bridge          *bridge
 }
 
 // New returns a shell seeded with representative vault data.
@@ -114,10 +150,17 @@ func New() *App {
 			domain.NormalizeHost(domain.Host{ID: "lab-1", Label: "Home Lab", Hostname: "192.168.1.20", Username: "admin", Group: "Lab", Protocol: domain.ProtocolSSH}),
 			domain.NormalizeHost(domain.Host{ID: "local", Label: "Local Terminal", Hostname: "localhost", Username: "local", Group: "Local", Protocol: domain.ProtocolLocal}),
 		},
-		terminals:  make(map[string]*terminal.Terminal),
-		portRuns:   make(map[string]*portRuntime),
-		portStatus: make(map[string]string),
-		portErrors: make(map[string]string),
+		terminals:    make(map[string]*terminal.Terminal),
+		sessionConns: make(map[string]*sshTransport.Conn),
+		splitTrees:   make(map[string]*domain.Pane),
+		portRuns:     make(map[string]*portRuntime),
+		portStatus:   make(map[string]string),
+		portErrors:   make(map[string]string),
+		transferStop: make(chan struct{}),
+		transferWake: make(chan struct{}, 1),
+		monitorData:  make(map[string][]monitorRow),
+		monitorStop:  make(map[string]chan struct{}),
+		pluginViews:  make(map[string]*pluginView),
 	}
 }
 
@@ -134,6 +177,10 @@ func (a *App) VisibleHosts() []domain.Host {
 
 // OpenHost creates a native terminal session for a host.
 func (a *App) OpenHost(host domain.Host) {
+	if !a.inView.Load() {
+		a.stateMu.Lock()
+		defer a.stateMu.Unlock()
+	}
 	host = a.resolveHostCredentials(host)
 	id := fmt.Sprintf("session-%d", a.nextSession.Add(1))
 	session := domain.NormalizeSession(domain.Session{
@@ -145,14 +192,93 @@ func (a *App) OpenHost(host domain.Host) {
 	})
 	a.Sessions = append(a.Sessions, session)
 	a.Active = id
+	a.startHostSession(id, host)
+	a.persist()
+}
 
-	if host.Protocol != domain.ProtocolLocal {
+func (a *App) startHostSession(id string, host domain.Host) {
+	switch host.Protocol {
+	case domain.ProtocolLocal:
+		a.createLocalTerminal(id)
+	case domain.ProtocolTelnet:
+		go a.openTelnetSession(id, host)
+	case domain.ProtocolSerial:
+		go a.openSerialSession(id, host)
+	case domain.ProtocolMosh:
+		go a.openExternalSession(id, host, domain.ProtocolMosh)
+	case domain.ProtocolET:
+		go a.openExternalSession(id, host, domain.ProtocolET)
+	default:
 		go a.openRemoteSession(id, host)
-		a.persist()
+	}
+}
+
+func (a *App) openExternalSession(id string, host domain.Host, protocol domain.Protocol) {
+	var command externalTransport.Command
+	var err error
+	if protocol == domain.ProtocolMosh {
+		command, err = externalTransport.BuildMosh(host)
+	} else {
+		command, err = externalTransport.BuildET(host)
+	}
+	if err != nil {
+		a.update(func() { a.setSessionError(id, err.Error()) })
 		return
 	}
-	a.createLocalTerminal(id)
-	a.persist()
+	a.update(func() {
+		options := a.terminalOptions()
+		options.Command = append([]string{command.Path}, command.Args...)
+		options.OnTitle = func(title string) { a.update(func() { a.renameSession(id, title) }) }
+		options.OnExit = func(code int) { a.update(func() { a.setSessionClosed(id, code) }) }
+		term, err := terminal.New(options)
+		if err != nil {
+			a.setSessionError(id, err.Error())
+			return
+		}
+		a.terminals[id] = term
+		a.setSessionStatus(id, domain.SessionConnected)
+	})
+}
+
+// SplitSession splits a pane and opens the same host beside it.
+func (a *App) SplitSession(id string, direction domain.SplitDirection) {
+	if !a.inView.Load() {
+		a.stateMu.Lock()
+		defer a.stateMu.Unlock()
+	}
+	session, ok := a.session(id)
+	if !ok {
+		return
+	}
+	var host domain.Host
+	for _, candidate := range a.Hosts {
+		if candidate.ID == session.HostID {
+			host = candidate
+			break
+		}
+	}
+	rootID := session.RootID
+	if rootID == "" {
+		rootID = session.ID
+	}
+	root := a.splitTrees[rootID]
+	if root == nil {
+		root = &domain.Pane{SessionID: rootID}
+		a.splitTrees[rootID] = root
+	}
+	newID := fmt.Sprintf("session-%d", a.nextSession.Add(1))
+	if !domain.SplitPane(&root, id, newID, direction) {
+		return
+	}
+	a.splitTrees[rootID] = root
+	child := domain.NormalizeSession(domain.Session{
+		ID: newID, HostID: host.ID, Title: host.Label, RootID: rootID,
+		Status: domain.SessionConnecting, Local: host.Protocol == domain.ProtocolLocal,
+	})
+	a.Sessions = append(a.Sessions, child)
+	a.Active = newID
+	a.startHostSession(newID, host)
+	_ = a.persist()
 }
 
 func (a *App) createLocalTerminal(id string) {
@@ -179,13 +305,53 @@ func (a *App) createLocalTerminal(id string) {
 func (a *App) openRemoteSession(id string, host domain.Host) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	conn, err := sshTransport.DialWithApproval(ctx, host, a.knownHostsPath, a.Settings.VerifyHostKeys, a.approveHostKey)
+	a.stateMu.Lock()
+	knownHosts := a.knownHostsPath
+	verify := a.Settings.VerifyHostKeys
+	a.stateMu.Unlock()
+	conn, err := sshTransport.DialWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
 	if err != nil {
 		a.update(func() {
 			a.setSessionError(id, err.Error())
 		})
 		return
 	}
+	a.stateMu.Lock()
+	a.sessionConns[id] = conn
+	a.stateMu.Unlock()
+	a.openConnection(id, conn)
+}
+
+func (a *App) openTelnetSession(id string, host domain.Host) {
+	address, err := telnetTransport.Address(host.Hostname, host.Port)
+	if err != nil {
+		a.update(func() { a.setSessionError(id, err.Error()) })
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	conn, err := telnetTransport.Dial(ctx, address)
+	if err != nil {
+		a.update(func() { a.setSessionError(id, err.Error()) })
+		return
+	}
+	a.openConnection(id, conn)
+}
+
+func (a *App) openSerialSession(id string, host domain.Host) {
+	conn, err := serialTransport.Dial(context.Background(), host)
+	if err != nil {
+		a.update(func() { a.setSessionError(id, err.Error()) })
+		return
+	}
+	a.openConnection(id, conn)
+}
+
+func (a *App) openConnection(id string, conn interface {
+	Read([]byte) (int, error)
+	Write([]byte) (int, error)
+	Close() error
+}) {
 	a.update(func() {
 		options := a.terminalOptions()
 		options.Conn = conn
@@ -263,6 +429,45 @@ func (a *App) OpenLocalTerminal() {
 
 // CloseSession closes a native terminal and chooses the nearest remaining tab.
 func (a *App) CloseSession(id string) {
+	if !a.inView.Load() {
+		a.stateMu.Lock()
+		defer a.stateMu.Unlock()
+	}
+	session, found := a.session(id)
+	if !found {
+		return
+	}
+	if session.RootID != "" {
+		root := a.splitTrees[session.RootID]
+		next, removed := domain.RemovePane(root, id)
+		if removed {
+			if next == nil || next.Leaf() {
+				delete(a.splitTrees, session.RootID)
+			} else {
+				a.splitTrees[session.RootID] = next
+			}
+			a.closeTerminal(id)
+			a.removeSession(id)
+			if a.Active == id {
+				if remaining := domain.PaneSessions(next); len(remaining) > 0 {
+					a.Active = remaining[0]
+				} else {
+					a.Active = session.RootID
+				}
+			}
+			_ = a.persist()
+		}
+		return
+	}
+	if root := a.splitTrees[id]; root != nil {
+		for _, childID := range domain.PaneSessions(root) {
+			if childID != id {
+				a.closeTerminal(childID)
+				a.removeSession(childID)
+			}
+		}
+		delete(a.splitTrees, id)
+	}
 	index := -1
 	for i := range a.Sessions {
 		if a.Sessions[i].ID == id {
@@ -273,10 +478,7 @@ func (a *App) CloseSession(id string) {
 	if index < 0 {
 		return
 	}
-	if term := a.terminals[id]; term != nil {
-		term.Close()
-		delete(a.terminals, id)
-	}
+	a.closeTerminal(id)
 	a.Sessions = append(a.Sessions[:index], a.Sessions[index+1:]...)
 	if a.Active == id {
 		switch {
@@ -288,18 +490,48 @@ func (a *App) CloseSession(id string) {
 			a.Active = a.Sessions[index].ID
 		}
 	}
+	_ = a.persist()
+}
+
+func (a *App) closeTerminal(id string) {
+	a.stopMonitor(id)
+	delete(a.sessionConns, id)
+	if term := a.terminals[id]; term != nil {
+		delete(a.terminals, id)
+		go term.Close()
+	}
+}
+
+func (a *App) removeSession(id string) {
+	for i := range a.Sessions {
+		if a.Sessions[i].ID == id {
+			a.Sessions = append(a.Sessions[:i], a.Sessions[i+1:]...)
+			return
+		}
+	}
 }
 
 // CloseAll releases every terminal when the window goes away.
 func (a *App) CloseAll() {
+	if !a.inView.Load() {
+		a.stateMu.Lock()
+		defer a.stateMu.Unlock()
+	}
 	a.CloseSFTP()
 	a.StopAllPortForwards()
+	a.StopAutoSync()
+	a.StopBridge()
+	if a.Plugins != nil {
+		a.Plugins.StopAll()
+	}
 	for id, term := range a.terminals {
-		term.Close()
 		delete(a.terminals, id)
+		delete(a.sessionConns, id)
+		go term.Close()
 	}
 	a.Sessions = nil
 	a.Active = ""
+	a.splitTrees = make(map[string]*domain.Pane)
 }
 
 // BeginNewHost opens an empty host editor.
@@ -651,10 +883,18 @@ func (a *App) OpenSFTP(hostID string) {
 	a.sftpLoading = true
 	a.sftpError = ""
 	a.sftpPreview = ""
+	a.transferMu.Lock()
+	a.transferStop = make(chan struct{})
+	a.transferWake = make(chan struct{}, 1)
+	a.transferMu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		client, err := sftptransport.DialWithApproval(ctx, host, a.knownHostsPath, a.Settings.VerifyHostKeys, a.approveHostKey)
+		a.stateMu.Lock()
+		knownHosts := a.knownHostsPath
+		verify := a.Settings.VerifyHostKeys
+		a.stateMu.Unlock()
+		client, err := sftptransport.DialWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
 		if err != nil {
 			a.update(func() {
 				a.sftpLoading = false
@@ -674,12 +914,19 @@ func (a *App) OpenSFTP(hostID string) {
 		a.update(func() {
 			a.sftpClient = client
 			a.loadSFTP(home)
+			a.startTransferWorker(client)
 		})
 	}()
 }
 
 // CloseSFTP closes the file browser and its transport.
 func (a *App) CloseSFTP() {
+	a.transferMu.Lock()
+	if a.transferStop != nil {
+		close(a.transferStop)
+		a.transferStop = nil
+	}
+	a.transferMu.Unlock()
 	if a.sftpClient != nil {
 		_ = a.sftpClient.Close()
 	}
@@ -688,6 +935,7 @@ func (a *App) CloseSFTP() {
 	a.sftpPath = ""
 	a.sftpEntries = nil
 	a.sftpSelected = ""
+	a.sftpSelectedDir = false
 	a.sftpPreview = ""
 	a.sftpError = ""
 	a.sftpNotice = ""
@@ -706,6 +954,7 @@ func (a *App) SFTPUp() {
 func (a *App) SFTPOpen(entry sftptransport.Entry) {
 	if entry.Dir {
 		a.sftpSelected = ""
+		a.sftpSelectedDir = false
 		a.loadSFTP(entry.Path)
 		return
 	}
@@ -715,6 +964,7 @@ func (a *App) SFTPOpen(entry sftptransport.Entry) {
 		return
 	}
 	a.sftpSelected = entry.Path
+	a.sftpSelectedDir = false
 	a.sftpPreview = string(data)
 	a.sftpError = ""
 }
@@ -737,6 +987,7 @@ func (a *App) loadSFTP(dir string) {
 			a.sftpError = ""
 			a.sftpNotice = ""
 			a.sftpSelected = ""
+			a.sftpSelectedDir = false
 			a.sftpPreview = ""
 		})
 	}()
@@ -749,62 +1000,47 @@ func (a *App) SFTPRefresh() {
 	}
 }
 
-// SFTPUpload asks for a local file and copies it into the current directory.
+// SFTPUpload asks for local files and queues them into the current directory.
 func (a *App) SFTPUpload() {
 	if a.sftpClient == nil || a.sftpPath == "" {
 		return
 	}
 	dir := a.sftpPath
-	client := a.sftpClient
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent: a.Window,
-			Title:  "Upload to " + dir,
+			Parent:   a.Window,
+			Title:    "Upload to " + dir,
+			Multiple: true,
 		})
 		if err != nil {
 			a.setSFTPError(err)
 			return
 		}
-		if len(paths) == 0 {
-			return
-		}
-		local := paths[0]
-		data, err := os.ReadFile(local)
-		if err != nil {
-			a.setSFTPError(err)
-			return
-		}
-		remote := path.Join(dir, filepath.Base(local))
-		if client.Exists(remote) {
-			result, dialogErr := mygo.Dialog.Message(mygo.MessageOptions{
-				Parent:  a.Window,
-				Type:    mygo.MessageQuestion,
-				Title:   "Replace remote file?",
-				Message: remote + " already exists.",
-				Buttons: []string{"Replace", "Cancel"},
-			})
-			if dialogErr != nil {
-				a.setSFTPError(dialogErr)
-				return
-			}
-			if result.Button != 0 {
-				return
-			}
-		}
-		a.update(func() { a.sftpLoading = true })
-		if err := client.Write(remote, data); err != nil {
-			a.setSFTPError(err)
-			return
-		}
-		a.update(func() {
-			a.sftpLoading = false
-			a.sftpNotice = fmt.Sprintf("Uploaded %s", filepath.Base(local))
-		})
-		a.loadSFTP(dir)
+		a.QueueUpload(paths, dir)
 	}()
 }
 
-// SFTPDownload asks for a local destination and saves the selected file.
+// SFTPUploadFolder asks for a local folder and queues it recursively.
+func (a *App) SFTPUploadFolder() {
+	if a.sftpClient == nil || a.sftpPath == "" {
+		return
+	}
+	dir := a.sftpPath
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:    a.Window,
+			Title:     "Upload folder to " + dir,
+			Directory: true,
+		})
+		if err != nil {
+			a.setSFTPError(err)
+			return
+		}
+		a.QueueUpload(paths, dir)
+	}()
+}
+
+// SFTPDownload asks for a destination and queues the selected entry.
 func (a *App) SFTPDownload() {
 	if a.sftpClient == nil || a.sftpSelected == "" {
 		return
@@ -812,6 +1048,21 @@ func (a *App) SFTPDownload() {
 	remote := a.sftpSelected
 	client := a.sftpClient
 	go func() {
+		if a.sftpSelectedDir {
+			target, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Parent:    a.Window,
+				Title:     "Download " + path.Base(remote),
+				Directory: true,
+			})
+			if err != nil {
+				a.setSFTPError(err)
+				return
+			}
+			if len(target) > 0 {
+				a.QueueDownloadDir(client, remote, target[0])
+			}
+			return
+		}
 		target, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      a.Window,
 			Title:       "Download " + path.Base(remote),
@@ -821,23 +1072,9 @@ func (a *App) SFTPDownload() {
 			a.setSFTPError(err)
 			return
 		}
-		if target == "" {
-			return
+		if target != "" {
+			a.QueueDownload(remote, target)
 		}
-		a.update(func() { a.sftpLoading = true })
-		data, err := client.Read(remote, 64<<20)
-		if err != nil {
-			a.setSFTPError(err)
-			return
-		}
-		if err := os.WriteFile(target, data, 0o644); err != nil {
-			a.setSFTPError(err)
-			return
-		}
-		a.update(func() {
-			a.sftpLoading = false
-			a.sftpNotice = fmt.Sprintf("Downloaded %s", path.Base(remote))
-		})
 	}()
 }
 
@@ -850,7 +1087,23 @@ func (a *App) setSFTPError(err error) {
 
 // SelectSession changes the active terminal tab.
 func (a *App) SelectSession(id string) {
+	previous := a.Active
 	a.Active = id
+	if a.MonitorOpen() {
+		if previous != "" {
+			a.stopMonitor(previous)
+		}
+		a.StartMonitor(id)
+	}
+}
+
+func (a *App) session(id string) (domain.Session, bool) {
+	for _, session := range a.Sessions {
+		if session.ID == id {
+			return session, true
+		}
+	}
+	return domain.Session{}, false
 }
 
 func (a *App) renameSession(id, title string) {
@@ -867,12 +1120,28 @@ func (a *App) renameSession(id, title string) {
 }
 
 func (a *App) update(fn func()) {
+	if a.Window == nil && !mygo.App.IsReady() {
+		a.stateMu.Lock()
+		defer a.stateMu.Unlock()
+		fn()
+		return
+	}
 	mygo.RunOnMain(func() {
+		a.stateMu.Lock()
+		defer a.stateMu.Unlock()
 		fn()
 		if a.Window != nil {
 			a.Window.Invalidate()
 		}
 	})
+}
+
+func (a *App) lockStateIfNeeded() func() {
+	if a.inView.Load() {
+		return func() {}
+	}
+	a.stateMu.Lock()
+	return a.stateMu.Unlock
 }
 
 // AttachStore restores persisted state and enables saving.
@@ -891,13 +1160,51 @@ func (a *App) AttachStore(s *store.Store) error {
 		a.Snippets = state.Snippets
 		a.Known = state.Known
 		a.Ports = state.Ports
+		if state.Settings.RestoreSessions && len(state.OpenTabs) > 0 {
+			a.Sessions = state.OpenTabs
+			a.splitTrees = state.Layouts
+			if a.splitTrees == nil {
+				a.splitTrees = make(map[string]*domain.Pane)
+			}
+			a.Active = a.Sessions[0].ID
+			for _, session := range a.Sessions {
+				if session.RootID == "" {
+					a.Active = session.ID
+					break
+				}
+			}
+			for i := range a.Sessions {
+				a.Sessions[i].Status = domain.SessionConnecting
+				a.Sessions[i].Error = ""
+				a.Sessions[i].ExitCode = nil
+			}
+		}
 	}
-	return a.persist()
+	a.StartAutoSync()
+	if err := a.persist(); err != nil {
+		return err
+	}
+	if len(a.Sessions) > 0 {
+		for _, session := range append([]domain.Session(nil), a.Sessions...) {
+			for _, host := range a.Hosts {
+				if host.ID == session.HostID {
+					a.startHostSession(session.ID, host)
+					break
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // SetKnownHostsPath sets the OpenSSH known_hosts file used for verification.
 func (a *App) SetKnownHostsPath(path string) {
 	a.knownHostsPath = path
+}
+
+// SetPlugins attaches the process plugin runtime.
+func (a *App) SetPlugins(manager *plugins.Manager) {
+	a.Plugins = manager
 }
 
 func (a *App) approveHostKey(hostname, keyType, fingerprint string) bool {
@@ -949,6 +1256,8 @@ func (a *App) persist() error {
 		Snippets: a.Snippets,
 		Known:    a.Known,
 		Ports:    a.Ports,
+		OpenTabs: append([]domain.Session(nil), a.Sessions...),
+		Layouts:  a.splitTrees,
 	})
 	a.saveErr = err
 	return err
@@ -965,5 +1274,11 @@ func (a *App) appearance(dark bool) (*ui.Theme, theme.Palette) {
 
 // View renders the full application window.
 func (a *App) View(c *ui.Context) {
+	a.stateMu.Lock()
+	a.inView.Store(true)
+	defer func() {
+		a.inView.Store(false)
+		a.stateMu.Unlock()
+	}()
 	a.shell(c)
 }

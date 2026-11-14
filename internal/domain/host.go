@@ -13,6 +13,8 @@ const (
 	ProtocolLocal  Protocol = "local"
 	ProtocolTelnet Protocol = "telnet"
 	ProtocolSerial Protocol = "serial"
+	ProtocolMosh   Protocol = "mosh"
+	ProtocolET     Protocol = "et"
 )
 
 // Host is the native counterpart of the persisted Netcatty host.
@@ -36,6 +38,11 @@ type Host struct {
 	Password   string `json:"password,omitempty"`
 	PrivateKey string `json:"privateKey,omitempty"`
 	Passphrase string `json:"passphrase,omitempty"`
+	BaudRate   int    `json:"baudRate,omitempty"`
+	DataBits   int    `json:"dataBits,omitempty"`
+	StopBits   int    `json:"stopBits,omitempty"`
+	Parity     string `json:"parity,omitempty"`
+	ETPort     int    `json:"etPort,omitempty"`
 }
 
 // NormalizeHost returns a host with the defaults applied by the React vault.
@@ -51,6 +58,25 @@ func NormalizeHost(host Host) Host {
 	}
 	if host.Protocol == ProtocolSSH && host.Port == 0 {
 		host.Port = 22
+	}
+	if host.Protocol == ProtocolSerial {
+		if host.BaudRate <= 0 {
+			host.BaudRate = 115200
+		}
+		if host.DataBits < 5 || host.DataBits > 8 {
+			host.DataBits = 8
+		}
+		if host.StopBits != 1 && host.StopBits != 2 {
+			host.StopBits = 1
+		}
+		switch host.Parity {
+		case "none", "odd", "even", "mark", "space":
+		default:
+			host.Parity = "none"
+		}
+	}
+	if host.Protocol == ProtocolET && host.ETPort == 0 {
+		host.ETPort = 2022
 	}
 	if host.Label == "" {
 		host.Label = host.Hostname

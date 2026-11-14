@@ -32,14 +32,20 @@ Done:
 4. Versioned atomic state persistence and Netcatty host export import.
 5. SFTP upload/download, port-forward runtimes and host-key approval.
 6. Machine-bound AES-GCM credential storage.
-7. Native-only build and CI checks.
+7. Legacy Electron `enc:v1` decryption and migration.
+8. Resumable SFTP queue and directory transfer.
+9. Gist sync, OpenAI-compatible agent and process plugins.
+10. Deep links, tray, signed updates and MyGo packaging.
+11. Telnet, serial, split panes, monitoring and plugin tree views.
+12. AI streaming/approval and three-way sync conflict handling.
+13. Native-only build and CI checks.
 
 Next:
 
-1. Migrate legacy Netcatty `enc:v1` ciphertext.
-2. Add SFTP transfer queues, resume and directory transfer.
-3. Add sync, AI and plugin surfaces.
-4. Move deep links, tray, auto-update and packaging to the MyGo CLI.
+1. Add Mosh/ET sessions and split-layout persistence.
+2. Add sync revision history.
+3. Expand plugin permissions, assets and view hosting.
+4. Work through [`remaining-native-migration.md`](remaining-native-migration.md).
 
 ## Checks
 

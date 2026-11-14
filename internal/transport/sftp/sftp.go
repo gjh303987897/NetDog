@@ -111,6 +111,75 @@ func (c *Client) Exists(remotePath string) bool {
 	return err == nil
 }
 
+// StatSize returns a remote file size.
+func (c *Client) StatSize(remotePath string) (int64, error) {
+	info, err := c.sftp.Stat(remotePath)
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
+}
+
+// MkdirAll creates a remote directory tree.
+func (c *Client) MkdirAll(remotePath string) error {
+	return c.sftp.MkdirAll(remotePath)
+}
+
+// OpenUpload opens a remote file for writing at offset.
+func (c *Client) OpenUpload(remotePath string, offset int64) (io.WriteCloser, error) {
+	flags := os.O_WRONLY | os.O_CREATE
+	if offset == 0 {
+		flags |= os.O_TRUNC
+	}
+	file, err := c.sftp.OpenFile(remotePath, flags)
+	if err != nil {
+		return nil, err
+	}
+	if offset > 0 {
+		if _, err := file.Seek(offset, io.SeekStart); err != nil {
+			file.Close()
+			return nil, err
+		}
+	}
+	return file, nil
+}
+
+// OpenDownload opens a remote file for reading at offset.
+func (c *Client) OpenDownload(remotePath string, offset int64) (io.ReadCloser, error) {
+	file, err := c.sftp.Open(remotePath)
+	if err != nil {
+		return nil, err
+	}
+	if offset > 0 {
+		if _, err := file.Seek(offset, io.SeekStart); err != nil {
+			file.Close()
+			return nil, err
+		}
+	}
+	return file, nil
+}
+
+// Walk calls fn for every remote entry under root.
+func (c *Client) Walk(root string, fn func(Entry) error) error {
+	walker := c.sftp.Walk(root)
+	for walker.Step() {
+		if err := walker.Err(); err != nil {
+			return err
+		}
+		remotePath := walker.Path()
+		if remotePath == root {
+			continue
+		}
+		info := walker.Stat()
+		if err := fn(Entry{
+			Name: info.Name(), Path: remotePath, Dir: info.IsDir(), Size: info.Size(), Mode: info.Mode(), ModTime: info.ModTime(),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Close releases SFTP and SSH.
 func (c *Client) Close() error {
 	_ = c.sftp.Close()

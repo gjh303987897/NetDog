@@ -19,6 +19,7 @@ type Session struct {
 	ID       string        `json:"id"`
 	HostID   string        `json:"hostId"`
 	Title    string        `json:"title"`
+	RootID   string        `json:"rootId,omitempty"`
 	Status   SessionStatus `json:"status"`
 	Local    bool          `json:"local,omitempty"`
 	ExitCode *int          `json:"exitCode,omitempty"`

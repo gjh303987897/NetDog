@@ -1,0 +1,65 @@
+package app
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"netcatty/internal/domain"
+)
+
+// HandleDeepLink opens the resource named by a netcatty:// URL.
+func (a *App) HandleDeepLink(raw string) {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "netcatty" {
+		a.notice = "Invalid link: " + raw
+		a.refresh()
+		return
+	}
+	target := strings.Trim(parsed.Host+parsed.Path, "/")
+	switch parsed.Host {
+	case "settings":
+		a.Section = SectionSettings
+	case "plugins":
+		a.Section = SectionPlugins
+	case "host":
+		id := parsed.Query().Get("id")
+		if id == "" {
+			id = strings.TrimPrefix(parsed.Path, "/")
+		}
+		a.openLinkedHost(id, false)
+	case "sftp":
+		id := parsed.Query().Get("id")
+		if id == "" {
+			id = strings.TrimPrefix(parsed.Path, "/")
+		}
+		a.openLinkedHost(id, true)
+	case "new":
+		a.OpenLocalTerminal()
+	default:
+		a.notice = "Unknown link: " + target
+	}
+	a.refresh()
+}
+
+func (a *App) openLinkedHost(id string, sftp bool) {
+	if id == "" {
+		a.notice = "Link has no host ID"
+		return
+	}
+	for _, host := range a.Hosts {
+		if host.ID != id {
+			continue
+		}
+		a.Section = SectionHosts
+		a.Selected = id
+		if sftp && host.Protocol != domain.ProtocolLocal {
+			a.OpenSFTP(id)
+		} else {
+			a.OpenHost(host)
+		}
+		a.notice = fmt.Sprintf("Opened %s", host.Label)
+		return
+	}
+	a.notice = "Host not found: " + id
+}

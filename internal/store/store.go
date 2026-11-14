@@ -6,26 +6,37 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
+	"time"
 
 	"netcatty/internal/domain"
 )
 
+// Revision is a saved sync snapshot.
+type Revision struct {
+	Name string
+	Time time.Time
+}
+
 const (
-	currentVersion = 2
+	currentVersion = 3
 	fileName       = "vault.json"
 )
 
 // State is the native shell data persisted between launches.
 type State struct {
-	Version  int                  `json:"version"`
-	Section  string               `json:"section"`
-	Selected string               `json:"selected,omitempty"`
-	Hosts    []domain.Host        `json:"hosts"`
-	Settings domain.Settings      `json:"settings"`
-	Keys     []domain.SSHKey      `json:"keys,omitempty"`
-	Snippets []domain.Snippet     `json:"snippets,omitempty"`
-	Known    []domain.KnownHost   `json:"knownHosts,omitempty"`
-	Ports    []domain.PortForward `json:"portForwards,omitempty"`
+	Version  int                     `json:"version"`
+	Section  string                  `json:"section"`
+	Selected string                  `json:"selected,omitempty"`
+	Hosts    []domain.Host           `json:"hosts"`
+	Settings domain.Settings         `json:"settings"`
+	Keys     []domain.SSHKey         `json:"keys,omitempty"`
+	Snippets []domain.Snippet        `json:"snippets,omitempty"`
+	Known    []domain.KnownHost      `json:"knownHosts,omitempty"`
+	Ports    []domain.PortForward    `json:"portForwards,omitempty"`
+	OpenTabs []domain.Session        `json:"openTabs,omitempty"`
+	Layouts  map[string]*domain.Pane `json:"layouts,omitempty"`
 }
 
 // Store writes one state snapshot to a private application directory.
@@ -38,12 +49,95 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create native state directory: %w", err)
 	}
+	if err := os.MkdirAll(filepath.Join(dir, "revisions"), 0o700); err != nil {
+		return nil, err
+	}
 	return &Store{path: filepath.Join(dir, fileName)}, nil
+}
+
+// SaveRevision keeps a bounded history of sync snapshots.
+func (s *Store) SaveRevision(state State) error {
+	state.Version = currentVersion
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(filepath.Dir(s.path), "revisions")
+	name := time.Now().UTC().Format("20060102T150405.000000000") + ".json"
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+		return err
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) > 20 {
+		for _, entry := range entries[:len(entries)-20] {
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		}
+	}
+	return nil
+}
+
+// Revisions lists saved snapshots newest first.
+func (s *Store) Revisions() ([]Revision, error) {
+	dir := filepath.Join(filepath.Dir(s.path), "revisions")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Revision, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, Revision{Name: entry.Name(), Time: info.ModTime()})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Time.After(out[j].Time) })
+	return out, nil
+}
+
+// LoadRevision reads a saved snapshot.
+func (s *Store) LoadRevision(name string) (State, error) {
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(s.path), "revisions", filepath.Base(name)))
+	if err != nil {
+		return State{}, err
+	}
+	var state State
+	return state, json.Unmarshal(data, &state)
 }
 
 // Path returns the state file path.
 func (s *Store) Path() string {
 	return s.path
+}
+
+// SaveSyncBase writes the last synced metadata baseline.
+func (s *Store) SaveSyncBase(state State) error {
+	state.Version = currentVersion
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	path := s.path + ".sync-base"
+	if err := os.WriteFile(path+".tmp", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
+
+// LoadSyncBase reads the last synced metadata baseline.
+func (s *Store) LoadSyncBase() (State, error) {
+	data, err := os.ReadFile(s.path + ".sync-base")
+	if errors.Is(err, os.ErrNotExist) {
+		return State{}, nil
+	}
+	if err != nil {
+		return State{}, err
+	}
+	var state State
+	return state, json.Unmarshal(data, &state)
 }
 
 // Load reads the current state. A missing file is not an error.
@@ -62,13 +156,22 @@ func (s *Store) Load() (State, bool, error) {
 	if state.Version > currentVersion {
 		return State{}, false, fmt.Errorf("native state version %d is newer than %d", state.Version, currentVersion)
 	}
-	if err := decryptState(&state); err != nil {
+	if state.Version < 3 {
+		state.Settings.RestoreSessions = true
+	}
+	migrated, err := decryptState(&state)
+	if err != nil {
 		return State{}, false, err
 	}
 	for i := range state.Hosts {
 		state.Hosts[i] = domain.NormalizeHost(state.Hosts[i])
 	}
 	state.Settings = domain.NormalizeSettings(state.Settings)
+	if migrated {
+		if err := s.Save(state); err != nil {
+			return State{}, false, fmt.Errorf("rewrite migrated credentials: %w", err)
+		}
+	}
 	return state, true, nil
 }
 
@@ -95,9 +198,15 @@ func (s *Store) Save(state State) error {
 }
 
 func encryptState(state *State) error {
+	var err error
+	if state.Settings.SyncToken, err = encryptSecret(state.Settings.SyncToken); err != nil {
+		return err
+	}
+	if state.Settings.AIAPIKey, err = encryptSecret(state.Settings.AIAPIKey); err != nil {
+		return err
+	}
 	for i := range state.Hosts {
 		host := &state.Hosts[i]
-		var err error
 		if host.Password, err = encryptSecret(host.Password); err != nil {
 			return err
 		}
@@ -121,31 +230,54 @@ func encryptState(state *State) error {
 	return nil
 }
 
-func decryptState(state *State) error {
+func decryptState(state *State) (bool, error) {
+	migrated := false
+	if changed, err := decryptField(&state.Settings.SyncToken); err != nil {
+		return false, err
+	} else {
+		migrated = migrated || changed
+	}
+	if changed, err := decryptField(&state.Settings.AIAPIKey); err != nil {
+		return false, err
+	} else {
+		migrated = migrated || changed
+	}
 	for i := range state.Hosts {
 		host := &state.Hosts[i]
-		var err error
-		if host.Password, err = decryptSecret(host.Password); err != nil {
-			return err
-		}
-		if host.PrivateKey, err = decryptSecret(host.PrivateKey); err != nil {
-			return err
-		}
-		if host.Passphrase, err = decryptSecret(host.Passphrase); err != nil {
-			return err
+		for _, field := range []*string{&host.Password, &host.PrivateKey, &host.Passphrase} {
+			changed, err := decryptField(field)
+			if err != nil {
+				return false, err
+			}
+			migrated = migrated || changed
 		}
 	}
 	for i := range state.Keys {
 		key := &state.Keys[i]
-		var err error
-		if key.PrivateKey, err = decryptSecret(key.PrivateKey); err != nil {
-			return err
-		}
-		if key.Passphrase, err = decryptSecret(key.Passphrase); err != nil {
-			return err
+		for _, field := range []*string{&key.PrivateKey, &key.Passphrase} {
+			changed, err := decryptField(field)
+			if err != nil {
+				return false, err
+			}
+			migrated = migrated || changed
 		}
 	}
-	return nil
+	return migrated, nil
+}
+
+func decryptField(field *string) (bool, error) {
+	decrypted, err := decryptSecret(*field)
+	if err != nil {
+		return false, err
+	}
+	if decrypted != *field {
+		*field = decrypted
+	}
+	if legacy, ok := decryptLegacySecret(decrypted); ok {
+		*field = legacy
+		return true, nil
+	}
+	return false, nil
 }
 
 // ImportNetcatty replaces the host list from a Netcatty vault export.

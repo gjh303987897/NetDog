@@ -282,11 +282,8 @@ nix run github:binaricat/Netcatty
 git clone https://github.com/binaricat/Netcatty.git
 cd Netcatty
 
-# 安裝相依套件
-npm install
-
-# 啟動開發模式（Vite + Electron）
-npm run dev
+# 啟動開發模式
+go run .
 ```
 
 ---
@@ -295,16 +292,11 @@ npm run dev
 # 建置與打包
 
 ```bash
-# 建置正式版
-npm run build
+# 原生建置
+go build -tags mygo_nowebview -o netcatty-native .
 
-# 為目前平台打包
-npm run pack
-
-# 為特定平台打包
-npm run pack:mac     # macOS (DMG + ZIP)
-npm run pack:win     # Windows (NSIS 安裝程式)
-npm run pack:linux   # Linux (AppImage + DEB + RPM)
+# 安裝 MyGo CLI 後建置安裝包與更新清單
+mygo build
 ```
 
 ---
@@ -314,14 +306,13 @@ npm run pack:linux   # Linux (AppImage + DEB + RPM)
 
 | 分類 | 技術 |
 |------|------|
-| 框架 | Electron 40 |
-| 前端 | React 19, TypeScript |
-| 建置工具 | Vite 7 |
-| 終端機 | xterm.js 5 |
-| 樣式 | Tailwind CSS 4 |
-| SSH/SFTP | ssh2, ssh2-sftp-client |
-| PTY | node-pty |
-| 圖示 | Lucide React |
+| 語言 | Go |
+| UI | MyGo 原生視圖 |
+| 終端機 | Ghostty (`plugins/terminal`) |
+| SSH/SFTP | golang.org/x/crypto/ssh, pkg/sftp |
+| 序列埠 | go.bug.st/serial |
+| 儲存 | 原子 JSON + AES-GCM |
+| 封裝 | MyGo CLI |
 
 ---
 

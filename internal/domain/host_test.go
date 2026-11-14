@@ -34,3 +34,10 @@ func TestHostAddress(t *testing.T) {
 		t.Fatalf("local address = %q", got)
 	}
 }
+
+func TestNormalizeHostSerialDefaults(t *testing.T) {
+	host := NormalizeHost(Host{Protocol: ProtocolSerial, Hostname: "/dev/ttyUSB0"})
+	if host.BaudRate != 115200 || host.DataBits != 8 || host.StopBits != 1 || host.Parity != "none" {
+		t.Fatalf("host = %+v", host)
+	}
+}

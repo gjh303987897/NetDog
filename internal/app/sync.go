@@ -1,0 +1,316 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/store"
+	syncservice "netcatty/internal/sync"
+)
+
+// SyncStatus returns the last sync message.
+func (a *App) SyncStatus() string {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	if a.syncError != "" {
+		return a.syncError
+	}
+	return a.syncStatus
+}
+
+// SyncFailed reports whether the last sync failed.
+func (a *App) SyncFailed() bool {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	return a.syncError != ""
+}
+
+func (a *App) setSyncResult(status string, err error) {
+	a.syncMu.Lock()
+	if err != nil {
+		a.syncError = err.Error()
+	} else {
+		a.syncError = ""
+		a.syncStatus = status
+	}
+	a.syncing = false
+	a.syncMu.Unlock()
+	a.refresh()
+}
+
+func (a *App) syncClient() *syncservice.Client {
+	return &syncservice.Client{Token: a.Settings.SyncToken, GistID: a.Settings.SyncGistID}
+}
+
+func (a *App) beginSync() bool {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	if a.syncing {
+		return false
+	}
+	a.syncing = true
+	a.syncError = ""
+	a.syncStatus = "Syncing..."
+	a.refresh()
+	return true
+}
+
+// SyncUpload sends portable vault metadata to the configured gist.
+func (a *App) SyncUpload() {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	if !a.beginSync() {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		id, err := a.syncClient().Upload(ctx, a.portableState())
+		if err == nil {
+			a.update(func() {
+				a.Settings.SyncGistID = id
+				a.Settings.SyncUpdatedAt = time.Now().Unix()
+				if a.store != nil {
+					_ = a.store.SaveSyncBase(a.portableStateLocked())
+					_ = a.store.SaveRevision(a.portableStateLocked())
+				}
+				_ = a.persist()
+			})
+		}
+		if err != nil {
+			a.setSyncResult("", err)
+			return
+		}
+		a.setSyncResult("Uploaded vault metadata", nil)
+	}()
+}
+
+// SyncDownload fetches the gist and keeps local credentials.
+func (a *App) SyncDownload() {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	if !a.beginSync() {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		state, updated, err := a.syncClient().Download(ctx)
+		if err != nil {
+			a.setSyncResult("", err)
+			return
+		}
+		base := store.State{}
+		if a.store != nil {
+			base, _ = a.store.LoadSyncBase()
+		}
+		local := a.portableState()
+		if a.store != nil {
+			_ = a.store.SaveRevision(local)
+		}
+		merged, conflicts := mergeSyncedState(base, local, state, false)
+		if len(conflicts) > 0 {
+			result, err := mygo.Dialog.Message(mygo.MessageOptions{
+				Parent:  a.Window,
+				Type:    mygo.MessageWarning,
+				Title:   "Sync conflicts",
+				Message: fmt.Sprintf("%d items changed on both devices.", len(conflicts)),
+				Detail:  conflictMessage(conflicts),
+				Buttons: []string{"Keep local", "Use remote"},
+			})
+			if err != nil {
+				a.setSyncResult("", err)
+				return
+			}
+			merged, _ = mergeSyncedState(base, local, state, result.Button == 1)
+		}
+		a.applySyncedState(merged, updated)
+	}()
+}
+
+// SyncNow downloads when the gist changed, otherwise uploads.
+func (a *App) SyncNow() {
+	unlock := a.lockStateIfNeeded()
+	empty := a.Settings.SyncGistID == ""
+	unlock()
+	if empty {
+		a.SyncUpload()
+		return
+	}
+	unlock = a.lockStateIfNeeded()
+	defer unlock()
+	if !a.beginSync() {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		state, updated, err := a.syncClient().Download(ctx)
+		if err == nil && updated.Unix() > a.Settings.SyncUpdatedAt {
+			a.applySyncedState(state, updated)
+			return
+		}
+		if err != nil {
+			a.setSyncResult("", err)
+			return
+		}
+		id, err := a.syncClient().Upload(ctx, a.portableState())
+		if err != nil {
+			a.setSyncResult("", err)
+			return
+		}
+		a.update(func() {
+			a.Settings.SyncGistID = id
+			a.Settings.SyncUpdatedAt = time.Now().Unix()
+			_ = a.persist()
+		})
+		a.setSyncResult("Uploaded vault metadata", nil)
+	}()
+}
+
+func (a *App) portableState() store.State {
+	if !a.inView.Load() {
+		a.stateMu.Lock()
+		defer a.stateMu.Unlock()
+	}
+	return a.portableStateLocked()
+}
+
+func (a *App) portableStateLocked() store.State {
+	hosts := append([]domain.Host(nil), a.Hosts...)
+	for i := range hosts {
+		hosts[i].Password = ""
+		hosts[i].PrivateKey = ""
+		hosts[i].Passphrase = ""
+	}
+	keys := append([]domain.SSHKey(nil), a.Keys...)
+	for i := range keys {
+		keys[i].PrivateKey = ""
+		keys[i].Passphrase = ""
+	}
+	settings := a.Settings
+	settings.SyncToken = ""
+	settings.AIAPIKey = ""
+	return store.State{
+		Section:  string(a.Section),
+		Hosts:    hosts,
+		Settings: settings,
+		Keys:     keys,
+		Snippets: append([]domain.Snippet(nil), a.Snippets...),
+		Known:    append([]domain.KnownHost(nil), a.Known...),
+		Ports:    append([]domain.PortForward(nil), a.Ports...),
+	}
+}
+
+func (a *App) applySyncedState(state store.State, updated time.Time) {
+	a.stateMu.Lock()
+	hostSecrets := make(map[string][3]string, len(a.Hosts))
+	for _, host := range a.Hosts {
+		hostSecrets[host.ID] = [3]string{host.Password, host.PrivateKey, host.Passphrase}
+	}
+	keySecrets := make(map[string][2]string, len(a.Keys))
+	for _, key := range a.Keys {
+		keySecrets[key.ID] = [2]string{key.PrivateKey, key.Passphrase}
+	}
+	a.stateMu.Unlock()
+	a.update(func() {
+		for i := range state.Hosts {
+			state.Hosts[i] = domain.NormalizeHost(state.Hosts[i])
+			if secrets, ok := hostSecrets[state.Hosts[i].ID]; ok {
+				state.Hosts[i].Password = secrets[0]
+				state.Hosts[i].PrivateKey = secrets[1]
+				state.Hosts[i].Passphrase = secrets[2]
+			}
+		}
+		for i := range state.Keys {
+			if secrets, ok := keySecrets[state.Keys[i].ID]; ok {
+				state.Keys[i].PrivateKey = secrets[0]
+				state.Keys[i].Passphrase = secrets[1]
+			}
+		}
+		settings := state.Settings
+		settings.SyncToken = a.Settings.SyncToken
+		settings.SyncGistID = a.Settings.SyncGistID
+		settings.AIAPIKey = a.Settings.AIAPIKey
+		settings.SyncUpdatedAt = updated.Unix()
+		a.Hosts = state.Hosts
+		a.Keys = state.Keys
+		a.Snippets = state.Snippets
+		a.Known = state.Known
+		a.Ports = state.Ports
+		a.Settings = domain.NormalizeSettings(settings)
+		a.Selected = ""
+		_ = a.persist()
+		if a.store != nil {
+			_ = a.store.SaveSyncBase(a.portableStateLocked())
+			_ = a.store.SaveRevision(a.portableStateLocked())
+		}
+	})
+	a.setSyncResult(fmt.Sprintf("Downloaded vault metadata from %s", updated.Format(time.RFC3339)), nil)
+}
+
+// StartAutoSync starts the periodic sync loop.
+func (a *App) StartAutoSync() {
+	if a.syncStop != nil {
+		return
+	}
+	stop := make(chan struct{})
+	a.syncStop = stop
+	go func() {
+		for {
+			a.stateMu.Lock()
+			minutes := a.Settings.SyncMinutes
+			auto := a.Settings.AutoSync
+			token := strings.TrimSpace(a.Settings.SyncToken)
+			a.stateMu.Unlock()
+			if minutes < 1 {
+				minutes = 15
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(time.Duration(minutes) * time.Minute):
+				if auto && token != "" {
+					a.SyncNow()
+				}
+			}
+		}
+	}()
+}
+
+// StopAutoSync stops the periodic sync loop.
+func (a *App) StopAutoSync() {
+	if a.syncStop == nil {
+		return
+	}
+	close(a.syncStop)
+	a.syncStop = nil
+}
+
+// SyncRevisions lists available sync snapshots.
+func (a *App) SyncRevisions() []store.Revision {
+	if a.store == nil {
+		return nil
+	}
+	revisions, _ := a.store.Revisions()
+	return revisions
+}
+
+// RestoreSyncRevision applies a saved snapshot while keeping local secrets.
+func (a *App) RestoreSyncRevision(name string) {
+	if a.store == nil {
+		return
+	}
+	state, err := a.store.LoadRevision(name)
+	if err != nil {
+		a.setSyncResult("", err)
+		return
+	}
+	a.applySyncedState(state, time.Now())
+	a.setSyncResult("Restored revision "+name, nil)
+}

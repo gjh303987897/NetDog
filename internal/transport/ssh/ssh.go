@@ -132,6 +132,30 @@ func (c *Conn) Resize(cols, rows int) error {
 	return c.session.WindowChange(rows, cols)
 }
 
+// Exec runs a command over the same SSH transport.
+func (c *Conn) Exec(ctx context.Context, command string) ([]byte, error) {
+	session, err := c.client.NewSession()
+	if err != nil {
+		return nil, err
+	}
+	defer session.Close()
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = session.Signal(ssh.SIGKILL)
+			_ = session.Close()
+		case <-done:
+		}
+	}()
+	output, err := session.Output(command)
+	close(done)
+	if ctx.Err() != nil {
+		return output, ctx.Err()
+	}
+	return output, err
+}
+
 // Close ends the shell and transport once.
 func (c *Conn) Close() error {
 	var err error

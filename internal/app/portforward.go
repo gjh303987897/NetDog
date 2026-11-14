@@ -97,7 +97,11 @@ func (a *App) StartPortForward(id string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		client, err := sshTransport.DialClientWithApproval(ctx, host, a.knownHostsPath, a.Settings.VerifyHostKeys, a.approveHostKey)
+		a.stateMu.Lock()
+		knownHosts := a.knownHostsPath
+		verify := a.Settings.VerifyHostKeys
+		a.stateMu.Unlock()
+		client, err := sshTransport.DialClientWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
 		if err != nil {
 			a.setPortError(id, err)
 			return

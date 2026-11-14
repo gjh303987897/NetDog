@@ -33,19 +33,41 @@ func (a *App) shell(c *ui.Context) {
 		ui.Column(c).Grow(1).Children(func() {
 			a.workTabs(c, colors)
 			ui.Box(c).Grow(1).Children(func() {
-				if a.sftpOpen {
-					a.sftpView(c, colors)
-				} else if a.hostEditor {
-					a.hostEditorView(c, colors)
-				} else if len(a.Sessions) == 0 {
-					if a.Section == SectionHosts {
-						a.emptyWorkSurface(c, colors)
-					} else {
-						a.sectionPage(c, colors)
+				ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+					ui.Box(c).Grow(1).Children(func() {
+						if a.sftpOpen {
+							a.sftpView(c, colors)
+						} else if a.hostEditor {
+							a.hostEditorView(c, colors)
+						} else if len(a.Sessions) == 0 {
+							if a.Section == SectionHosts {
+								a.emptyWorkSurface(c, colors)
+							} else {
+								a.sectionPage(c, colors)
+							}
+						} else {
+							rootID := a.Active
+							if active, ok := a.session(rootID); ok && active.RootID != "" {
+								rootID = active.RootID
+							}
+							if root := a.splitTrees[rootID]; root != nil {
+								a.paneView(c, root, colors)
+							} else {
+								a.activeTerminal(c, colors)
+							}
+						}
+					})
+					if a.MonitorOpen() {
+						ui.Divider(c).Background(c.Theme().Border)
+						a.monitorPanel(c, colors)
 					}
-				} else {
-					a.activeTerminal(c, colors)
-				}
+					if a.AIOpen() {
+						ui.Divider(c).Background(c.Theme().Border)
+						a.aiPanel(c, colors)
+					} else {
+						ui.Box(c)
+					}
+				})
 			})
 			a.statusBar(c, colors)
 		})
@@ -62,6 +84,8 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 		a.snippetsPage(c, colors)
 	case SectionKnownHosts:
 		a.knownHostsPage(c, colors)
+	case SectionPlugins:
+		a.pluginsPage(c, colors)
 	case SectionPorts:
 		a.portForwardsPage(c, colors)
 	default:
@@ -226,6 +250,104 @@ func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 	})
 }
 
+func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		a.pageHeader(c, "Plugins", "Process plugins with a JSON-RPC contract.", "Reload", func() {
+			if a.Plugins != nil {
+				_ = a.Plugins.Reload()
+			}
+			a.refresh()
+		})
+		if a.Plugins == nil {
+			ui.Column(c).Fill().Center().Children(func() {
+				ui.Text(c, "Plugin runtime is not attached").TextColor(c.Theme().TextMuted)
+			})
+			return
+		}
+		plugins := a.Plugins.List()
+		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
+			ui.Column(c).Gap(4).Children(func() {
+				if len(plugins) == 0 {
+					ui.Column(c).FillWidth().Padding(32).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "No plugins installed").Bold()
+						ui.Text(c, "Add a folder with plugin.json under the user plugin directory.").FontSize(12).TextColor(c.Theme().TextMuted)
+					})
+					return
+				}
+				for _, plugin := range plugins {
+					plugin := plugin
+					ui.Column(c).FillWidth().Padding(12).Gap(6).Radius(6).Background(c.Theme().Surface).Children(func() {
+						ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+							ui.Column(c).Grow(1).Children(func() {
+								ui.Text(c, plugin.DisplayName()).Bold().SingleLine()
+								detail := plugin.Description
+								if plugin.Version != "" {
+									detail = "v" + plugin.Version + " · " + detail
+								}
+								ui.Text(c, detail).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+							})
+							ui.Text(c, a.Plugins.State(plugin.ID)).FontSize(11).TextColor(c.Theme().TextMuted)
+							enabled := plugin.Enabled
+							if ui.Switch(c, &enabled).Label("Enable " + plugin.DisplayName()).Changed() {
+								_ = a.Plugins.SetEnabled(plugin.ID, enabled)
+							}
+							if a.Plugins.State(plugin.ID) == "running" {
+								if ui.Button(c, "Stop").Clicked() {
+									a.Plugins.Stop(plugin.ID)
+									a.refresh()
+								}
+								if ui.Button(c, "View").Clicked() {
+									a.RefreshPluginView(plugin.ID)
+								}
+							} else if ui.Button(c, "Start").Disabled(!plugin.Enabled).Clicked() {
+								go func() {
+									_ = a.Plugins.Start(plugin.ID)
+									a.refresh()
+								}()
+							}
+						})
+						for _, line := range a.Plugins.Logs(plugin.ID) {
+							ui.Text(c, line).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).SingleLine()
+						}
+						if view := a.PluginView(plugin.ID); view != nil {
+							ui.Divider(c).Background(c.Theme().Border)
+							if view.Error != "" {
+								ui.Text(c, view.Error).FontSize(11).TextColor(c.Theme().Danger)
+							} else {
+								a.pluginViewNode(c, plugin.ID, view.Root, 0)
+							}
+						}
+					})
+				}
+			})
+		})
+	})
+}
+
+func (a *App) pluginViewNode(c *ui.Context, pluginID string, node *pluginNode, depth int) {
+	if node == nil || depth > maxPluginViewDepth {
+		return
+	}
+	switch node.Type {
+	case "column", "row":
+		container := ui.Column(c)
+		if node.Type == "row" {
+			container = ui.Row(c)
+		}
+		container.FillWidth().Gap(6).Children(func() {
+			for _, child := range node.Children {
+				a.pluginViewNode(c, pluginID, child, depth+1)
+			}
+		})
+	case "text":
+		ui.Text(c, node.Text).FontSize(12).Selectable()
+	case "button":
+		if ui.Button(c, node.Text).Clicked() {
+			a.TriggerPluginViewEvent(pluginID, node.Event)
+		}
+	}
+}
+
 func (a *App) portForwardsPage(c *ui.Context, colors theme.Palette) {
 	if a.portEditor {
 		a.portEditorView(c, colors)
@@ -373,6 +495,80 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			a.settingSwitch(c, "Confirm multi-line paste", &a.Settings.ConfirmMultiline)
 			a.settingSwitch(c, "Restore sessions on launch", &a.Settings.RestoreSessions)
 
+			ui.Text(c, "Sync").FontSize(13).Bold()
+			ui.Text(c, "Sync metadata through a private GitHub Gist. Credentials stay on this device.").FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Column(c).Children(func() {
+				ui.Text(c, "GitHub token").FontSize(12).TextColor(c.Theme().TextMuted)
+				if ui.TextInput(c, &a.Settings.SyncToken).Label("GitHub token").Password().Changed() {
+					_ = a.persist()
+				}
+			})
+			a.field(c, "Gist ID", &a.Settings.SyncGistID, "leave empty to create one")
+			a.settingSwitch(c, "Sync automatically", &a.Settings.AutoSync)
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				minutes := float64(a.Settings.SyncMinutes)
+				ui.Textf(c, "Interval: %.0f min", minutes)
+				if ui.Stepper(c, &minutes, 1, 1440, 5).Label("Sync interval").Changed() {
+					a.Settings.SyncMinutes = int(minutes)
+					_ = a.persist()
+				}
+			})
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.PrimaryButton(c, "Sync now").Disabled(a.syncing).Clicked() {
+					a.SyncNow()
+				}
+				if ui.Button(c, "Upload").Disabled(a.syncing).Clicked() {
+					a.SyncUpload()
+				}
+				if ui.Button(c, "Download").Disabled(a.syncing).Clicked() {
+					a.SyncDownload()
+				}
+			})
+			if status := a.SyncStatus(); status != "" {
+				color := c.Theme().TextMuted
+				if a.SyncFailed() {
+					color = c.Theme().Danger
+				}
+				ui.Text(c, status).FontSize(11).TextColor(color).Selectable()
+			}
+			revisions := a.SyncRevisions()
+			if len(revisions) > 0 {
+				ui.Text(c, "Recent sync revisions").FontSize(11).TextColor(c.Theme().TextMuted)
+				for i, revision := range revisions {
+					if i >= 3 {
+						break
+					}
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, revision.Time.Local().Format("2006-01-02 15:04:05")).FontSize(11).Grow(1)
+						if ui.Button(c, "Restore").Clicked() {
+							a.RestoreSyncRevision(revision.Name)
+						}
+					})
+				}
+			}
+
+			ui.Text(c, "AI Agent").FontSize(13).Bold()
+			ui.Text(c, "Any OpenAI-compatible chat completions endpoint works.").FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Column(c).Children(func() {
+				ui.Text(c, "API base URL").FontSize(12).TextColor(c.Theme().TextMuted)
+				if ui.TextInput(c, &a.Settings.AIBaseURL).Label("API base URL").Placeholder("https://api.openai.com/v1").Changed() {
+					_ = a.persist()
+				}
+			})
+			ui.Column(c).Children(func() {
+				ui.Text(c, "Model").FontSize(12).TextColor(c.Theme().TextMuted)
+				if ui.TextInput(c, &a.Settings.AIModel).Label("AI model").Placeholder("gpt-4.1-mini").Changed() {
+					_ = a.persist()
+				}
+			})
+			ui.Column(c).Children(func() {
+				ui.Text(c, "API key").FontSize(12).TextColor(c.Theme().TextMuted)
+				if ui.TextInput(c, &a.Settings.AIAPIKey).Label("AI API key").Password().Changed() {
+					_ = a.persist()
+				}
+			})
+			a.settingSwitch(c, "Ask before AI sends terminal input", &a.Settings.AIWriteApproval)
+
 			ui.Text(c, "Terminal").FontSize(13).Bold()
 			size := float64(a.Settings.TerminalFontSize)
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -383,6 +579,22 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 				}
 			})
 			a.Settings.TerminalFontSize = float32(size)
+
+			ui.Text(c, "Updates").FontSize(13).Bold()
+			ui.Textf(c, "Version %s. Installed builds verify signed updates.", a.AppVersion()).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c, "Check for updates").Clicked() {
+					a.CheckForUpdates()
+				}
+				if a.UpdateAvailable() {
+					if ui.PrimaryButton(c, "Install and restart").Clicked() {
+						a.InstallUpdate()
+					}
+				}
+			})
+			if status := a.UpdateStatus(); status != "" {
+				ui.Text(c, status).FontSize(11).TextColor(c.Theme().TextMuted)
+			}
 
 			if a.saveErr != nil {
 				ui.Text(c, a.saveErr.Error()).TextColor(c.Theme().Danger)
@@ -436,6 +648,7 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
 				ui.SidebarItem(c, string(SectionKnownHosts), iconKnownHosts, "Known Hosts")
 			})
 			ui.SidebarSection(c, "Application", nil, func() {
+				ui.SidebarItem(c, string(SectionPlugins), iconPlug, "Plugins")
 				ui.SidebarItem(c, string(SectionSettings), iconSettings, "Settings")
 			})
 		}).Changed()
@@ -550,8 +763,55 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 				})
 				ui.Text(c, "Protocol").FontSize(12).TextColor(c.Theme().TextMuted)
 				protocol := string(a.hostDraft.Protocol)
-				ui.Select(c, &protocol, []string{"ssh", "local", "telnet", "serial"})
+				if ui.Select(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"}).Changed() {
+					if protocol == "telnet" && a.hostDraft.Port == 22 {
+						a.hostDraft.Port = 23
+					}
+				}
 				a.hostDraft.Protocol = domain.Protocol(protocol)
+				if a.hostDraft.Protocol == domain.ProtocolET {
+					ui.Column(c).Width(150).Children(func() {
+						ui.Text(c, "ET port").FontSize(12).TextColor(c.Theme().TextMuted)
+						etPort := fmt.Sprint(a.hostDraft.ETPort)
+						if ui.TextInput(c, &etPort).Label("ET port").Changed() {
+							if n, err := strconv.Atoi(strings.TrimSpace(etPort)); err == nil {
+								a.hostDraft.ETPort = n
+							}
+						}
+					})
+				}
+				if a.hostDraft.Protocol == domain.ProtocolMosh || a.hostDraft.Protocol == domain.ProtocolET {
+					ui.Text(c, "Requires the mosh or et client on PATH.").FontSize(11).TextColor(c.Theme().TextMuted)
+				}
+				if a.hostDraft.Protocol == domain.ProtocolSerial {
+					ui.Row(c).Gap(12).Children(func() {
+						ui.Column(c).Grow(1).Children(func() {
+							ui.Text(c, "Baud rate").FontSize(12).TextColor(c.Theme().TextMuted)
+							baud := fmt.Sprint(a.hostDraft.BaudRate)
+							if ui.TextInput(c, &baud).Label("Baud rate").Changed() {
+								if n, err := strconv.Atoi(strings.TrimSpace(baud)); err == nil {
+									a.hostDraft.BaudRate = n
+								}
+							}
+						})
+						ui.Column(c).Width(110).Children(func() {
+							ui.Text(c, "Data bits").FontSize(12).TextColor(c.Theme().TextMuted)
+							bits := fmt.Sprint(a.hostDraft.DataBits)
+							ui.Select(c, &bits, []string{"5", "6", "7", "8"})
+							a.hostDraft.DataBits, _ = strconv.Atoi(bits)
+						})
+						ui.Column(c).Width(110).Children(func() {
+							ui.Text(c, "Stop bits").FontSize(12).TextColor(c.Theme().TextMuted)
+							stop := fmt.Sprint(a.hostDraft.StopBits)
+							ui.Select(c, &stop, []string{"1", "2"})
+							a.hostDraft.StopBits, _ = strconv.Atoi(stop)
+						})
+						ui.Column(c).Width(120).Children(func() {
+							ui.Text(c, "Parity").FontSize(12).TextColor(c.Theme().TextMuted)
+							ui.Select(c, &a.hostDraft.Parity, []string{"none", "odd", "even", "mark", "space"})
+						})
+					})
+				}
 				ui.Column(c).Children(func() {
 					ui.Text(c, "Keychain identity").FontSize(12).TextColor(c.Theme().TextMuted)
 					options := []string{"none"}
@@ -627,8 +887,15 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Height(42).Background(colors.PanelRaised).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Grow(1).Gap(2).Padding(6, 6).Children(func() {
+			activeRoot := a.Active
+			if active, ok := a.session(activeRoot); ok && active.RootID != "" {
+				activeRoot = active.RootID
+			}
 			for _, session := range a.Sessions {
-				selected := a.Active == session.ID
+				if session.RootID != "" {
+					continue
+				}
+				selected := activeRoot == session.ID
 				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Padding(6, 9).Radius(6).FocusRingOffset(-2)
 				if selected {
 					tab.Background(c.Theme().Surface).Border(1, c.Theme().Border)
@@ -645,6 +912,18 @@ func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
 							a.CloseSession(session.ID)
 						}
 					})
+				})
+				tab.ContextMenu(func(m *ui.Menu) {
+					if m.Item("Split right").Chosen() {
+						a.SplitSession(session.ID, domain.SplitVertical)
+					}
+					if m.Item("Split down").Chosen() {
+						a.SplitSession(session.ID, domain.SplitHorizontal)
+					}
+					m.Separator()
+					if m.Item("Close tab").Chosen() {
+						a.CloseSession(session.ID)
+					}
 				})
 				if tab.Clicked() {
 					a.SelectSession(session.ID)
@@ -676,16 +955,72 @@ func (a *App) emptyWorkSurface(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) activeTerminal(c *ui.Context, colors theme.Palette) {
-	session, ok := a.activeSession()
+	a.sessionTerminal(c, colors, a.Active, true, false)
+}
+
+func (a *App) paneView(c *ui.Context, pane *domain.Pane, colors theme.Palette) {
+	if pane == nil {
+		return
+	}
+	if pane.Leaf() {
+		active := pane.SessionID == a.Active
+		box := ui.Column(c).Key("pane-" + pane.SessionID).Grow(1)
+		if active {
+			box.Border(1, c.Theme().Accent)
+		}
+		box.Children(func() {
+			a.sessionTerminal(c, colors, pane.SessionID, active, true)
+		})
+		return
+	}
+	if pane.Direction == domain.SplitHorizontal {
+		ui.Column(c).Grow(1).Children(func() {
+			for index, child := range pane.Children {
+				if index > 0 {
+					ui.Divider(c).Background(c.Theme().Border)
+				}
+				ui.Column(c).Key("pane-node-" + child.SessionID).Grow(1).Children(func() {
+					a.paneView(c, child, colors)
+				})
+			}
+		})
+		return
+	}
+	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+		for index, child := range pane.Children {
+			if index > 0 {
+				ui.Divider(c).Background(c.Theme().Border)
+			}
+			ui.Column(c).Key("pane-node-" + child.SessionID).Grow(1).Children(func() {
+				a.paneView(c, child, colors)
+			})
+		}
+	})
+}
+
+func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool) {
+	session, ok := a.session(id)
 	if !ok {
 		a.emptyWorkSurface(c, colors)
 		return
 	}
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		ui.Row(c).Padding(10, 14).Gap(8).Children(func() {
+		ui.Row(c).Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, session.Title).Bold()
 			ui.Badge(c, session.StatusLabel())
 			ui.Spacer(c)
+			if compact {
+				if ui.ButtonBase(c).Label("Split "+session.Title+" right").Padding(2, 6).Radius(4).Children(func() {
+					ui.Text(c, "Split →").FontSize(10)
+				}).Clicked() {
+					a.SplitSession(session.ID, domain.SplitVertical)
+				}
+				if ui.ButtonBase(c).Label("Split "+session.Title+" down").Padding(2, 6).Radius(4).Children(func() {
+					ui.Text(c, "Split ↓").FontSize(10)
+				}).Clicked() {
+					a.SplitSession(session.ID, domain.SplitHorizontal)
+				}
+			}
 			if !session.Local && session.Status != domain.SessionClosed {
 				if ui.Button(c, "SFTP").Clicked() {
 					a.OpenSFTP(session.HostID)
@@ -706,7 +1041,10 @@ func (a *App) activeTerminal(c *ui.Context, colors theme.Palette) {
 			})
 			return
 		}
-		terminal.View(c, term).Fill().AutoFocus()
+		view := terminal.View(c, term).Fill()
+		if autoFocus {
+			view.AutoFocus()
+		}
 	})
 }
 
@@ -730,6 +1068,9 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 			}
 			if ui.Button(c, "Upload").Clicked() {
 				a.SFTPUpload()
+			}
+			if ui.Button(c, "Folder").Clicked() {
+				a.SFTPUploadFolder()
 			}
 			if ui.Button(c, "Up").Clicked() {
 				a.SFTPUp()
@@ -795,6 +1136,19 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 								}
 							})
 						})
+						row.ContextMenu(func(m *ui.Menu) {
+							if entry.Dir {
+								if m.Item("Download folder").Chosen() {
+									a.sftpSelected = entry.Path
+									a.sftpSelectedDir = true
+									a.SFTPDownload()
+								}
+							} else if m.Item("Download").Chosen() {
+								a.sftpSelected = entry.Path
+								a.sftpSelectedDir = false
+								a.SFTPDownload()
+							}
+						})
 						if row.Clicked() {
 							a.SFTPOpen(entry)
 						}
@@ -820,7 +1174,60 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 				ui.Text(c, a.sftpPreview).Font("monospace").FontSize(12).Selectable()
 			})
 		})
+		transfers := a.Transfers()
+		if len(transfers) > 0 {
+			ui.Divider(c).Background(c.Theme().Border)
+			ui.Row(c).Padding(5, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "Transfers").FontSize(11).Bold()
+				ui.Spacer(c)
+				if ui.ButtonBase(c).Label("Clear finished transfers").Padding(3, 8).Radius(5).Children(func() {
+					ui.Text(c, "Clear finished").FontSize(11)
+				}).Clicked() {
+					a.ClearFinishedTransfers()
+				}
+			})
+			ui.Scroll(c).Height(132).Padding(4, 14).Children(func() {
+				ui.Column(c).Gap(4).Children(func() {
+					for i := len(transfers) - 1; i >= 0 && i >= len(transfers)-8; i-- {
+						transfer := transfers[i]
+						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, transfer.Label()).FontSize(11).SingleLine().Width(180)
+							ui.Progress(c, transfer.Fraction()).Grow(1)
+							status := string(transfer.Status)
+							if transfer.Status == domain.TransferFailed && transfer.Error != "" {
+								status = "Failed"
+							}
+							ui.Text(c, status).FontSize(11).TextColor(transferColor(c, transfer.Status)).Width(58)
+							if transfer.Active() {
+								if ui.ButtonBase(c).Label("Cancel "+transfer.Label()).Size(22, 22).Radius(4).Children(func() {
+									ui.Icon(c, iconClose).FontSize(10)
+								}).Clicked() {
+									a.CancelTransfer(transfer.ID)
+								}
+							} else if transfer.Retryable() {
+								if ui.ButtonBase(c).Label("Retry "+transfer.Label()).Size(26, 22).Radius(4).Children(func() {
+									ui.Text(c, "Retry").FontSize(10)
+								}).Clicked() {
+									a.RetryTransfer(transfer.ID)
+								}
+							}
+						})
+					}
+				})
+			})
+		}
 	})
+}
+
+func transferColor(c *ui.Context, status domain.TransferStatus) ui.Color {
+	switch status {
+	case domain.TransferDone, domain.TransferSkipped:
+		return c.Theme().Success
+	case domain.TransferFailed:
+		return c.Theme().Danger
+	default:
+		return c.Theme().TextMuted
+	}
 }
 
 func breadcrumbPath(parts []string, chosen int) string {
@@ -858,21 +1265,150 @@ func formatBytes(size int64) string {
 func (a *App) statusBar(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Height(26).Padding(0, 10).Background(colors.Status).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "Native preview").FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Spacer(c)
+		if session, ok := a.activeSession(); ok {
+			if ui.ButtonBase(c).Label("Split right").Padding(2, 6).Radius(4).Children(func() {
+				ui.Text(c, "Split →").FontSize(11)
+			}).Clicked() {
+				a.SplitSession(session.ID, domain.SplitVertical)
+			}
+			if ui.ButtonBase(c).Label("Split down").Padding(2, 6).Radius(4).Children(func() {
+				ui.Text(c, "Split ↓").FontSize(11)
+			}).Clicked() {
+				a.SplitSession(session.ID, domain.SplitHorizontal)
+			}
+			labelMonitor := "Monitor"
+			if a.MonitorOpen() {
+				labelMonitor = "Hide monitor"
+			}
+			if ui.ButtonBase(c).Label(labelMonitor).Padding(2, 6).Radius(4).Children(func() {
+				ui.Text(c, labelMonitor).FontSize(11)
+			}).Clicked() {
+				a.ToggleMonitor()
+			}
+		}
+		label := "AI"
+		if a.AIOpen() {
+			label = "Hide AI"
+		}
+		if ui.ButtonBase(c).Label(label).Padding(2, 6).Radius(4).Children(func() {
+			ui.Text(c, label).FontSize(11)
+		}).Clicked() {
+			a.ToggleAI()
+		}
 		if a.saveErr != nil {
 			ui.Text(c, "State not saved").FontSize(11).TextColor(c.Theme().Danger).Tooltip(a.saveErr.Error())
+		}
+		if a.notice != "" {
+			ui.Text(c, a.notice).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 		}
 		ui.Spacer(c)
 		ui.Textf(c, "%d hosts", len(a.VisibleHosts())).FontSize(11).TextColor(c.Theme().TextMuted)
 	})
 }
 
+func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Width(360).Background(colors.PanelRaised).Children(func() {
+		ui.Row(c).Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "AI Agent").Bold()
+			ui.Spacer(c)
+			if ui.ButtonBase(c).Label("Clear AI conversation").Size(24, 24).Radius(5).Children(func() {
+				ui.Text(c, "Clear").FontSize(10)
+			}).Clicked() {
+				a.aiMu.Lock()
+				a.aiMessages = nil
+				a.aiMu.Unlock()
+			}
+			if ui.ButtonBase(c).Label("Close AI").Size(24, 24).Radius(5).Children(func() {
+				ui.Icon(c, iconClose).FontSize(11)
+			}).Clicked() {
+				a.ToggleAI()
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		ui.Scroll(c).Grow(1).Padding(10).Children(func() {
+			ui.Column(c).Gap(8).Children(func() {
+				messages := a.AIMessages()
+				if len(messages) == 0 {
+					ui.Text(c, "Ask about the open host, terminal output or SFTP files.").FontSize(12).TextColor(c.Theme().TextMuted)
+				}
+				for _, message := range messages {
+					switch message.Role {
+					case "user":
+						ui.Column(c).FillWidth().Padding(8).Radius(6).Background(c.Theme().Surface).Children(func() {
+							ui.Text(c, message.Content).FontSize(12).Selectable()
+						})
+					case "assistant":
+						if strings.TrimSpace(message.Content) != "" {
+							ui.Column(c).FillWidth().Children(func() {
+								ui.Text(c, "Agent").FontSize(10).Bold().TextColor(c.Theme().Accent)
+								ui.Text(c, message.Content).FontSize(12).Selectable()
+							})
+						}
+						for _, call := range message.ToolCalls {
+							ui.Text(c, "tool: "+call.Function.Name).FontSize(10).TextColor(c.Theme().TextMuted)
+						}
+					case "tool":
+						content := message.Content
+						if len(content) > 500 {
+							content = content[:500] + "..."
+						}
+						ui.Text(c, content).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).Selectable()
+					}
+				}
+			})
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		ui.Column(c).Padding(10).Gap(6).Children(func() {
+			ui.TextArea(c, &a.aiPrompt).Label("AI prompt").Lines(2, 5).Placeholder("Ask the agent...")
+			ui.Row(c).Gap(6).Children(func() {
+				if a.AIRunning() {
+					if ui.Button(c, "Stop").Clicked() {
+						a.StopAIAgent()
+					}
+				} else if ui.PrimaryButton(c, "Send").Clicked() {
+					a.SendAIPrompt()
+				}
+				ui.Spacer(c)
+				if a.Settings.AIAPIKey == "" {
+					ui.Text(c, "Configure AI in Settings").FontSize(10).TextColor(c.Theme().TextMuted)
+				}
+			})
+		})
+	})
+}
+
+func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Width(320).Background(colors.PanelRaised).Children(func() {
+		ui.Row(c).Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Monitor").Bold()
+			ui.Spacer(c)
+			if ui.ButtonBase(c).Label("Close monitor").Size(24, 24).Radius(5).Children(func() {
+				ui.Icon(c, iconClose).FontSize(11)
+			}).Clicked() {
+				a.ToggleMonitor()
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		ui.Scroll(c).Grow(1).Padding(10).Children(func() {
+			ui.Column(c).Gap(12).Children(func() {
+				rows := a.MonitorRows(a.Active)
+				if len(rows) == 0 {
+					ui.Text(c, "Collecting metrics...").FontSize(11).TextColor(c.Theme().TextMuted)
+				}
+				for _, row := range rows {
+					ui.Column(c).FillWidth().Gap(4).Children(func() {
+						ui.Text(c, row.Title).FontSize(11).Bold().TextColor(c.Theme().Accent)
+						ui.Text(c, row.Text).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).Selectable()
+					})
+				}
+			})
+		})
+	})
+}
+
 func (a *App) activeSession() (domain.Session, bool) {
-	for _, session := range a.Sessions {
-		if session.ID == a.Active {
-			return session, true
-		}
-	}
-	return domain.Session{}, false
+	return a.session(a.Active)
 }
 
 func sectionTitle(section Section) string {
@@ -887,6 +1423,8 @@ func sectionTitle(section Section) string {
 		return "Known Hosts"
 	case SectionSettings:
 		return "Settings"
+	case SectionPlugins:
+		return "Plugins"
 	default:
 		return "Hosts"
 	}

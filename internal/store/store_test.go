@@ -95,6 +95,24 @@ func TestLegacyEncPlaceholderPassesThrough(t *testing.T) {
 	}
 }
 
+func TestRevisionHistory(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveRevision(State{Hosts: []domain.Host{{ID: "one", Hostname: "one"}}}); err != nil {
+		t.Fatal(err)
+	}
+	revisions, err := s.Revisions()
+	if err != nil || len(revisions) != 1 {
+		t.Fatalf("revisions=%v err=%v", revisions, err)
+	}
+	state, err := s.LoadRevision(revisions[0].Name)
+	if err != nil || len(state.Hosts) != 1 || state.Hosts[0].ID != "one" {
+		t.Fatalf("state=%+v err=%v", state, err)
+	}
+}
+
 func TestSaveReplacesAtomically(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)

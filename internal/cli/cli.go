@@ -1,0 +1,143 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+type discovery struct {
+	Address string `json:"address"`
+	Token   string `json:"token"`
+}
+
+// Run executes a CLI command against the running app.
+func Run(args []string) int {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
+		usage()
+		return 0
+	}
+	dir, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "bridge.json"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Netcatty is not running (bridge.json missing)")
+		return 1
+	}
+	var target discovery
+	if err := json.Unmarshal(data, &target); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	method, path, body := route(args)
+	if path == "" {
+		usage()
+		return 2
+	}
+	req, err := http.NewRequest(method, "http://"+target.Address+path, body)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	req.Header.Set("Authorization", "Bearer "+target.Token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer resp.Body.Close()
+	output, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if resp.StatusCode >= 300 {
+		fmt.Fprintln(os.Stderr, strings.TrimSpace(string(output)))
+		return 1
+	}
+	os.Stdout.Write(output)
+	if len(output) > 0 && output[len(output)-1] != '\n' {
+		fmt.Println()
+	}
+	return 0
+}
+
+func route(args []string) (method, path string, body io.Reader) {
+	switch args[0] {
+	case "status":
+		return http.MethodGet, "/status", nil
+	case "hosts":
+		return http.MethodGet, "/hosts", nil
+	case "open":
+		if len(args) < 2 {
+			return "", "", nil
+		}
+		return http.MethodPost, "/hosts/" + args[1] + "/open", nil
+	case "read":
+		path := "/terminal/read"
+		if len(args) > 1 {
+			path += "?session=" + url.QueryEscape(args[1])
+		}
+		return http.MethodGet, path, nil
+	case "send":
+		if len(args) < 2 {
+			return "", "", nil
+		}
+		session := ""
+		text := ""
+		enter := false
+		for _, arg := range args[1:] {
+			switch {
+			case arg == "--enter":
+				enter = true
+			case strings.HasPrefix(arg, "--session="):
+				session = strings.TrimPrefix(arg, "--session=")
+			case text == "":
+				text = arg
+			default:
+				text += " " + arg
+			}
+		}
+		payload, _ := json.Marshal(map[string]any{"session": session, "text": text, "enter": enter})
+		return http.MethodPost, "/terminal/send", bytes.NewReader(payload)
+	case "sftp-list":
+		path := "/sftp/list"
+		if len(args) > 1 {
+			path += "?path=" + url.QueryEscape(args[1])
+		}
+		return http.MethodGet, path, nil
+	case "sftp-read":
+		if len(args) < 2 {
+			return "", "", nil
+		}
+		return http.MethodGet, "/sftp/read?path=" + url.QueryEscape(args[1]), nil
+	default:
+		return "", "", nil
+	}
+}
+
+func usage() {
+	fmt.Print(`Usage: netcatty cli <command>
+
+Commands:
+  status
+  hosts
+  open <host-id>
+  read [session-id]
+  send [--session=<id>] [--enter] <text>
+  sftp-list [path]
+  sftp-read <remote-path>
+`)
+}

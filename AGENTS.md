@@ -11,6 +11,11 @@ xterm.js or HTML shell.
 - `internal/app/`: application state, commands and MyGo frame builders.
 - `internal/transport/ssh`: SSH client, host-key verification and PTY sessions.
 - `internal/transport/sftp`: SFTP listing and transfers.
+- `internal/transport/telnet`, `serial`, `external`: Telnet, serial and Mosh/ET.
+- `internal/ai`: OpenAI-compatible chat client.
+- `internal/sync`: GitHub Gist transport.
+- `internal/plugins`: process plugin runtime.
+- `internal/cli`: token-protected live control client.
 - `internal/theme/`: Netcatty design tokens over MyGo's accessible theme.
 - `main.go`: process lifecycle, window, menus and state attachment.
 
@@ -58,10 +63,10 @@ npm run fmt:check
 ## Migration status
 
 The Electron implementation has been removed. The Go app covers the native
-shell, vault navigation/import, host search, terminals, SSH/SFTP, forwarding,
-encrypted credentials and persistence. Legacy ciphertext migration, sync, AI,
-plugins and packaging remain. Track the sequence in
-`docs/features/native-ui-migration.md`.
+shell, vault navigation/import, terminals, SSH/SFTP transfers, forwarding,
+encrypted credentials, legacy ciphertext migration, sync, AI, plugins,
+deep links, tray, updates and packaging. Track follow-ups in
+`docs/features/remaining-native-migration.md`.
 
 ## Reporting Issues & PRs
 

@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
 )
 
 func TestHostSearchAndOpenSession(t *testing.T) {
@@ -134,5 +136,24 @@ func TestPortForwardEditor(t *testing.T) {
 	app.DeletePortForward(app.Ports[1].ID)
 	if len(app.Ports) != 1 {
 		t.Fatalf("ports = %d", len(app.Ports))
+	}
+}
+
+func TestSplitSessionAndCollapse(t *testing.T) {
+	app := New()
+	app.OpenLocalTerminal()
+	defer app.CloseAll()
+	root := app.Sessions[0].ID
+	app.SplitSession(root, domain.SplitVertical)
+	if len(app.Sessions) != 2 || app.Active == root {
+		t.Fatalf("sessions=%d active=%q", len(app.Sessions), app.Active)
+	}
+	child := app.Active
+	app.CloseSession(child)
+	if len(app.Sessions) != 1 || app.Active != root {
+		t.Fatalf("sessions=%d active=%q", len(app.Sessions), app.Active)
+	}
+	if app.splitTrees[root] != nil {
+		t.Fatal("split tree was not collapsed")
 	}
 }

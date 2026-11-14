@@ -8,6 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"netcatty/internal/ai"
+	"netcatty/internal/domain"
+	"netcatty/internal/plugins"
 	"netcatty/internal/transport/sftp"
 )
 
@@ -25,6 +28,11 @@ func TestWriteSnapshots(t *testing.T) {
 		editor   bool
 		keyEdit  bool
 		portEdit bool
+		transfer bool
+		ai       bool
+		plugins  bool
+		split    bool
+		monitor  bool
 	}{
 		{name: "shell-light.png"},
 		{name: "shell-dark.png", dark: true},
@@ -35,6 +43,11 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "host-editor-light.png", editor: true},
 		{name: "key-editor-dark.png", dark: true, section: SectionKeychain, keyEdit: true},
 		{name: "port-editor-dark.png", dark: true, section: SectionPorts, portEdit: true},
+		{name: "sftp-transfers-dark.png", dark: true, sftp: true, transfer: true},
+		{name: "ai-panel-dark.png", dark: true, ai: true},
+		{name: "plugins-dark.png", dark: true, section: SectionPlugins, plugins: true},
+		{name: "split-dark.png", dark: true, split: true},
+		{name: "monitor-dark.png", dark: true, monitor: true},
 	} {
 		app := New()
 		app.Dark = tc.dark
@@ -67,6 +80,47 @@ func TestWriteSnapshots(t *testing.T) {
 		if tc.portEdit {
 			app.BeginNewPortForward()
 			app.portDraft.Label = "Database"
+		}
+		if tc.transfer {
+			app.transfers = []domain.Transfer{
+				{ID: "t1", Direction: domain.TransferUpload, LocalPath: "/tmp/site.tar", RemotePath: "/srv/app/site.tar", Status: domain.TransferRunning, Done: 65, Total: 100},
+				{ID: "t2", Direction: domain.TransferDownload, LocalPath: "/tmp/log.txt", RemotePath: "/srv/app/log.txt", Status: domain.TransferDone, Done: 100, Total: 100},
+				{ID: "t3", Direction: domain.TransferUpload, LocalPath: "/tmp/bad.txt", RemotePath: "/srv/app/bad.txt", Status: domain.TransferFailed, Error: "permission denied", Done: 12, Total: 100},
+			}
+		}
+		if tc.ai {
+			app.aiOpen = true
+			app.aiMessages = []ai.Message{
+				{Role: "user", Content: "Why is the deploy failing?"},
+				{Role: "assistant", Content: "The last command shows a permission error on /srv/app.", ToolCalls: []ai.ToolCall{{Function: ai.FunctionCall{Name: "terminal.read"}}}},
+				{Role: "tool", Content: "cp: cannot create regular file '/srv/app/site.tar': Permission denied"},
+			}
+		}
+		if tc.plugins {
+			root := t.TempDir()
+			dir := filepath.Join(root, "sample")
+			_ = os.MkdirAll(dir, 0o755)
+			_ = os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(`{"id":"sample","name":"Sample plugin","version":"1.0.0","description":"Adds a sample command","command":"run.sh","enabled":true}`), 0o644)
+			manager, _ := plugins.Open(root)
+			app.SetPlugins(manager)
+			app.pluginViews["sample"] = &pluginView{Root: &pluginNode{Type: "column", Children: []*pluginNode{
+				{Type: "text", Text: "Plugin status: ready"},
+				{Type: "button", Text: "Ping", Event: "ping"},
+			}}}
+		}
+		if tc.split {
+			app.OpenLocalTerminal()
+			app.SplitSession(app.Active, domain.SplitHorizontal)
+			defer app.CloseAll()
+		}
+		if tc.monitor {
+			app.monitorOpen = true
+			app.monitorData[""] = []monitorRow{
+				{Title: "Load", Text: "0.24 0.18 0.12 1/214"},
+				{Title: "Memory", Text: "total 16384 used 4096 free 12288"},
+				{Title: "Disk", Text: "/dev/sda1 40G 12G 28G 30% /"},
+				{Title: "Processes", Text: "PID CPU MEM COMMAND\n812 2.1 1.3 node"},
+			}
 		}
 		if tc.open {
 			app.OpenLocalTerminal()
