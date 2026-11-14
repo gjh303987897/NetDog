@@ -1,0 +1,18 @@
+package app
+
+import "github.com/egoist/mygo/ui"
+
+var (
+	iconHosts        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5.5h16v5H4zM4 13.5h16v5H4zM7 8h.01M7 16h.01M16 8h2M16 16h2"/></svg>`))
+	iconKeychain     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14.5 9.5a4 4 0 1 0-3.7 2.4L4 18.7V21h3l1-1v-2h2v-2h2.3l1.2-1.2a4 4 0 0 0 1-5.3Z"/></svg>`))
+	iconSnippets     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m8 8-4 4 4 4m8-8 4 4-4 4M14 5l-4 14"/></svg>`))
+	iconPorts        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 7h11a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h11M4 7h.01M20 19h.01"/></svg>`))
+	iconKnownHosts   = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3 4.5 6v5.5c0 4.5 3.1 7.8 7.5 9.5 4.4-1.7 7.5-5 7.5-9.5V6L12 3Zm-2.5 8.5 1.8 1.8 3.6-4"/></svg>`))
+	iconSettings     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9.6 3.5h4.8l.6 2.3 2.1 1.2 2.3-.7 2.4 4.1-1.7 1.7v2.4l1.7 1.7-2.4 4.1-2.3-.7-2.1 1.2-.6 2.3H9.6l-.6-2.3-2.1-1.2-2.3.7-2.4-4.1 1.7-1.7v-2.4L2.2 10.4l2.4-4.1 2.3.7 2.1-1.2.6-2.3Z"/><circle cx="12" cy="12.5" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`))
+	iconSearch       = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m16 16 4 4"/></svg>`))
+	iconPlus         = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>`))
+	iconTerminal     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m5 7 5 5-5 5m8 0h6"/></svg>`))
+	iconClose        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg>`))
+	iconFolderClosed = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-11Z"/></svg>`))
+	iconFile         = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M13 3.5H6.5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9l-5.5-5.5Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M13 3.5V9h5.5"/></svg>`))
+)

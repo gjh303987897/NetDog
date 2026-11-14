@@ -1,116 +1,69 @@
 # Contributing to Netcatty
 
-Thank you for your interest in contributing to Netcatty — an AI-powered SSH client, SFTP browser, and terminal manager built with Electron, React, and xterm.js.
+Thank you for contributing to Netcatty, a native Go SSH manager and terminal
+workspace built with [MyGo](https://github.com/egoist/mygo).
 
 Please read this guide before submitting issues or pull requests.
 
 ## Code of Conduct
 
-This project follows the [Contributor Covenant Code of Conduct](./CODE_OF_CONDUCT.md). By participating, you agree to uphold this standard.
-
-## Ways to Contribute
-
-- Report bugs via [GitHub Issues](https://github.com/binaricat/Netcatty/issues)
-- Suggest features or improvements
-- Fix bugs or implement features listed in Issues
-- Improve documentation
+This project follows the [Contributor Covenant Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## Reporting Issues
 
-Issues that do not follow the required format are closed automatically by the
-issue-format bot.
+Issues that do not follow the required format are closed automatically.
 
-- **Title prefix (required):** start with `[Bug]`, `[Feature]`, or `[Other]`,
-  then a short summary of at least 4 characters.
-  Example: `[Bug] SFTP upload fails on Windows`
-- **Template (required):** open from
-  [New Issue](https://github.com/binaricat/Netcatty/issues/new/choose) and pick
-  **Bug Report** or **Feature Request**. Fill every required field. Blank
-  issues are disabled (`blank_issues_enabled: false`).
-- **Templates live in**
-  [`.github/ISSUE_TEMPLATE/`](https://github.com/binaricat/Netcatty/tree/main/.github/ISSUE_TEMPLATE).
-- Questions and open-ended discussion belong in
-  [GitHub Discussions](https://github.com/binaricat/Netcatty/discussions), not Issues.
-
-If you open an issue via the API or `gh`, you must still use a valid title
-prefix and a body that matches the Bug Report or Feature Request template
-structure (required headings such as "Steps to reproduce" or
-"Problem / pain point").
+- **Title prefix (required):** `[Bug]`, `[Feature]` or `[Other]`, followed by a
+  summary of at least four characters.
+- **Template (required):** use `.github/ISSUE_TEMPLATE/` and fill every field.
+- Questions belong in GitHub Discussions.
 
 ## Development Setup
 
-**Prerequisites:** Node.js 22+ and npm.
+**Prerequisites:** Go 1.27.4+, a C toolchain is not required. Linux needs GTK 3;
+the terminal plugin needs glibc 2.28+ and downloads `libghostty-vt` on first use.
 
 ```bash
-# Clone the repository
 git clone https://github.com/binaricat/Netcatty.git
 cd Netcatty
-
-# Install dependencies
-npm ci
-
-# Start in development mode (Vite + Electron)
-npm run dev
+go run .
 ```
 
-## Build & Package
+## Build, Format and Test
 
 ```bash
-npm run build          # Build for production
-npm run pack           # Package for current platform
-npm run pack:mac       # macOS (DMG + ZIP)
-npm run pack:win       # Windows (NSIS, portable, ZIP)
-npm run pack:linux     # Linux (AppImage, DEB, RPM, pacman)
+go build -tags mygo_nowebview -o netcatty-native .
+gofmt -w .
+go test ./...
+go test -race ./...
+go vet ./...
 ```
 
-## Linting and Tests
-
-```bash
-npm run lint           # Run ESLint
-npm test               # Run the test suite
-```
+`npm run dev`, `npm run build`, `npm test`, `npm run test:race`, `npm run vet`
+and `npm run fmt:check` are optional shortcuts.
 
 ## Pull Request Process
 
-1. Fork the repository.
-2. Create a feature branch:
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-3. Make your changes, following the existing project style.
-4. Commit with a clear message:
-   ```bash
-   git commit -m 'feat: add amazing feature'
-   ```
-5. Push the branch and open a Pull Request against `main`. Use the checklist in
-   [`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/binaricat/Netcatty/blob/main/.github/PULL_REQUEST_TEMPLATE.md).
-6. Run `npm run lint` and `npm test` before requesting review.
-7. If you changed the capability catalog, run `npm run generate:capability-tools`
-   and commit any generated updates.
-8. Ensure all CI checks pass before requesting review.
+1. Fork the repository and create a focused branch.
+2. Follow the existing Go style and layer boundaries.
+3. Add domain/store tests and a `ui.NewTester` view test for behavior changes.
+4. Run all checks.
+5. Open a PR against `main` using `.github/PULL_REQUEST_TEMPLATE.md`.
 
-## Commit Message Convention
+## Commit Messages
 
-We recommend following [Conventional Commits](https://www.conventionalcommits.org/):
+Use Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:` or `chore:`.
 
-- `feat:` — new feature
-- `fix:` — bug fix
-- `docs:` — documentation only
-- `refactor:` — code change without feature or fix
-- `chore:` — build process or tooling changes
+## Architecture
 
-## Architecture & Coding Guidelines
+- `internal/domain`: pure models and logic
+- `internal/store`: persistence and import
+- `internal/transport`: SSH and SFTP
+- `internal/app`: state, commands and MyGo frames
+- `internal/theme`: design tokens
 
-Netcatty is organized around three layers:
-
-- Domain logic in `domain/`
-- Application state in `application/state/`
-- UI components in `components/`
-
-Keep side effects in application or infrastructure code, avoid direct
-`localStorage` or network calls from components, and update relevant
-documentation when behavior changes.
+No Electron, React, HTML, Vite or xterm.js. See `AGENTS.md` for native UI rules.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [GPL-3.0 License](./LICENSE).
+By contributing, you agree that your contributions are licensed under GPL-3.0.

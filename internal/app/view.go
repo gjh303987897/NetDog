@@ -1,0 +1,902 @@
+package app
+
+import (
+	"fmt"
+	"path"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/theme"
+)
+
+const sidebarWidth float32 = 268
+
+func (a *App) shell(c *ui.Context) {
+	dark := c.Theme().Dark
+	switch a.Settings.ThemeMode {
+	case domain.ThemeLight:
+		dark = false
+	case domain.ThemeDark:
+		dark = true
+	}
+	a.Dark = dark
+	appTheme, colors := a.appearance(dark)
+	c.SetTheme(appTheme)
+
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+		a.sidebar(c, colors)
+		ui.Divider(c).Background(colors.SidebarLine)
+		ui.Column(c).Grow(1).Children(func() {
+			a.workTabs(c, colors)
+			ui.Box(c).Grow(1).Children(func() {
+				if a.sftpOpen {
+					a.sftpView(c, colors)
+				} else if a.hostEditor {
+					a.hostEditorView(c, colors)
+				} else if len(a.Sessions) == 0 {
+					if a.Section == SectionHosts {
+						a.emptyWorkSurface(c, colors)
+					} else {
+						a.sectionPage(c, colors)
+					}
+				} else {
+					a.activeTerminal(c, colors)
+				}
+			})
+			a.statusBar(c, colors)
+		})
+	})
+}
+
+func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
+	switch a.Section {
+	case SectionSettings:
+		a.settingsPage(c, colors)
+	case SectionKeychain:
+		a.keychainPage(c, colors)
+	case SectionSnippets:
+		a.snippetsPage(c, colors)
+	case SectionKnownHosts:
+		a.knownHostsPage(c, colors)
+	case SectionPorts:
+		a.portForwardsPage(c, colors)
+	default:
+		ui.Column(c).Fill().Background(colors.Panel).Center().Padding(48).Children(func() {
+			ui.Text(c, sectionTitle(a.Section)).FontSize(22).Bold()
+			ui.Text(c, "Native management for this section is landing next.").TextColor(c.Theme().TextMuted)
+		})
+	}
+}
+
+func (a *App) pageHeader(c *ui.Context, title, subtitle, addLabel string, add func()) {
+	ui.Row(c).Padding(14, 18).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Children(func() {
+			ui.Text(c, title).FontSize(22).Bold()
+			ui.Text(c, subtitle).FontSize(12).TextColor(c.Theme().TextMuted)
+		})
+		if ui.PrimaryButton(c, addLabel).Clicked() {
+			add()
+		}
+	})
+	ui.Divider(c).Background(c.Theme().Border)
+}
+
+func (a *App) vaultRow(c *ui.Context, title, detail, deleteLabel string, del func()) {
+	ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Children(func() {
+			ui.Text(c, title).Bold().SingleLine()
+			ui.Text(c, detail).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+		})
+		if ui.ButtonBase(c).Label(deleteLabel).Tooltip("Delete").Size(26, 26).Radius(6).Children(func() {
+			ui.Icon(c, iconClose).FontSize(11)
+		}).Clicked() {
+			del()
+		}
+	})
+}
+
+func (a *App) keychainPage(c *ui.Context, colors theme.Palette) {
+	if a.keyEditor {
+		a.keyEditorView(c, colors)
+		return
+	}
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		a.pageHeader(c, "Keychain", "SSH identities and public keys.", "Add key", a.AddKey)
+		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
+			ui.Column(c).Gap(2).Children(func() {
+				for _, key := range a.Keys {
+					key := key
+					if key.Matches(a.Query) {
+						row := ui.ButtonBase(c.Key("key-" + key.ID)).Label(key.DisplayName()).FillWidth().Justify(ui.Start).Padding(12).Radius(6)
+						if row.Hovered() {
+							row.Background(c.Theme().SurfaceHover)
+						}
+						row.Children(func() {
+							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+								ui.Column(c).Grow(1).Children(func() {
+									ui.Text(c, key.DisplayName()).Bold().SingleLine()
+									ui.Text(c, key.PublicKey).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+								})
+								ui.Text(c, "Edit").FontSize(11).TextColor(c.Theme().TextMuted)
+								if ui.ButtonBase(c).Label("Delete "+key.DisplayName()).Tooltip("Delete").Size(26, 26).Radius(6).Children(func() {
+									ui.Icon(c, iconClose).FontSize(11)
+								}).Clicked() {
+									a.DeleteKey(key.ID)
+								}
+							})
+						})
+						if row.Clicked() {
+							a.EditKey(key.ID)
+						}
+					}
+				}
+			})
+		})
+	})
+}
+
+func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
+	title := "Add key"
+	if a.editingKey != "" {
+		title = "Edit key"
+	}
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		ui.Row(c).Padding(14, 18).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, title).FontSize(20).Bold()
+			ui.Spacer(c)
+			if ui.Button(c, "Cancel").Clicked() {
+				a.CancelKeyEditor()
+			}
+			if ui.PrimaryButton(c, "Save").Clicked() {
+				if err := a.SaveKeyEditor(); err != nil {
+					a.keyErr = err.Error()
+				}
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		ui.Scroll(c).Grow(1).Padding(18).Children(func() {
+			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
+				a.field(c, "Label", &a.keyDraft.Label, "Deploy key")
+				ui.Column(c).Children(func() {
+					ui.Text(c, "Public key").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextArea(c, &a.keyDraft.PublicKey).Label("Public key").Lines(3, 8).Font("monospace")
+				})
+				ui.Column(c).Children(func() {
+					ui.Text(c, "Private key").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextArea(c, &a.keyDraft.PrivateKey).Label("Private key").Lines(5, 12).Font("monospace")
+				})
+				ui.Column(c).Children(func() {
+					ui.Text(c, "Key passphrase").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextInput(c, &a.keyDraft.Passphrase).Label("Key passphrase").Password()
+				})
+				if a.keyErr != "" {
+					ui.Text(c, a.keyErr).TextColor(c.Theme().Danger)
+				}
+			})
+		})
+	})
+}
+
+func (a *App) snippetsPage(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		a.pageHeader(c, "Snippets", "Reusable commands for every host.", "Add snippet", a.AddSnippet)
+		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
+			ui.Column(c).Gap(2).Children(func() {
+				for _, snippet := range a.Snippets {
+					snippet := snippet
+					if snippet.Matches(a.Query) {
+						ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Column(c).Grow(1).Children(func() {
+								ui.Text(c, snippet.DisplayName()).Bold().SingleLine()
+								ui.Text(c, snippet.Command).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+							})
+							if ui.Button(c, "Run").Disabled(a.terminals[a.Active] == nil).Clicked() {
+								a.RunSnippet(snippet.ID)
+							}
+							if ui.ButtonBase(c).Label("Delete "+snippet.DisplayName()).Tooltip("Delete").Size(26, 26).Radius(6).Children(func() {
+								ui.Icon(c, iconClose).FontSize(11)
+							}).Clicked() {
+								a.DeleteSnippet(snippet.ID)
+							}
+						})
+					}
+				}
+			})
+		})
+	})
+}
+
+func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		a.pageHeader(c, "Known Hosts", "Trusted host key fingerprints.", "Add host key", a.AddKnownHost)
+		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
+			ui.Column(c).Gap(2).Children(func() {
+				for _, known := range a.Known {
+					known := known
+					if known.Matches(a.Query) {
+						a.vaultRow(c, known.Address(), known.KeyType, "Delete "+known.Address(), func() { a.DeleteKnownHost(known.ID) })
+					}
+				}
+			})
+		})
+	})
+}
+
+func (a *App) portForwardsPage(c *ui.Context, colors theme.Palette) {
+	if a.portEditor {
+		a.portEditorView(c, colors)
+		return
+	}
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		a.pageHeader(c, "Port Forwarding", "Saved local SSH tunnels.", "Add forward", a.AddPortForward)
+		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
+			ui.Column(c).Gap(2).Children(func() {
+				for _, port := range a.Ports {
+					port := port
+					if port.Matches(a.Query) {
+						running := a.PortRunning(port.ID)
+						ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Column(c).Grow(1).Children(func() {
+								ui.Text(c, port.Label).Bold().SingleLine()
+								ui.Text(c, port.Address()).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+								if status := a.PortStatus(port.ID); status != "" {
+									color := c.Theme().TextMuted
+									if running {
+										color = c.Theme().Success
+									} else if a.PortFailed(port.ID) {
+										color = c.Theme().Danger
+									}
+									ui.Text(c, status).FontSize(11).TextColor(color).SingleLine()
+								}
+							})
+							if running {
+								if ui.Button(c, "Stop").Clicked() {
+									a.StopPortForward(port.ID)
+								}
+							} else if ui.Button(c, "Start").Clicked() {
+								a.StartPortForward(port.ID)
+							}
+							if ui.Button(c, "Edit").Clicked() {
+								a.EditPortForward(port.ID)
+							}
+							if ui.ButtonBase(c).Label("Delete "+port.Label).Tooltip("Delete").Size(26, 26).Radius(6).Children(func() {
+								ui.Icon(c, iconClose).FontSize(11)
+							}).Clicked() {
+								a.DeletePortForward(port.ID)
+							}
+						})
+					}
+				}
+			})
+		})
+	})
+}
+
+func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
+	title := "Add forward"
+	if a.editingPort != "" {
+		title = "Edit forward"
+	}
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		ui.Row(c).Padding(14, 18).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, title).FontSize(20).Bold()
+			ui.Spacer(c)
+			if ui.Button(c, "Cancel").Clicked() {
+				a.CancelPortEditor()
+			}
+			if ui.PrimaryButton(c, "Save").Clicked() {
+				if err := a.SavePortEditor(); err != nil {
+					a.portErr = err.Error()
+				}
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		ui.Scroll(c).Grow(1).Padding(18).Children(func() {
+			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
+				a.field(c, "Label", &a.portDraft.Label, "Database")
+				ui.Column(c).Children(func() {
+					ui.Text(c, "SSH host").FontSize(12).TextColor(c.Theme().TextMuted)
+					options := make([]string, 0, len(a.Hosts))
+					display := ""
+					for _, host := range a.Hosts {
+						if host.Protocol != domain.ProtocolLocal {
+							options = append(options, host.Label)
+							if host.ID == a.portDraft.HostID {
+								display = host.Label
+							}
+						}
+					}
+					selected := display
+					ui.Select(c, &selected, options).Label("SSH host")
+					if selected != display {
+						for _, host := range a.Hosts {
+							if host.Label == selected {
+								a.portDraft.HostID = host.ID
+								break
+							}
+						}
+					}
+				})
+				ui.Row(c).Gap(12).Children(func() {
+					ui.Column(c).Width(150).Children(func() {
+						ui.Text(c, "Local port").FontSize(12).TextColor(c.Theme().TextMuted)
+						local := fmt.Sprint(a.portDraft.LocalPort)
+						if ui.TextInput(c, &local).Label("Local port").Changed() {
+							if n, err := strconv.Atoi(strings.TrimSpace(local)); err == nil {
+								a.portDraft.LocalPort = n
+							}
+						}
+					})
+					ui.Column(c).Grow(1).Children(func() {
+						a.field(c, "Remote host", &a.portDraft.RemoteHost, "127.0.0.1")
+					})
+				})
+				ui.Column(c).Width(150).Children(func() {
+					ui.Text(c, "Remote port").FontSize(12).TextColor(c.Theme().TextMuted)
+					remote := fmt.Sprint(a.portDraft.RemotePort)
+					if ui.TextInput(c, &remote).Label("Remote port").Changed() {
+						if n, err := strconv.Atoi(strings.TrimSpace(remote)); err == nil {
+							a.portDraft.RemotePort = n
+						}
+					}
+				})
+				if a.portErr != "" {
+					ui.Text(c, a.portErr).TextColor(c.Theme().Danger)
+				}
+			})
+		})
+	})
+}
+
+func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		ui.Column(c).MaxWidth(680).FillWidth().Padding(28).Gap(18).Children(func() {
+			ui.Text(c, "Settings").FontSize(24).Bold()
+			ui.Text(c, "Application behavior is stored in the native vault file.").TextColor(c.Theme().TextMuted)
+			ui.Divider(c).Background(c.Theme().Border)
+
+			ui.Text(c, "Appearance").FontSize(13).Bold()
+			themeMode := string(a.Settings.ThemeMode)
+			themeSelect := ui.Select(c, &themeMode, []string{"system", "light", "dark"}).Label("Theme")
+			a.Settings.ThemeMode = domain.ThemeMode(themeMode)
+			if themeSelect.Changed() {
+				_ = a.persist()
+			}
+
+			ui.Text(c, "Connection").FontSize(13).Bold()
+			a.settingSwitch(c, "Verify SSH host keys", &a.Settings.VerifyHostKeys)
+			a.settingSwitch(c, "Reconnect SSH after network drops", &a.Settings.SSHAutoReconnect)
+			a.settingSwitch(c, "Confirm multi-line paste", &a.Settings.ConfirmMultiline)
+			a.settingSwitch(c, "Restore sessions on launch", &a.Settings.RestoreSessions)
+
+			ui.Text(c, "Terminal").FontSize(13).Bold()
+			size := float64(a.Settings.TerminalFontSize)
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Textf(c, "Font size: %.0f", size)
+				if ui.Stepper(c, &size, 8, 32, 1).Label("Terminal font size").Changed() {
+					a.Settings.TerminalFontSize = float32(size)
+					_ = a.persist()
+				}
+			})
+			a.Settings.TerminalFontSize = float32(size)
+
+			if a.saveErr != nil {
+				ui.Text(c, a.saveErr.Error()).TextColor(c.Theme().Danger)
+			}
+		})
+	})
+}
+
+func (a *App) settingSwitch(c *ui.Context, label string, value *bool) {
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		if ui.Switch(c, value).Label(label).Changed() {
+			_ = a.persist()
+		}
+		ui.Text(c, label)
+	})
+}
+
+func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
+	ui.Column(c.Key("sidebar")).Width(sidebarWidth).Background(colors.Sidebar).Children(func() {
+		ui.Row(c).Padding(16, 18, 12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(28, 28).Radius(8).Background(c.Theme().Accent).Children(func() {
+				ui.Text(c, "N").Bold().TextColor(c.Theme().AccentText).TextAlign(ui.Center)
+			})
+			ui.Column(c).Children(func() {
+				ui.Text(c, "Netcatty").Bold()
+				ui.Text(c, "SSH workspace").FontSize(11).TextColor(c.Theme().TextMuted)
+			})
+		})
+
+		ui.Row(c).Padding(0, 12, 12, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
+			ui.TextInput(c, &a.Query).Placeholder("Search hosts").Label("Search hosts").OnChange(func() {
+				a.Selected = ""
+			})
+			if ui.ButtonBase(c).Label("Add host").Tooltip("Add host").Size(28, 28).Radius(6).Children(func() {
+				ui.Icon(c, iconPlus).FontSize(13)
+			}).Clicked() {
+				a.BeginNewHost()
+			}
+		})
+
+		selected := string(a.Section)
+		ui.Sidebar(c, &selected, func() {
+			ui.SidebarSection(c, "Vault", nil, func() {
+				ui.SidebarItem(c, string(SectionHosts), iconHosts, "Hosts").Children(func() {
+					ui.Badge(c, fmt.Sprint(len(a.Hosts)))
+				})
+				ui.SidebarItem(c, string(SectionKeychain), iconKeychain, "Keychain")
+				ui.SidebarItem(c, string(SectionSnippets), iconSnippets, "Snippets")
+				ui.SidebarItem(c, string(SectionPorts), iconPorts, "Port Forwarding")
+				ui.SidebarItem(c, string(SectionKnownHosts), iconKnownHosts, "Known Hosts")
+			})
+			ui.SidebarSection(c, "Application", nil, func() {
+				ui.SidebarItem(c, string(SectionSettings), iconSettings, "Settings")
+			})
+		}).Changed()
+		if selected != string(a.Section) {
+			a.Section = Section(selected)
+			_ = a.persist()
+		}
+
+		ui.Divider(c).Background(colors.SidebarLine)
+		ui.Column(c).Grow(1).Children(func() {
+			a.hostList(c)
+		})
+	})
+}
+
+func (a *App) hostList(c *ui.Context) {
+	if a.Section != SectionHosts {
+		ui.Box(c).Grow(1)
+		return
+	}
+
+	hosts := a.VisibleHosts()
+	ui.Column(c).Fill().Padding(8).Gap(2).Children(func() {
+		if len(hosts) == 0 {
+			ui.Column(c).Fill().Center().Padding(24).Children(func() {
+				ui.Text(c, "No hosts found").Bold()
+				ui.Text(c, "Try another name or group.").FontSize(12).TextColor(c.Theme().TextMuted)
+			})
+			return
+		}
+		for _, host := range hosts {
+			a.hostRow(c, host)
+		}
+	})
+}
+
+func (a *App) hostRow(c *ui.Context, host domain.Host) {
+	selected := a.Selected == host.ID
+	row := ui.ButtonBase(c.Key(host.ID)).Label(host.Label).Padding(10, 9).Radius(7).FocusRingOffset(-2)
+	if selected || row.Hovered() {
+		row.Background(c.Theme().SurfaceHover)
+	}
+	row.Children(func() {
+		ui.Row(c).Fill().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(30, 30).Radius(8).Background(c.Theme().Surface).Children(func() {
+				ui.Icon(c, iconTerminal).FontSize(15).TextColor(c.Theme().TextMuted)
+			})
+			ui.Column(c).Grow(1).Children(func() {
+				ui.Text(c, host.Label).SingleLine()
+				ui.Text(c, host.Address()).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+			})
+		})
+	})
+	row.ContextMenu(func(m *ui.Menu) {
+		if m.Item("Open").Chosen() {
+			a.OpenHost(host)
+		}
+		if m.Item("Edit").Chosen() {
+			a.EditHost(host.ID)
+		}
+		m.Separator()
+		if m.Item("Delete").Chosen() {
+			a.DeleteHost(host.ID)
+		}
+	})
+	if row.Clicked() {
+		a.Selected = host.ID
+		a.OpenHost(host)
+	}
+}
+
+func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
+	title := "Add host"
+	if a.editingHost != "" {
+		title = "Edit host"
+	}
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		ui.Row(c).Padding(14, 18).Gap(8).Children(func() {
+			ui.Text(c, title).FontSize(20).Bold()
+			ui.Spacer(c)
+			if ui.Button(c, "Cancel").Clicked() {
+				a.CancelHostEditor()
+			}
+			if ui.Button(c, "Test connection").Disabled(a.hostTesting || a.hostDraft.Hostname == "").Clicked() {
+				a.TestHostDraft()
+			}
+			if ui.PrimaryButton(c, "Save").Clicked() {
+				if err := a.SaveHostEditor(); err != nil {
+					a.saveErr = err
+				}
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		ui.Scroll(c).Grow(1).Padding(18).Children(func() {
+			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
+				a.field(c, "Label", &a.hostDraft.Label, "Production gateway")
+				a.field(c, "Hostname", &a.hostDraft.Hostname, "server.example.net")
+				a.field(c, "Username", &a.hostDraft.Username, "root")
+				ui.Row(c).Gap(12).Children(func() {
+					ui.Column(c).Width(150).Children(func() {
+						ui.Text(c, "Port").FontSize(12).TextColor(c.Theme().TextMuted)
+						port := fmt.Sprint(a.hostDraft.Port)
+						if ui.TextInput(c, &port).Label("Port").Changed() {
+							if n, err := strconv.Atoi(strings.TrimSpace(port)); err == nil {
+								a.hostDraft.Port = n
+							}
+						}
+					})
+					ui.Column(c).Grow(1).Children(func() {
+						a.field(c, "Group", &a.hostDraft.Group, "Production")
+					})
+				})
+				ui.Text(c, "Protocol").FontSize(12).TextColor(c.Theme().TextMuted)
+				protocol := string(a.hostDraft.Protocol)
+				ui.Select(c, &protocol, []string{"ssh", "local", "telnet", "serial"})
+				a.hostDraft.Protocol = domain.Protocol(protocol)
+				ui.Column(c).Children(func() {
+					ui.Text(c, "Keychain identity").FontSize(12).TextColor(c.Theme().TextMuted)
+					options := []string{"none"}
+					for _, key := range a.Keys {
+						options = append(options, key.DisplayName())
+					}
+					display := "none"
+					for _, key := range a.Keys {
+						if key.ID == a.hostDraft.IdentityFileID {
+							display = key.DisplayName()
+							break
+						}
+					}
+					if display == "none" {
+						a.hostDraft.IdentityFileID = ""
+					}
+					selected := display
+					ui.Select(c, &selected, options).Label("Keychain identity")
+					if selected != display {
+						identity := ""
+						if selected != "none" {
+							for _, key := range a.Keys {
+								if key.DisplayName() == selected {
+									identity = key.ID
+									break
+								}
+							}
+						}
+						a.hostDraft.IdentityFileID = identity
+					}
+					for _, key := range a.Keys {
+						if key.ID == a.hostDraft.IdentityFileID {
+							ui.Text(c, key.DisplayName()).FontSize(11).TextColor(c.Theme().TextMuted)
+						}
+					}
+				})
+				ui.Column(c).Children(func() {
+					ui.Text(c, "Password").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextInput(c, &a.hostDraft.Password).Label("Password").Password()
+				})
+				ui.Column(c).Children(func() {
+					ui.Text(c, "Private key").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextArea(c, &a.hostDraft.PrivateKey).Label("Private key").Lines(4, 10).Font("monospace")
+				})
+				ui.Column(c).Children(func() {
+					ui.Text(c, "Key passphrase").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextInput(c, &a.hostDraft.Passphrase).Label("Key passphrase").Password()
+				})
+				if a.saveErr != nil {
+					ui.Text(c, a.saveErr.Error()).TextColor(c.Theme().Danger)
+				}
+				if a.hostTestStatus != "" {
+					color := c.Theme().TextMuted
+					if strings.HasPrefix(a.hostTestStatus, "Connected") {
+						color = c.Theme().Success
+					} else if !a.hostTesting {
+						color = c.Theme().Danger
+					}
+					ui.Text(c, a.hostTestStatus).FontSize(12).TextColor(color).Selectable()
+				}
+			})
+		})
+	})
+}
+
+func (a *App) field(c *ui.Context, label string, value *string, placeholder string) {
+	ui.Column(c).Children(func() {
+		ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.TextInput(c, value).Label(label).Placeholder(placeholder)
+	})
+}
+
+func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
+	ui.Row(c).Height(42).Background(colors.PanelRaised).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).Gap(2).Padding(6, 6).Children(func() {
+			for _, session := range a.Sessions {
+				selected := a.Active == session.ID
+				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Padding(6, 9).Radius(6).FocusRingOffset(-2)
+				if selected {
+					tab.Background(c.Theme().Surface).Border(1, c.Theme().Border)
+				} else if tab.Hovered() {
+					tab.Background(c.Theme().SurfaceHover)
+				}
+				tab.Children(func() {
+					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, iconTerminal).FontSize(13).TextColor(c.Theme().TextMuted)
+						ui.Text(c, session.Title).SingleLine().MaxWidth(180)
+						if ui.ButtonBase(c).Label("Close "+session.Title).Tooltip("Close").Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
+							ui.Icon(c, iconClose).FontSize(11)
+						}).Clicked() {
+							a.CloseSession(session.ID)
+						}
+					})
+				})
+				if tab.Clicked() {
+					a.SelectSession(session.ID)
+				}
+			}
+		})
+		if len(a.Hosts) > 0 {
+			if ui.ButtonBase(c).Label("New local terminal").Tooltip("New local terminal").Size(28, 28).Radius(6).FocusRingOffset(-2).Children(func() {
+				ui.Icon(c, iconPlus).FontSize(14)
+			}).Clicked() {
+				a.OpenLocalTerminal()
+			}
+		}
+	})
+	ui.Divider(c).Background(c.Theme().Border)
+}
+
+func (a *App) emptyWorkSurface(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Fill().Background(colors.Panel).Center().Padding(48).Children(func() {
+		ui.Box(c).Size(64, 64).Radius(18).Background(c.Theme().Surface).Children(func() {
+			ui.Icon(c, iconTerminal).FontSize(28).TextColor(c.Theme().Accent)
+		})
+		ui.Text(c, "Open a host to begin").FontSize(22).Bold()
+		ui.Text(c, "Native sessions and SFTP will appear here.").TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
+		if ui.PrimaryButton(c, "New Local Terminal").Clicked() {
+			a.OpenLocalTerminal()
+		}
+	})
+}
+
+func (a *App) activeTerminal(c *ui.Context, colors theme.Palette) {
+	session, ok := a.activeSession()
+	if !ok {
+		a.emptyWorkSurface(c, colors)
+		return
+	}
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		ui.Row(c).Padding(10, 14).Gap(8).Children(func() {
+			ui.Text(c, session.Title).Bold()
+			ui.Badge(c, session.StatusLabel())
+			ui.Spacer(c)
+			if !session.Local && session.Status != domain.SessionClosed {
+				if ui.Button(c, "SFTP").Clicked() {
+					a.OpenSFTP(session.HostID)
+				}
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		term := a.terminals[session.ID]
+		if term == nil {
+			ui.Column(c).Fill().Center().Children(func() {
+				ui.Icon(c, iconTerminal).FontSize(24).TextColor(c.Theme().TextMuted)
+				if session.Error != "" {
+					ui.Text(c, "Connection failed").Bold()
+					ui.Text(c, session.Error).TextColor(c.Theme().Danger).TextAlign(ui.Center).MaxWidth(560)
+				} else {
+					ui.Text(c, "Connecting...").TextColor(c.Theme().TextMuted)
+				}
+			})
+			return
+		}
+		terminal.View(c, term).Fill().AutoFocus()
+	})
+}
+
+func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		ui.Row(c).Padding(10, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "SFTP").Bold()
+			parts := []string{"/"}
+			for _, part := range strings.Split(strings.TrimPrefix(a.sftpPath, "/"), "/") {
+				if part != "" {
+					parts = append(parts, part)
+				}
+			}
+			chosen := len(parts) - 1
+			crumb := ui.Breadcrumbs(c, parts, &chosen).Label("Remote path").Grow(1)
+			if crumb.Changed() {
+				a.loadSFTP(breadcrumbPath(parts, chosen))
+			}
+			if ui.Button(c, "Refresh").Clicked() {
+				a.SFTPRefresh()
+			}
+			if ui.Button(c, "Upload").Clicked() {
+				a.SFTPUpload()
+			}
+			if ui.Button(c, "Up").Clicked() {
+				a.SFTPUp()
+			}
+			if ui.Button(c, "Close").Clicked() {
+				a.CloseSFTP()
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		ui.Row(c).Padding(4, 14).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Textf(c, "%d entries", len(a.sftpEntries)).FontSize(11).TextColor(c.Theme().TextMuted)
+			if a.sftpNotice != "" {
+				ui.Text(c, a.sftpNotice).FontSize(11).TextColor(c.Theme().Success)
+			}
+			if a.sftpError != "" {
+				ui.Text(c, a.sftpError).FontSize(11).TextColor(c.Theme().Danger).SingleLine()
+			}
+			ui.Spacer(c)
+			if a.sftpSelected != "" {
+				ui.Text(c, path.Base(a.sftpSelected)).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		if a.sftpLoading {
+			ui.Column(c).Fill().Center().Children(func() {
+				ui.Text(c, "Loading directory...").TextColor(c.Theme().TextMuted)
+			})
+			return
+		}
+		if a.sftpError != "" && len(a.sftpEntries) == 0 {
+			ui.Column(c).Fill().Center().Padding(24).Children(func() {
+				ui.Text(c, "SFTP failed").Bold()
+				ui.Text(c, a.sftpError).TextColor(c.Theme().Danger).TextAlign(ui.Center)
+			})
+			return
+		}
+		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+			ui.Scroll(c).Width(420).Padding(10).Children(func() {
+				ui.Column(c).WidthPercent(100).AlignItems(ui.Start).Justify(ui.Start).Gap(1).Children(func() {
+					if len(a.sftpEntries) == 0 {
+						ui.Column(c).FillWidth().Padding(32).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, "This directory is empty").Bold()
+							ui.Text(c, "Upload a file to get started.").FontSize(12).TextColor(c.Theme().TextMuted)
+						})
+						return
+					}
+					for _, entry := range a.sftpEntries {
+						entry := entry
+						label := entry.Name
+						if entry.Dir {
+							label += "/"
+						}
+						row := ui.ButtonBase(c.Key(entry.Path)).Label(label).Justify(ui.Start).AlignSelf(ui.Stretch).WidthPercent(100).Padding(7, 9).Radius(5)
+						if a.sftpSelected == entry.Path || row.Hovered() {
+							row.Background(c.Theme().SurfaceHover)
+						}
+						row.Children(func() {
+							ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+								ui.Icon(c, iconFolder(entry.Dir)).FontSize(13).TextColor(c.Theme().TextMuted)
+								ui.Text(c, label).SingleLine().Grow(1)
+								if !entry.Dir {
+									ui.Text(c, formatBytes(entry.Size)).FontSize(11).TextColor(c.Theme().TextMuted)
+								}
+							})
+						})
+						if row.Clicked() {
+							a.SFTPOpen(entry)
+						}
+					}
+				})
+			})
+			ui.Divider(c).Background(c.Theme().Border)
+			ui.Scroll(c).Grow(1).Padding(14).Children(func() {
+				if a.sftpSelected == "" {
+					ui.Column(c).FillWidth().Gap(6).Children(func() {
+						ui.Text(c, "No file selected").Bold()
+						ui.Text(c, "Choose a file to preview it here.").FontSize(12).TextColor(c.Theme().TextMuted)
+					})
+					return
+				}
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, path.Base(a.sftpSelected)).FontSize(12).Bold().SingleLine().Grow(1)
+					if ui.Button(c, "Download").Clicked() {
+						a.SFTPDownload()
+					}
+				})
+				ui.Divider(c).Background(c.Theme().Border)
+				ui.Text(c, a.sftpPreview).Font("monospace").FontSize(12).Selectable()
+			})
+		})
+	})
+}
+
+func breadcrumbPath(parts []string, chosen int) string {
+	if chosen <= 0 {
+		return "/"
+	}
+	if chosen >= len(parts) {
+		chosen = len(parts) - 1
+	}
+	return "/" + strings.Join(parts[1:chosen+1], "/")
+}
+
+func iconFolder(dir bool) *ui.SVG {
+	if dir {
+		return iconFolderClosed
+	}
+	return iconFile
+}
+
+func formatBytes(size int64) string {
+	if size < 1024 {
+		return fmt.Sprintf("%d B", size)
+	}
+	units := []string{"KB", "MB", "GB", "TB"}
+	value := float64(size)
+	for _, unit := range units {
+		value /= 1024
+		if value < 1024 {
+			return fmt.Sprintf("%.1f %s", value, unit)
+		}
+	}
+	return fmt.Sprintf("%.1f PB", value/1024)
+}
+
+func (a *App) statusBar(c *ui.Context, colors theme.Palette) {
+	ui.Row(c).Height(26).Padding(0, 10).Background(colors.Status).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "Native preview").FontSize(11).TextColor(c.Theme().TextMuted)
+		if a.saveErr != nil {
+			ui.Text(c, "State not saved").FontSize(11).TextColor(c.Theme().Danger).Tooltip(a.saveErr.Error())
+		}
+		ui.Spacer(c)
+		ui.Textf(c, "%d hosts", len(a.VisibleHosts())).FontSize(11).TextColor(c.Theme().TextMuted)
+	})
+}
+
+func (a *App) activeSession() (domain.Session, bool) {
+	for _, session := range a.Sessions {
+		if session.ID == a.Active {
+			return session, true
+		}
+	}
+	return domain.Session{}, false
+}
+
+func sectionTitle(section Section) string {
+	switch section {
+	case SectionKeychain:
+		return "Keychain"
+	case SectionSnippets:
+		return "Snippets"
+	case SectionPorts:
+		return "Port Forwarding"
+	case SectionKnownHosts:
+		return "Known Hosts"
+	case SectionSettings:
+		return "Settings"
+	default:
+		return "Hosts"
+	}
+}
+
+func parseSection(value string) Section {
+	switch Section(value) {
+	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings:
+		return Section(value)
+	default:
+		return SectionHosts
+	}
+}

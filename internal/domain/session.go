@@ -1,0 +1,62 @@
+package domain
+
+import (
+	"fmt"
+	"strings"
+)
+
+// SessionStatus is the lifecycle of a terminal tab.
+type SessionStatus string
+
+const (
+	SessionConnecting SessionStatus = "connecting"
+	SessionConnected  SessionStatus = "connected"
+	SessionClosed     SessionStatus = "closed"
+)
+
+// Session is a terminal tab owned by the native shell.
+type Session struct {
+	ID       string        `json:"id"`
+	HostID   string        `json:"hostId"`
+	Title    string        `json:"title"`
+	Status   SessionStatus `json:"status"`
+	Local    bool          `json:"local,omitempty"`
+	ExitCode *int          `json:"exitCode,omitempty"`
+	Error    string        `json:"error,omitempty"`
+}
+
+// NormalizeSession applies safe display defaults.
+func NormalizeSession(session Session) Session {
+	session.Title = strings.TrimSpace(session.Title)
+	if session.Title == "" {
+		session.Title = "Terminal"
+	}
+	if session.Status == "" {
+		session.Status = SessionConnecting
+	}
+	return session
+}
+
+// StatusLabel is the short status shown beside a tab or in the status bar.
+func (s Session) StatusLabel() string {
+	switch s.Status {
+	case SessionConnected:
+		return "Connected"
+	case SessionClosed:
+		if s.Error != "" {
+			return "Failed"
+		}
+		if s.ExitCode != nil {
+			return fmt.Sprintf("Exited %d", *s.ExitCode)
+		}
+		return "Closed"
+	default:
+		return "Connecting"
+	}
+}
+
+// Matches reports whether the session matches a case-insensitive query.
+func (s Session) Matches(query string) bool {
+	query = strings.ToLower(strings.TrimSpace(query))
+	return query == "" || strings.Contains(strings.ToLower(s.Title), query)
+}

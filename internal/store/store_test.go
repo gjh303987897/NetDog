@@ -1,0 +1,145 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"netcatty/internal/domain"
+)
+
+func TestRoundTrip(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := State{
+		Section:  "hosts",
+		Hosts:    []domain.Host{{ID: "one", Label: "One", Hostname: "one.example.net", Username: "ops"}},
+		Keys:     []domain.SSHKey{{ID: "key", Label: "Key"}},
+		Snippets: []domain.Snippet{{ID: "snippet", Label: "Ping", Command: "ping"}},
+		Known:    []domain.KnownHost{{ID: "known", Hostname: "one.example.net", Port: 22}},
+		Ports:    []domain.PortForward{{ID: "port", Label: "Web", LocalPort: 8080, RemotePort: 80}},
+	}
+	if err := s.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || got.Hosts[0].Port != 22 || got.Hosts[0].Label != "One" || len(got.Keys) != 1 || len(got.Snippets) != 1 || len(got.Known) != 1 || len(got.Ports) != 1 {
+		t.Fatalf("loaded = %+v, found=%v", got, found)
+	}
+}
+
+func TestMissingFile(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := s.Load(); err != nil || found {
+		t.Fatalf("found=%v err=%v", found, err)
+	}
+}
+
+func TestCredentialsEncryptedAtRest(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := State{Hosts: []domain.Host{{
+		ID: "one", Hostname: "one.example.net", Password: "hunter2", PrivateKey: "PRIVATE", Passphrase: "open sesame",
+	}}}
+	if err := s.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, plaintext := range []string{"hunter2", "PRIVATE", "open sesame"} {
+		if strings.Contains(string(raw), plaintext) {
+			t.Fatalf("state file leaks %q: %s", plaintext, raw)
+		}
+	}
+	got, _, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := got.Hosts[0]
+	if host.Password != "hunter2" || host.PrivateKey != "PRIVATE" || host.Passphrase != "open sesame" {
+		t.Fatalf("host = %+v", host)
+	}
+	if !strings.Contains(string(raw), encryptedPrefix) {
+		t.Fatal("state file has no encrypted values")
+	}
+}
+
+func TestLegacyEncPlaceholderPassesThrough(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(State{Hosts: []domain.Host{{ID: "one", Hostname: "one.example.net", Password: "enc:v1:legacy"}}}); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Hosts[0].Password != "enc:v1:legacy" {
+		t.Fatalf("password = %q", got.Hosts[0].Password)
+	}
+}
+
+func TestSaveReplacesAtomically(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(State{Section: "hosts"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(State{Section: "settings"}); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Section != "settings" {
+		t.Fatalf("section = %q", state.Section)
+	}
+	if _, err := os.Stat(s.Path() + ".tmp"); !os.IsNotExist(err) {
+		t.Fatal("temporary state file remains")
+	}
+}
+
+func TestImportNetcattyExport(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "export.json")
+	if err := os.WriteFile(source, []byte(`{"hosts":[{"id":"a","label":"Alpha","hostname":"alpha.example.net","username":"ops","password":"enc:v1:secret"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, err := s.ImportNetcatty(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("count = %d", count)
+	}
+	state, _, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Hosts[0].Port != 22 || state.Hosts[0].Password != "enc:v1:secret" {
+		t.Fatalf("host = %+v", state.Hosts[0])
+	}
+}

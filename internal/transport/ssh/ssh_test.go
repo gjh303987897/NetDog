@@ -1,0 +1,39 @@
+package ssh
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"netcatty/internal/domain"
+)
+
+func TestDialRequiresHostname(t *testing.T) {
+	if _, err := Dial(context.Background(), domain.Host{}, filepath.Join(t.TempDir(), "known_hosts"), false); err == nil {
+		t.Fatal("expected missing hostname error")
+	}
+}
+
+func TestAuthMethods(t *testing.T) {
+	if _, err := authMethods(domain.Host{}); err == nil {
+		t.Fatal("expected missing auth error")
+	}
+	methods, err := authMethods(domain.Host{Password: "secret"})
+	if err != nil || len(methods) != 1 {
+		t.Fatalf("methods=%d err=%v", len(methods), err)
+	}
+	if _, err := authMethods(domain.Host{PrivateKey: "bad key"}); err == nil {
+		t.Fatal("expected private key parse error")
+	}
+}
+
+func TestHostKeyCallbackCreatesFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "known_hosts")
+	if _, err := hostKeyCallback(path, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+}

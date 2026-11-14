@@ -1,0 +1,88 @@
+package domain
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Protocol is the transport a saved host opens by default.
+type Protocol string
+
+const (
+	ProtocolSSH    Protocol = "ssh"
+	ProtocolLocal  Protocol = "local"
+	ProtocolTelnet Protocol = "telnet"
+	ProtocolSerial Protocol = "serial"
+)
+
+// Host is the native counterpart of the persisted Netcatty host.
+// Secrets stay outside this model until the credential layer moves to Go.
+type Host struct {
+	ID             string   `json:"id"`
+	Label          string   `json:"label"`
+	Hostname       string   `json:"hostname"`
+	Username       string   `json:"username"`
+	Port           int      `json:"port,omitempty"`
+	Group          string   `json:"group,omitempty"`
+	Protocol       Protocol `json:"protocol,omitempty"`
+	Tags           []string `json:"tags,omitempty"`
+	OS             string   `json:"os,omitempty"`
+	DeviceType     string   `json:"deviceType,omitempty"`
+	AuthMethod     string   `json:"authMethod,omitempty"`
+	IdentityFileID string   `json:"identityFileId,omitempty"`
+	ProxyProfileID string   `json:"proxyProfileId,omitempty"`
+	// Password is the persisted Netcatty credential. Until the Go credential
+	// layer lands it may still be an enc:v1 ciphertext placeholder.
+	Password   string `json:"password,omitempty"`
+	PrivateKey string `json:"privateKey,omitempty"`
+	Passphrase string `json:"passphrase,omitempty"`
+}
+
+// NormalizeHost returns a host with the defaults applied by the React vault.
+func NormalizeHost(host Host) Host {
+	host.ID = strings.TrimSpace(host.ID)
+	host.Label = strings.TrimSpace(host.Label)
+	host.Hostname = strings.TrimSpace(host.Hostname)
+	host.Username = strings.TrimSpace(host.Username)
+	host.Group = strings.TrimSpace(host.Group)
+
+	if host.Protocol == "" {
+		host.Protocol = ProtocolSSH
+	}
+	if host.Protocol == ProtocolSSH && host.Port == 0 {
+		host.Port = 22
+	}
+	if host.Label == "" {
+		host.Label = host.Hostname
+	}
+	return host
+}
+
+// Address is the compact connection label shown in host rows.
+func (h Host) Address() string {
+	switch h.Protocol {
+	case ProtocolLocal:
+		return "localhost"
+	case ProtocolSerial:
+		return h.Hostname
+	}
+	user := h.Username
+	if user == "" {
+		user = "user"
+	}
+	if h.Port > 0 && h.Port != 22 {
+		return fmt.Sprintf("%s@%s:%d", user, h.Hostname, h.Port)
+	}
+	return fmt.Sprintf("%s@%s", user, h.Hostname)
+}
+
+// Matches reports whether the host matches a case-insensitive vault query.
+func (h Host) Matches(query string) bool {
+	query = strings.ToLower(strings.TrimSpace(query))
+	if query == "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(h.Label), query) ||
+		strings.Contains(strings.ToLower(h.Hostname), query) ||
+		strings.Contains(strings.ToLower(h.Group), query)
+}
