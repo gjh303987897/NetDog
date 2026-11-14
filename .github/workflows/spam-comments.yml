@@ -16,25 +16,25 @@ jobs:
       - name: Checkout filter rules
         uses: actions/checkout@v7
 
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Check comment
+        id: filter
+        run: go run ./cmd/netcatty-maint spam-comment
+
       - name: Hide suspected malware spam
         uses: actions/github-script@v9
+        env:
+          FILTER_RESULT: ${{ steps.filter.outputs.result }}
         with:
           script: |
-            const path = require('node:path');
-            const { detectSpamComment } = require(
-              path.join(process.env.GITHUB_WORKSPACE, 'scripts/spam-comment-filter.cjs')
-            );
-
             const comment = context.payload.comment || {};
             const issue = context.payload.issue || {};
             const login = (comment.user && comment.user.login) || 'unknown';
-            const result = detectSpamComment({
-              body: comment.body || '',
-              authorAssociation: comment.author_association,
-              userType: comment.user && comment.user.type,
-              commentAuthor: comment.user && comment.user.login,
-              issueAuthor: issue.user && issue.user.login,
-            });
+            const result = JSON.parse(process.env.FILTER_RESULT);
 
             core.info(JSON.stringify(result, null, 2));
 

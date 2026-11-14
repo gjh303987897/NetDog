@@ -25,7 +25,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v6
         with:
-          go-version: "1.27.4"
+          go-version-file: go.mod
           cache-dependency-path: go.sum
 
       - name: Install GTK
@@ -35,6 +35,9 @@ jobs:
 
       - name: Format
         run: test -z "$(gofmt -l .)"
+
+      - name: Check native architecture and workflow paths
+        run: go run ./cmd/netcatty-maint check-native
 
       - name: Test
         run: go test ./...
@@ -55,3 +58,24 @@ jobs:
           timeout 8s xvfb-run -a ./netcatty-native
           code=$?
           test "$code" -eq 124
+
+  cross-compile:
+    name: compile-${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [darwin-amd64, darwin-arm64, windows-amd64, windows-arm64, linux-arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Compile native application
+        env:
+          TARGET: ${{ matrix.target }}
+          CGO_ENABLED: "0"
+        run: |
+          export GOOS="${TARGET%-*}" GOARCH="${TARGET#*-}"
+          go build -tags mygo_nowebview -o "$RUNNER_TEMP/netcatty-$TARGET" .

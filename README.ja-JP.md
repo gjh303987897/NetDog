@@ -4,365 +4,99 @@
 
 <h1 align="center">Netcatty</h1>
 
-<p align="center">
-  <strong>🔥 AI 搭載の SSH クライアント、SFTP ブラウザ & ターミナルマネージャー 🚀</strong><br/>
-  <a href="https://netcatty.app"><strong>netcatty.app</strong></a>
-</p>
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/18391?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-18391" target="_blank" rel="noopener noreferrer">
-    <img src="https://trendshift.io/api/badge/trendshift/repositories/18391/daily?language=TypeScript" alt="binaricat/Netcatty | Trendshift" width="250" height="55"/>
-  </a>
-</p>
-
-<p align="center">
-  Go、MyGo、Ghostty ターミナルエンジンで構築されたネイティブ SSH ワークスペース。<br/>
-  🔥 ネイティブ UI · SSH/SFTP · ポート転送 · Vault ビュー · カスタムテーマ。
-</p>
-
-<p align="center">
-  <a href="https://github.com/binaricat/Netcatty/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/binaricat/Netcatty?style=for-the-badge&logo=github&label=Release"></a>
-  &nbsp;
-  <a href="#"><img alt="Platform" src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-blue?style=for-the-badge&logo=go"></a>
-  &nbsp;
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-green?style=for-the-badge"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/binaricat/Netcatty/releases/latest">
-    <img src="https://img.shields.io/github/v/release/binaricat/Netcatty?style=for-the-badge&logo=github&label=%E6%9C%80%E6%96%B0%E7%89%88%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=success" alt="最新版をダウンロード">
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/sponsors/binaricat"><img src="https://img.shields.io/badge/GitHub-Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" height="28" alt="GitHub でスポンサーになる"></a>
-  &nbsp;
-  <a href="https://ko-fi.com/binaricat"><img src="https://img.shields.io/badge/Ko--fi-Support-29abe0?style=for-the-badge&logo=kofi&logoColor=white" height="28" alt="Ko-fi でサポート"></a>
-</p>
-
-<p align="center">
-  <a href="./README.md">English</a> · <a href="./README.zh-CN.md">简体中文</a> · <a href="./README.zh-TW.md">繁體中文</a> · <a href="./README.ja-JP.md">日本語</a>
-</p>
-
----
-
-<img width="3358" height="1984" alt="image" src="docs/assets/readme/overview.webp" />
-
----
-
-<a name="catty-agent"></a>
-# 🔥 Catty Agent — あなたの IT 運用 AI パートナー
-
-> 🚀 **AI で日常の IT 運用作業を加速。** Catty Agent はサーバー環境を理解し、コマンドを実行し、自然な会話で複数ホストの複雑な操作をこなす内蔵 AI アシスタントです。
-
-### 🔥 Catty Agent にできること
-
-- 🚀 **自然言語でサーバー管理** — コマンドを暗記せず、必要なことを話しかけるだけ
-- 🔥 **リアルタイムサーバー診断** — 会話を通じてステータス確認、ログ調査、リソース監視
-- 🚀 **マルチホスト連携** — 複数サーバーのタスクを同時にコーディネート
-- 🔥 **インテリジェントなコンテキスト認識** — サーバー環境を理解し、的確な回答を提供
-- 🚀 **ワンステップで複雑な操作** — クラスター構築、サービスデプロイなど簡単な指示で実行
-
-### 🎬 AI の動作デモ
-
-#### 🔥 シングルホスト — インテリジェントなサーバー診断
-
-Catty Agent にサーバーの健全性チェックを依頼すると、適切なコマンドを実行し、出力を分析して数秒で明確なサマリーを提示します。
-
-<img width="3302" height="1978" alt="image" src="docs/assets/readme/catty-single-host.webp" />
-
-#### 🚀 マルチホスト — Docker Swarm クラスターのセットアップ
-
-1 つの会話で 2 台のサーバーをまたいで Docker Swarm クラスターをオーケストレーションする Catty Agent をご覧ください。初期化、トークン交換、ノード参加まですべてこなします — あなたは望む結果を伝えるだけ。
-
-<img width="3294" height="1974" alt="image" src="docs/assets/readme/catty-multi-host.webp" />
-
----
-
-# 目次 <!-- omit in toc -->
-
-- [🔥 Catty Agent — AI パートナー](#catty-agent)
-- [Netcatty とは](#netcatty-とは)
-- [なぜ Netcatty](#なぜ-netcatty)
-- [機能](#機能)
-- [スクリーンショット](#スクリーンショット)
-  - [メインウィンドウ](#メインウィンドウ)
-  - [Vault ビュー](#vault-ビュー)
-  - [モニタリングビュー](#モニタリングビュー)
-  - [分割ターミナル](#分割ターミナル)
-- [対応ディストリビューション](#対応ディストリビューション)
-- [はじめに](#はじめに)
-- [ビルドとパッケージ](#ビルドとパッケージ)
-- [技術スタック](#技術スタック)
-- [コントリビューション](#コントリビューション)
-- [コントリビューター](#コントリビューター)
-- [Star 履歴](#star-履歴)
-- [ライセンス](#ライセンス)
-
----
-
-<a name="netcatty-とは"></a>
-# Netcatty とは
-
-**Netcatty** は、複数のリモートサーバーを効率的に管理する必要がある開発者、システム管理者、DevOps エンジニア向けに設計された、モダンなクロスプラットフォーム SSH クライアントおよびターミナルマネージャーです。
-
-- **Netcatty は** PuTTY、Termius、SecureCRT、macOS Terminal.app の代替となる SSH 接続ツール
-- **Netcatty は** デュアルペインのファイルブラウザを備えた強力な SFTP クライアント
-- **Netcatty は** 分割ペイン、タブ、セッション管理を備えたターミナルワークスペース
-- **Netcatty は** SSH、ローカルターミナル、Telnet、Mosh、シリアル接続をサポートします（利用可能な場合）
-- **Netcatty は** シェルの代替ではありません — SSH/Telnet/Mosh またはローカル/シリアルセッション経由でシェルに接続します
-
----
-
-<a name="なぜ-netcatty"></a>
-# なぜ Netcatty
-
-複数サーバーを日常的に扱うなら、Netcatty は「スピード」と「流れ」を重視した作りになっています：
-
-- **ワークスペース中心** — 分割ペイン + タブ + セッション復元で常時使うワークフローに対応
-- **Vault の整理** — グリッド/リスト/ツリー表示、高速検索、ドラッグしやすいワークフロー
-- **本格的な SFTP** — 内蔵エディタ + ドラッグ＆ドロップ + スムーズなファイル操作
-
----
-
-<a name="機能"></a>
-# 機能
-
-### 🗂️ Vault
-- **複数ビュー** — グリッド / リスト / ツリー
-- **高速検索** — ホストやグループを素早く見つける
-
-### 🖥️ ターミナルワークスペース
-- **分割ペイン** — 水平・垂直分割でマルチタスク
-- **セッション管理** — 複数の接続を並行して扱う
-- **インライン画像** — リモートプログラムが出力する Kitty グラフィックス、SIXEL、iTerm インライン画像を描画
-- **アーカイブショートカット** — Linux セッションでは、出力された `.tar`、`.tar.gz`/`.tgz`、`.tar.bz2`/`.tbz2`、`.tar.xz`、`.zip` の名前を Ctrl/Cmd+クリックすると、アーカイブの絶対パスを含む展開コマンドがカーソル位置に挿入されます（入力済みの文字は残ります）。Enter で実行します。カレントディレクトリからの相対名にはディレクトリ追跡（OSC 7、ツールバーの Configure directory tracking）が必要です。絶対パスは常に対象です。Windows、WSL、macOS のセッションは対象外です。
-
-### 📁 SFTP + 内蔵エディタ
-- **ファイル作業** — ドラッグ＆ドロップでアップロード/ダウンロード
-- **その場で編集** — 内蔵エディタで小さな修正を素早く
-- **リモート圧縮** — ファイルやフォルダーを1つ以上選び、右クリックの **Compress...** から、表示された保存先に名前を指定して `.tar.gz` または `.zip` アーカイブを作成できます。サーバーには選択した形式に対応する `tar`/`gzip` または `zip` が必要です。
-
-### 🎨 パーソナライズ
-- **カスタムテーマ** — UI の見た目を好みに調整
-- **キーワードハイライト** — ターミナル出力の強調表示ルールをカスタマイズ
-
----
-
-<a name="スクリーンショット"></a>
-# スクリーンショット
-
-<a name="メインウィンドウ"></a>
-## メインウィンドウ
-
-メインウィンドウは、長時間の SSH 作業を前提に設計されています。セッション、ナビゲーション、主要ツールへ素早くアクセスできます。
-
-<img width="3290" height="1988" alt="image" src="docs/assets/readme/main-window.webp" />
-
-<img width="3324" height="1992" alt="image" src="docs/assets/readme/main-window-terminal.webp" />
-
-<a name="vault-ビュー"></a>
-## Vault ビュー
-
-作業に合わせて見え方を切り替え：グリッドで全体像、リストでスキャン、ツリーで整理と階層ナビゲーション。
-
-<img width="3292" height="1984" alt="image" src="docs/assets/readme/vault-grid.webp" />
-
-<img width="3322" height="1998" alt="image" src="docs/assets/readme/vault-list.webp" />
-
-<a name="モニタリングビュー"></a>
-## モニタリングビュー
-
-CPU、メモリ、ディスク、ネットワーク、レイテンシーを確認でき、対応する環境では GPU の詳細も表示されます。表示する列の選択、列幅や更新設定の調整ができ、監視対象のホストから直接ターミナルを開くこともできます。
-
-<img width="3364" height="1982" alt="image" src="docs/assets/readme/monitoring.webp" />
-
-<img width="3362" height="1980" alt="image" src="docs/assets/readme/monitoring-columns.webp" />
-
-<a name="分割ターミナル"></a>
-## 分割ターミナル
-
-分割ペインで複数のサーバー/タスクを同時に扱えます（例：デプロイ + ログ + 監視）。
-
-<img width="1560" height="871" alt="split" src="docs/assets/readme/split-terminals.webp" />
-
----
-
-<a name="対応ディストリビューション"></a>
-# 対応ディストリビューション
-
-Netcatty は接続したホストの OS を検出し、ホスト一覧でアイコンとして表示します：
-
-<p align="center">
-  <img src="public/distro/ubuntu.svg" width="48" alt="Ubuntu" title="Ubuntu">
-  <img src="public/distro/debian.svg" width="48" alt="Debian" title="Debian">
-  <img src="public/distro/centos.svg" width="48" alt="CentOS" title="CentOS">
-  <img src="public/distro/fedora.svg" width="48" alt="Fedora" title="Fedora">
-  <img src="public/distro/arch.svg" width="48" alt="Arch Linux" title="Arch Linux">
-  <img src="public/distro/alpine.svg" width="48" alt="Alpine" title="Alpine">
-  <img src="public/distro/amazon.svg" width="48" alt="Amazon Linux" title="Amazon Linux">
-  <img src="public/distro/redhat.svg" width="48" alt="Red Hat" title="Red Hat">
-  <img src="public/distro/rocky.svg" width="48" alt="Rocky Linux" title="Rocky Linux">
-  <img src="public/distro/opensuse.svg" width="48" alt="openSUSE" title="openSUSE">
-  <img src="public/distro/oracle.svg" width="48" alt="Oracle Linux" title="Oracle Linux">
-  <img src="public/distro/kali.svg" width="48" alt="Kali Linux" title="Kali Linux">
-  <img src="public/distro/almalinux.svg" width="48" alt="AlmaLinux" title="AlmaLinux">
-</p>
-
-<a name="はじめに"></a>
-# はじめに
-
-### ダウンロード
-
-[GitHub Releases](https://github.com/binaricat/Netcatty/releases/latest) からお使いのプラットフォームに対応した最新版をダウンロードしてください。
-
-| OS | サポート状況 |
-| :--- | :--- |
-| **macOS** | Universal (x64 / arm64) |
-| **Windows** | x64 / arm64 |
-| **Linux** | x64 / arm64 |
-
-または [GitHub Releases](https://github.com/binaricat/Netcatty/releases) ですべてのリリースを参照してください。
-
-### コード署名とプライバシー
-
-Netcatty は SignPath Foundation のオープンソースプログラムに申請中です。
-承認後、対象となる Windows リリース成果物には **Free code signing provided by SignPath.io, certificate by SignPath Foundation** が使用されます。詳細は
-[コード署名ポリシー](CODE_SIGNING_POLICY.md)と
-[プライバシーポリシー](PRIVACY.md)をご覧ください。申請と導入が完了するまで、
-Windows リリースは未署名の場合があります。
-
-> **Windows のポータブルデータ：** Netcatty を終了し、`Netcatty.exe`（zip 版）またはポータブル版ランチャーと同じ場所に `data` フォルダーを作成してください。次回起動時から、Netcatty はデータをこのフォルダーに保存します。保存済みのパスワードと秘密鍵は、作成した Windows ユーザーによって引き続き保護されます。別のコンピューターまたは Windows ユーザーへ移動した場合は、これらの機密情報を再入力する必要があります。
-
-> **Windows でフォルダーを Netcatty で開く：** インストール版では、エクスプローラーのフォルダーおよびフォルダー背景のコンテキストメニューに **Open in Netcatty** が追加されます。選択すると、そのフォルダーでローカルターミナルが開きます。Windows 11 では、先に **その他のオプションを表示** を選択してください。**設定 → システム → Windows Explorer** からメニューの表示／非表示を切り替えられます。ZIP 版とポータブル版では、既定ではこのメニューは追加されません。
-
-> **macOS ユーザーへ：** 現在のリリースはコード署名と notarization が行われている想定です。Gatekeeper の警告が出る場合は、GitHub Releases から最新版の公式ビルドを取得しているか確認してください。
-
-### Scoop（Windows x64、コミュニティ管理）
-
-[Scoop](https://scoop.sh/) をインストール済みの場合、コミュニティが管理する [lemon バケット](https://github.com/hoilc/scoop-lemon/blob/master/bucket/netcatty.json) から Netcatty をインストールできます。このバケットは Netcatty の公式 GitHub Releases からインストーラーをダウンロードします：
-
-```powershell
-scoop bucket add lemon https://github.com/hoilc/scoop-lemon
-scoop install lemon/netcatty
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md)
+
+Go と [MyGo](https://github.com/egoist/mygo) によるネイティブ SSH マネージャーとターミナルワークスペースです。
+UI は MyGo が描画し、ターミナルは `plugins/terminal` 経由で Ghostty を使用します。
+Electron、React、Vite、xterm.js、HTML UI はアプリの実行構成から削除されています。
+
+## 現在のネイティブ機能
+
+- ネイティブウィンドウ、メニュー、トレイ、ディープリンク、Vault ナビゲーションとホスト検索
+- Ghostty ローカルターミナルのタブ、タイトル更新、終了時のリソース解放
+- パスワード、秘密鍵、SSH Agent 認証による SSH PTY
+- Telnet、設定可能なシリアル接続、システムクライアントによる Mosh/ET
+- 水平・垂直分割、ドラッグとキーボードによる比率調整、レイアウト保存・復元、終了時の折りたたみ
+- ネイティブ SFTP ブラウザー、ファイルプレビュー、アップロード・ダウンロードと上書き確認
+- 再開可能な SFTP キューとディレクトリ転送
+- SSH ローカルポート転送、ホスト鍵の確認、専用 known_hosts
+- AES-GCM による認証情報暗号化、旧 `enc:v1` の移行、Vault インポート
+- 非公開 GitHub Gist 同期、三方向マージ、ローカル認証情報の保持、履歴復元
+- OpenAI 互換 AI、ストリーミング、ターミナル書き込み承認、ホスト・ターミナル・SFTP ツール
+- プロセスプラグイン、ホスト描画のネイティブツリービュー、JSON-RPC イベント
+- SSH の負荷、メモリー、ディスク、プロセス監視パネル
+- `netcatty://` ディープリンク、トレイ、署名付き更新
+- トークン保護されたローカル CLI、制御ブリッジ、MCP stdio アダプター
+- MyGo パッケージと更新マニフェスト、アトミック JSON 保存、ホスト・鍵・スニペット・転送・設定管理
+- ライト・ダークテーマ、アクセシビリティ、`ui.NewTester` による UI テスト
+
+Mosh/ET には PATH 上のシステムクライアントが必要です。プラグイン UI は行、列、テキスト、ボタンをサポートします。
+署名、クリーン環境へのインストール、更新のロールバックはリリース環境での検証が必要です。
+[移行状況とリリース検証](docs/features/remaining-native-migration.md)を参照してください。
+
+## 必要環境
+
+- Go 1.27.4 以降
+- macOS 13+、Windows 10 1809+、または GTK 3 と glibc 2.28+ を備えた Linux
+- x64 または arm64
+
+Node.js と npm は任意です。ターミナルプラグインは開発時に `libghostty-vt` を初回ダウンロードし、
+パッケージには MyGo CLI が同梱します。
+
+## 開発とインポート
+
+```sh
+go run -tags mygo_nowebview .
+go run -tags mygo_nowebview . -import /path/to/netcatty-export.json
 ```
 
-更新またはアンインストールの前に Netcatty を終了してください：
+ツールバーまたは `CmdOrCtrl+N` でローカルターミナルを開きます。
+データは MyGo ユーザーデータディレクトリの `native/vault.json` に保存されます。
+認証情報はマシンに結び付けて暗号化され、`NETCATTY_SECRET` 設定時はそれを鍵のソースに使用します。
 
-```powershell
-scoop update
-scoop update netcatty
-```
+## ビルドとパッケージ
 
-アンインストールする場合：
-
-```powershell
-scoop uninstall netcatty
-```
-
-これはサードパーティ製パッケージであり、Netcatty の公式バケットではありません。更新は GitHub Releases より遅れる場合があります。現在は x64 のみに対応しています。設定は `%APPDATA%\netcatty` に保存され、更新や通常のアンインストール後も残ります。`scoop uninstall netcatty --purge` はこれらの設定も削除します。この方法でインストールした場合は、Scoop で更新を管理してください。
-
-### Nix / NixOS
-
-Netcatty は Nix および NixOS ユーザー向けに、公式 Linux AppImage リリースをラップした flake を提供しています：
-
-```bash
-nix run github:binaricat/Netcatty
-```
-
-宣言型インストールには、Netcatty flake を input として追加し、NixOS または Home Manager のパッケージリストで `inputs.netcatty.packages.${pkgs.system}.default` を使用してください。
-
-### 前提条件
-- Node.js 18+ と npm
-- macOS、Windows 10+、または Linux
-
-### 開発
-
-```bash
-# リポジトリをクローン
-git clone https://github.com/binaricat/Netcatty.git
-cd Netcatty
-
-# 開発モードを起動
-go run .
-```
-
----
-
-<a name="ビルドとパッケージ"></a>
-# ビルドとパッケージ
-
-```bash
-# ネイティブビルド
+```sh
 go build -tags mygo_nowebview -o netcatty-native .
-
-# MyGo CLI をインストールしてパッケージと更新マニフェストをビルド
-mygo build
+go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+go run ./cmd/netcatty-maint package
 ```
 
----
+パッケージコマンドはネイティブ構成を検査し、`mygo_nowebview` を有効にして MyGo CLI を呼び出します。
+`mygo.json` の `linux.webview: false` により、WebView2 と WebKitGTK は不要です。
+MyGo のオプションも指定できます。
 
-<a name="技術スタック"></a>
-# 技術スタック
+```sh
+go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist
+```
 
-| カテゴリ | テクノロジー |
-|--------|------------|
-| 言語 | Go |
-| UI | MyGo ネイティブビュー |
-| ターミナル | Ghostty (`plugins/terminal`) |
-| SSH/SFTP | golang.org/x/crypto/ssh, pkg/sftp |
-| シリアル | go.bug.st/serial |
-| 保存 | アトミック JSON + AES-GCM |
-| パッケージ | MyGo CLI |
+`npm run dev`、`npm run build`、`npm run package`、テストスクリプトは任意のショートカットです。
+`mygo-update.key` はコミットせず、CI では `MYGO_UPDATER_PRIVATE_KEY` を設定してください。
+署名とリリース検証は [release-signing.md](docs/features/release-signing.md)を参照してください。
 
----
+## 検証
 
-<a name="コントリビューション"></a>
-# コントリビューション
+```sh
+go run ./cmd/netcatty-maint check-native
+go test ./...
+go test -race ./...
+go vet ./...
+test -z "$(gofmt -l .)"
+```
 
-コントリビューションを歓迎します！お気軽に Pull Request を提出してください。
+ネイティブ UI テストはウィンドウなしで動作します。スナップショットは `internal/app/testdata/` にあります。
 
-1. リポジトリをフォーク
-2. フィーチャーブランチを作成 (`git checkout -b feature/amazing-feature`)
-3. 変更をコミット (`git commit -m 'Add some amazing feature'`)
-4. ブランチにプッシュ (`git push origin feature/amazing-feature`)
-5. Pull Request をオープン
+## 構成と貢献
 
-アーキテクチャの概要とコーディング規約については [AGENTS.md](AGENTS.md) を参照してください。
+- `internal/domain`: 純粋なモデルとロジック
+- `internal/store`: アトミック保存、暗号化、インポート、旧データ移行
+- `internal/app`、`internal/theme`: 状態、コマンド、ネイティブ UI とテーマ
+- `internal/transport`: SSH、SFTP、Telnet、シリアル、システムクライアント
+- `internal/cli`、`internal/mcp`: ネイティブ制御 API
+- `internal/maintenance`、`cmd/netcatty-maint`: リポジトリ検査と Go CI コマンド
 
----
+[AGENTS.md](AGENTS.md) と [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
 
-<a name="コントリビューター"></a>
-# コントリビューター
+## ライセンス
 
-貢献してくださったすべての方に感謝します！
-
-<a href="https://github.com/binaricat/Netcatty/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=binaricat/Netcatty" />
-</a>
-
----
-
-<a name="ライセンス"></a>
-# ライセンス
-
-このプロジェクトは **GPL-3.0 ライセンス** の下でライセンスされています - 詳細は [LICENSE](LICENSE) ファイルをご覧ください。
-
----
-
-<a name="star-履歴"></a>
-# Star 履歴
-
-<a href="https://www.star-history.com/#binaricat/Netcatty&Date">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/star-history/star-history-dark.svg" />
-   <source media="(prefers-color-scheme: light)" srcset="docs/assets/star-history/star-history-light.svg" />
-   <img alt="Star History Chart" src="docs/assets/star-history/star-history-light.svg" />
- </picture>
-</a>
-
----
-
-<p align="center">
-  ❤️ を込めて作成 by <a href="https://ko-fi.com/binaricat">binaricat</a>
-</p>
+GPL-3.0-or-later。[LICENSE](LICENSE) を参照してください。

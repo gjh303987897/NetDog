@@ -167,6 +167,14 @@ func (s *Store) Load() (State, bool, error) {
 		state.Hosts[i] = domain.NormalizeHost(state.Hosts[i])
 	}
 	state.Settings = domain.NormalizeSettings(state.Settings)
+	for id, layout := range state.Layouts {
+		normalized := domain.NormalizePane(layout)
+		if normalized == nil || normalized.Leaf() {
+			delete(state.Layouts, id)
+		} else {
+			state.Layouts[id] = normalized
+		}
+	}
 	if migrated {
 		if err := s.Save(state); err != nil {
 			return State{}, false, fmt.Errorf("rewrite migrated credentials: %w", err)

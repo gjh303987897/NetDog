@@ -18,7 +18,7 @@ type Command struct {
 func BuildMosh(host domain.Host) (Command, error) {
 	path, err := exec.LookPath("mosh")
 	if err != nil {
-		return Command{}, fmt.Errorf("mosh client was not found on PATH")
+		return Command{}, fmt.Errorf("mosh client was not found; install mosh on this computer and add it to PATH")
 	}
 	userHost := host.Username + "@" + host.Hostname
 	if host.Username == "" {
@@ -36,7 +36,7 @@ func BuildMosh(host domain.Host) (Command, error) {
 func BuildET(host domain.Host) (Command, error) {
 	path, err := exec.LookPath("et")
 	if err != nil {
-		return Command{}, fmt.Errorf("et client was not found on PATH")
+		return Command{}, fmt.Errorf("et client was not found; install Eternal Terminal on this computer and add et to PATH")
 	}
 	userHost := host.Username + "@" + host.Hostname
 	if host.Username == "" {

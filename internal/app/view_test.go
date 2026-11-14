@@ -1,11 +1,13 @@
 package app
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/store"
 )
 
 func TestHostSearchAndOpenSession(t *testing.T) {
@@ -30,6 +32,60 @@ func TestHostSearchAndOpenSession(t *testing.T) {
 	}
 	if app.Active != app.Sessions[0].ID {
 		t.Fatal("opened session was not activated")
+	}
+}
+
+func TestSplitDividerResizesAndPersists(t *testing.T) {
+	for _, direction := range []domain.SplitDirection{domain.SplitVertical, domain.SplitHorizontal} {
+		t.Run(string(direction), func(t *testing.T) {
+			app := New()
+			app.Sessions = []domain.Session{
+				{ID: "a", Title: "Left", Status: domain.SessionConnecting},
+				{ID: "b", Title: "Right", RootID: "a", Status: domain.SessionConnecting},
+			}
+			app.Active = "a"
+			pane := &domain.Pane{Direction: direction, Percent: 50, Children: []*domain.Pane{{SessionID: "a"}, {SessionID: "b"}}}
+			app.splitTrees["a"] = pane
+			s, err := store.Open(filepath.Join(t.TempDir(), "state"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			app.store = s
+			_, colors := app.appearance(false)
+			tt := ui.NewTester(func(c *ui.Context) { app.paneView(c, pane, colors) }, 800, 600)
+			r, ok := tt.Find("Divider")
+			if !ok {
+				t.Fatal("native split divider is missing")
+			}
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			dx, dy, key := float32(100), float32(0), ui.KeyRight
+			if direction == domain.SplitHorizontal {
+				dx, dy, key = 0, 100, ui.KeyDown
+			}
+			tt.Press(x, y)
+			tt.Move(x+dx, y+dy)
+			tt.Release(x+dx, y+dy)
+			if pane.Percent <= 55 {
+				t.Fatalf("drag did not resize the pane: %v", pane.Percent)
+			}
+			dragged := pane.Percent
+			tt.Key(0, key)
+			if pane.Percent <= dragged {
+				t.Fatalf("keyboard did not resize the pane: %v", pane.Percent)
+			}
+			loaded, _, err := s.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if loaded.Layouts["a"].Percent != pane.Percent {
+				t.Fatalf("saved=%v current=%v", loaded.Layouts["a"].Percent, pane.Percent)
+			}
+			percent := pane.Percent
+			tt.SetSize(1000, 700)
+			if pane.Percent != percent {
+				t.Fatal("resizing the window changed the saved proportion")
+			}
+		})
 	}
 }
 

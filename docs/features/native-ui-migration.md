@@ -36,25 +36,34 @@ Done:
 8. Resumable SFTP queue and directory transfer.
 9. Gist sync, OpenAI-compatible agent and process plugins.
 10. Deep links, tray, signed updates and MyGo packaging.
-11. Telnet, serial, split panes, monitoring and plugin tree views.
+11. Telnet, serial, Mosh/ET through system clients, monitoring and plugin tree views.
 12. AI streaming/approval and three-way sync conflict handling.
-13. Native-only build and CI checks.
+13. Resizable split panes, persisted proportions and invalid-layout fallback.
+14. Native-only builds, WebKit-free Linux package dependencies and CI checks.
+15. Go issue/comment validation and removal of obsolete release scripts.
 
-Next:
+Release validation:
 
-1. Add Mosh/ET sessions and split-layout persistence.
-2. Add sync revision history.
-3. Expand plugin permissions, assets and view hosting.
-4. Work through [`remaining-native-migration.md`](remaining-native-migration.md).
+1. Test real hosts, serial hardware, weak networks and large SFTP transfers.
+2. Verify platform signing, notarization and clean-machine installation.
+3. Exercise signed updates and rollback against the real release source.
+4. Track limitations and evidence in
+   [`remaining-native-migration.md`](remaining-native-migration.md).
 
 ## Checks
 
 ```sh
+go run ./cmd/netcatty-maint check-native
 npm run test
 npm run test:race
 npm run vet
 npm run fmt:check
 npm run build
+go run ./cmd/netcatty-maint package
 ```
+
+The npm commands are optional aliases for Go commands. Packaging requires the
+MyGo CLI and enforces `mygo_nowebview`; `mygo.json` also sets `linux.webview`
+to false so Linux installers do not require WebKitGTK.
 
 Snapshots live in `internal/app/testdata/`.

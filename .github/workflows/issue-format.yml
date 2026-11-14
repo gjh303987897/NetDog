@@ -16,31 +16,34 @@ jobs:
       github.event.issue.user.type != 'Bot' &&
       !contains(github.event.issue.labels.*.name, 'format-exempt')
     steps:
-      - name: Checkout format helpers
+      - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
         with:
-          sparse-checkout: |
-            scripts/issue-format.cjs
-          sparse-checkout-cone-mode: false
+          go-version-file: go.mod
+
+      - name: Check issue format
+        id: format
+        run: go run ./cmd/netcatty-maint issue-format
 
       - name: Validate title and body
         uses: actions/github-script@v9
+        env:
+          FORMAT_RESULT: ${{ steps.format.outputs.result }}
         with:
           script: |
-            const format = require(`${process.env.GITHUB_WORKSPACE}/scripts/issue-format.cjs`);
+            const result = JSON.parse(process.env.FORMAT_RESULT);
             const issue = context.payload.issue;
-            const errors = format.getIssueFormatErrors(issue);
+            const errors = result.errors;
             const labels = new Set(
               (issue.labels || []).map((label) =>
                 typeof label === 'string' ? label : label.name
               )
             );
             const formatOk = errors.length === 0;
-            const recovery = format.shouldRecoverIssueFormat({
-              state: issue.state,
-              labels: [...labels],
-              formatOk,
-            });
+            const recovery = result;
 
             if (formatOk) {
               if (recovery.recover) {
@@ -84,7 +87,7 @@ jobs:
               '1. Go to [New Issue](https://github.com/binaricat/Netcatty/issues/new/choose)',
               '2. Pick **Bug Report** or **Feature Request**',
               '3. Fill in every required field',
-              '4. Keep the `[Bug]` or `[Feature]` prefix in the title and add a clear summary after it (older app versions may use `Bug: ...`)',
+              '4. Keep the `[Bug]`, `[Feature]` or `[Other]` prefix and add a summary of at least four characters',
               '',
               'For questions and open-ended discussion, use [GitHub Discussions](https://github.com/binaricat/Netcatty/discussions) instead.',
               '',

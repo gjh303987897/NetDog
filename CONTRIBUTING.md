@@ -26,21 +26,27 @@ the terminal plugin needs glibc 2.28+ and downloads `libghostty-vt` on first use
 ```bash
 git clone https://github.com/binaricat/Netcatty.git
 cd Netcatty
-go run .
+go run -tags mygo_nowebview .
 ```
 
 ## Build, Format and Test
 
 ```bash
+go run ./cmd/netcatty-maint check-native
 go build -tags mygo_nowebview -o netcatty-native .
 gofmt -w .
 go test ./...
 go test -race ./...
 go vet ./...
+go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+go run ./cmd/netcatty-maint package
 ```
 
 `npm run dev`, `npm run build`, `npm test`, `npm run test:race`, `npm run vet`
 and `npm run fmt:check` are optional shortcuts.
+`npm run package` calls the same native packaging command. Node.js is optional.
+The packaging command enforces `mygo_nowebview`; `mygo.json` sets
+`linux.webview: false` to avoid a WebKitGTK runtime dependency.
 
 ## Pull Request Process
 
@@ -58,9 +64,10 @@ Use Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:` or `chore:`.
 
 - `internal/domain`: pure models and logic
 - `internal/store`: persistence and import
-- `internal/transport`: SSH and SFTP
+- `internal/transport`: SSH, SFTP, Telnet, serial and system Mosh/ET clients
 - `internal/app`: state, commands and MyGo frames
 - `internal/theme`: design tokens
+- `internal/maintenance`: native architecture and GitHub event checks
 
 No Electron, React, HTML, Vite or xterm.js. See `AGENTS.md` for native UI rules.
 

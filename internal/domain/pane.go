@@ -1,5 +1,7 @@
 package domain
 
+import "math"
+
 // SplitDirection is how child panes are arranged.
 type SplitDirection string
 
@@ -12,7 +14,42 @@ const (
 type Pane struct {
 	SessionID string         `json:"sessionId,omitempty"`
 	Direction SplitDirection `json:"direction,omitempty"`
-	Children  []*Pane        `json:"children,omitempty"`
+	// Percent is the space taken by the first child. Older vaults omit it.
+	Percent  float32 `json:"percent,omitempty"`
+	Children []*Pane `json:"children,omitempty"`
+}
+
+// NormalizePane copies a binary layout, restoring missing proportions to 50%.
+// Invalid, duplicate or excessively nested leaves discard the layout so the
+// caller can restore its sessions as ordinary tabs instead.
+func NormalizePane(root *Pane) *Pane {
+	seen := make(map[string]bool)
+	var normalize func(*Pane, int) *Pane
+	normalize = func(p *Pane, depth int) *Pane {
+		if p == nil || depth > 32 {
+			return nil
+		}
+		if p.Leaf() {
+			if p.SessionID == "" || seen[p.SessionID] {
+				return nil
+			}
+			seen[p.SessionID] = true
+			return &Pane{SessionID: p.SessionID}
+		}
+		if len(p.Children) != 2 || (p.Direction != SplitHorizontal && p.Direction != SplitVertical) {
+			return nil
+		}
+		first, second := normalize(p.Children[0], depth+1), normalize(p.Children[1], depth+1)
+		if first == nil || second == nil {
+			return nil
+		}
+		percent := p.Percent
+		if percent <= 0 || percent >= 100 || math.IsNaN(float64(percent)) {
+			percent = 50
+		}
+		return &Pane{Direction: p.Direction, Percent: percent, Children: []*Pane{first, second}}
+	}
+	return normalize(root, 0)
 }
 
 // Leaf reports whether the pane is a terminal.
@@ -27,6 +64,7 @@ func SplitPane(root **Pane, sessionID, newSessionID string, direction SplitDirec
 	leaf := &Pane{SessionID: target.SessionID}
 	target.SessionID = ""
 	target.Direction = direction
+	target.Percent = 50
 	target.Children = []*Pane{leaf, {SessionID: newSessionID}}
 	return true
 }

@@ -16,11 +16,13 @@
 
 ## Testing
 
+- [ ] `go run ./cmd/netcatty-maint check-native`
 - [ ] `go test ./...`
 - [ ] `go test -race ./...`
 - [ ] `go vet ./...`
 - [ ] `gofmt -l .` is empty
 - [ ] `go build -tags mygo_nowebview .`
+- [ ] `go run ./cmd/netcatty-maint package`
 
 ## Checklist
 

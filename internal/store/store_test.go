@@ -35,6 +35,37 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+func TestLayoutProportionsBackwardCompatibility(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Version 3 vaults created before resizable panes have no percent field.
+	legacy := `{"version":3,"layouts":{"a":{"direction":"vertical","children":[{"sessionId":"a"},{"sessionId":"b"}]}}}`
+	if err := os.WriteFile(s.Path(), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Layouts["a"].Percent != 50 {
+		t.Fatalf("legacy split = %+v", state.Layouts["a"])
+	}
+	state.Layouts["a"].Percent = 68
+	state.Layouts["broken"] = &domain.Pane{Direction: domain.SplitHorizontal, Children: []*domain.Pane{nil, {SessionID: "c"}}}
+	if err := s.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Layouts["a"].Percent != 68 || loaded.Layouts["broken"] != nil {
+		t.Fatalf("loaded layouts = %+v", loaded.Layouts)
+	}
+}
+
 func TestMissingFile(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {

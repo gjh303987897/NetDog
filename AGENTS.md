@@ -16,6 +16,8 @@ xterm.js or HTML shell.
 - `internal/sync`: GitHub Gist transport.
 - `internal/plugins`: process plugin runtime.
 - `internal/cli`: token-protected live control client.
+- `internal/mcp`: MCP stdio adapter over the native control bridge.
+- `internal/maintenance`, `cmd/netcatty-maint`: repository checks and Go CI helpers.
 - `internal/theme/`: Netcatty design tokens over MyGo's accessible theme.
 - `main.go`: process lifecycle, window, menus and state attachment.
 
@@ -59,6 +61,9 @@ npm run fmt:check
 - Snapshot outputs live in `internal/app/testdata/`.
 - Domain and store tests are mandatory for state changes.
 - `npm run build` must pass with `mygo_nowebview`.
+- Run `go run ./cmd/netcatty-maint check-native` and package with
+  `go run ./cmd/netcatty-maint package`. Keep `linux.webview: false` in
+  `mygo.json` so native Linux packages do not require WebKitGTK.
 
 ## Migration status
 
@@ -78,6 +83,6 @@ deep links, tray, updates and packaging. Track follow-ups in
 
 ## Review Boundaries
 
-`electron/cli`, the MCP server and local TCP bridge no longer exist in this tree.
-Treat future CLI/MCP surfaces as first-party Netcatty integration APIs unless a task
-explicitly defines a public contract.
+The former Electron CLI/MCP implementation has been removed. The current Go
+CLI, MCP stdio adapter and token-protected local bridge are first-party Netcatty
+integration APIs unless a task explicitly defines a public contract.

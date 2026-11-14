@@ -732,7 +732,7 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 			if ui.Button(c, "Cancel").Clicked() {
 				a.CancelHostEditor()
 			}
-			if ui.Button(c, "Test connection").Disabled(a.hostTesting || a.hostDraft.Hostname == "").Clicked() {
+			if ui.Button(c, "Test connection").Disabled(a.hostTesting || a.hostDraft.Hostname == "" || a.hostDraft.Protocol == domain.ProtocolLocal).Clicked() {
 				a.TestHostDraft()
 			}
 			if ui.PrimaryButton(c, "Save").Clicked() {
@@ -781,7 +781,7 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 					})
 				}
 				if a.hostDraft.Protocol == domain.ProtocolMosh || a.hostDraft.Protocol == domain.ProtocolET {
-					ui.Text(c, "Requires the mosh or et client on PATH.").FontSize(11).TextColor(c.Theme().TextMuted)
+					ui.Text(c, "Uses the installed system client and its authentication settings. Test connection checks client availability.").FontSize(11).TextColor(c.Theme().TextMuted)
 				}
 				if a.hostDraft.Protocol == domain.ProtocolSerial {
 					ui.Row(c).Gap(12).Children(func() {
@@ -973,29 +973,18 @@ func (a *App) paneView(c *ui.Context, pane *domain.Pane, colors theme.Palette) {
 		})
 		return
 	}
+	first := func() { a.paneView(c, pane.Children[0], colors) }
+	second := func() { a.paneView(c, pane.Children[1], colors) }
+	// Split nodes have no session ID. The first leaf gives each nested
+	// divider a stable identity even when a sibling is closed.
+	key := "pane-split-" + domain.PaneSessions(pane)[0]
+	split := ui.SplitPercent
 	if pane.Direction == domain.SplitHorizontal {
-		ui.Column(c).Grow(1).Children(func() {
-			for index, child := range pane.Children {
-				if index > 0 {
-					ui.Divider(c).Background(c.Theme().Border)
-				}
-				ui.Column(c).Key("pane-node-" + child.SessionID).Grow(1).Children(func() {
-					a.paneView(c, child, colors)
-				})
-			}
-		})
-		return
+		split = ui.SplitVerticalPercent
 	}
-	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-		for index, child := range pane.Children {
-			if index > 0 {
-				ui.Divider(c).Background(c.Theme().Border)
-			}
-			ui.Column(c).Key("pane-node-" + child.SessionID).Grow(1).Children(func() {
-				a.paneView(c, child, colors)
-			})
-		}
-	})
+	if split(c.Key(key), &pane.Percent, first, second).Fill().SplitReset(50).Changed() {
+		_ = a.persist()
+	}
 }
 
 func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool) {
@@ -1042,6 +1031,10 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			return
 		}
 		view := terminal.View(c, term).Fill()
+		if view.FocusWithin() && a.focusedTerminal != id {
+			a.focusedTerminal = id
+			a.Active = id
+		}
 		if autoFocus {
 			view.AutoFocus()
 		}

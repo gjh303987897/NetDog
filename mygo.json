@@ -9,6 +9,14 @@
   "icon": "public/icon.png",
   "main": ".",
   "urlSchemes": ["netcatty"],
+  "linux": {
+    "webview": false,
+    "depends": {
+      "deb": ["libayatana-appindicator3-1"],
+      "rpm": ["libayatana-appindicator3.so.1()(64bit)"],
+      "arch": ["libayatana-appindicator"]
+    }
+  },
   "updates": {
     "publicKey": "FciQ0isi3mCe3UExZ4iwkFyD6r3mxsYcIWaYJzfkdq8=",
     "github": "binaricat/Netcatty",

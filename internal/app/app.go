@@ -42,19 +42,20 @@ const (
 type App struct {
 	Window *mygo.Window
 
-	Section    Section
-	Query      string
-	Selected   string
-	Hosts      []domain.Host
-	Sessions   []domain.Session
-	Active     string
-	splitTrees map[string]*domain.Pane
-	Dark       bool
-	Settings   domain.Settings
-	Keys       []domain.SSHKey
-	Snippets   []domain.Snippet
-	Known      []domain.KnownHost
-	Ports      []domain.PortForward
+	Section         Section
+	Query           string
+	Selected        string
+	Hosts           []domain.Host
+	Sessions        []domain.Session
+	Active          string
+	focusedTerminal string
+	splitTrees      map[string]*domain.Pane
+	Dark            bool
+	Settings        domain.Settings
+	Keys            []domain.SSHKey
+	Snippets        []domain.Snippet
+	Known           []domain.KnownHost
+	Ports           []domain.PortForward
 
 	portMu     sync.Mutex
 	portRuns   map[string]*portRuntime
@@ -181,8 +182,8 @@ func (a *App) OpenHost(host domain.Host) {
 		a.stateMu.Lock()
 		defer a.stateMu.Unlock()
 	}
-	host = a.resolveHostCredentials(host)
-	id := fmt.Sprintf("session-%d", a.nextSession.Add(1))
+	host = a.resolveHostCredentials(domain.NormalizeHost(host))
+	id := a.newSessionID()
 	session := domain.NormalizeSession(domain.Session{
 		ID:     id,
 		HostID: host.ID,
@@ -194,6 +195,16 @@ func (a *App) OpenHost(host domain.Host) {
 	a.Active = id
 	a.startHostSession(id, host)
 	a.persist()
+}
+
+// newSessionID also checks restored tabs, whose IDs predate this process.
+func (a *App) newSessionID() string {
+	for {
+		id := fmt.Sprintf("session-%d", a.nextSession.Add(1))
+		if _, exists := a.session(id); !exists {
+			return id
+		}
+	}
 }
 
 func (a *App) startHostSession(id string, host domain.Host) {
@@ -208,8 +219,10 @@ func (a *App) startHostSession(id string, host domain.Host) {
 		go a.openExternalSession(id, host, domain.ProtocolMosh)
 	case domain.ProtocolET:
 		go a.openExternalSession(id, host, domain.ProtocolET)
-	default:
+	case domain.ProtocolSSH:
 		go a.openRemoteSession(id, host)
+	default:
+		a.setSessionError(id, "Unsupported protocol: "+string(host.Protocol))
 	}
 }
 
@@ -226,6 +239,9 @@ func (a *App) openExternalSession(id string, host domain.Host, protocol domain.P
 		return
 	}
 	a.update(func() {
+		if _, exists := a.session(id); !exists {
+			return
+		}
 		options := a.terminalOptions()
 		options.Command = append([]string{command.Path}, command.Args...)
 		options.OnTitle = func(title string) { a.update(func() { a.renameSession(id, title) }) }
@@ -251,11 +267,20 @@ func (a *App) SplitSession(id string, direction domain.SplitDirection) {
 		return
 	}
 	var host domain.Host
+	found := false
 	for _, candidate := range a.Hosts {
 		if candidate.ID == session.HostID {
-			host = candidate
+			host = a.resolveHostCredentials(candidate)
+			found = true
 			break
 		}
+	}
+	if !found {
+		if !session.Local {
+			a.notice = "The host for this session no longer exists."
+			return
+		}
+		host = domain.Host{ID: session.HostID, Label: session.Title, Protocol: domain.ProtocolLocal}
 	}
 	rootID := session.RootID
 	if rootID == "" {
@@ -266,7 +291,7 @@ func (a *App) SplitSession(id string, direction domain.SplitDirection) {
 		root = &domain.Pane{SessionID: rootID}
 		a.splitTrees[rootID] = root
 	}
-	newID := fmt.Sprintf("session-%d", a.nextSession.Add(1))
+	newID := a.newSessionID()
 	if !domain.SplitPane(&root, id, newID, direction) {
 		return
 	}
@@ -295,10 +320,10 @@ func (a *App) createLocalTerminal(id string) {
 	}
 	term, err := terminal.New(options)
 	if err != nil {
-		a.Sessions[len(a.Sessions)-1].Status = domain.SessionClosed
+		a.setSessionError(id, err.Error())
 		return
 	}
-	a.Sessions[len(a.Sessions)-1].Status = domain.SessionConnected
+	a.setSessionStatus(id, domain.SessionConnected)
 	a.terminals[id] = term
 }
 
@@ -316,9 +341,6 @@ func (a *App) openRemoteSession(id string, host domain.Host) {
 		})
 		return
 	}
-	a.stateMu.Lock()
-	a.sessionConns[id] = conn
-	a.stateMu.Unlock()
 	a.openConnection(id, conn)
 }
 
@@ -353,6 +375,10 @@ func (a *App) openConnection(id string, conn interface {
 	Close() error
 }) {
 	a.update(func() {
+		if _, exists := a.session(id); !exists {
+			_ = conn.Close()
+			return
+		}
 		options := a.terminalOptions()
 		options.Conn = conn
 		options.OnTitle = func(title string) {
@@ -370,6 +396,9 @@ func (a *App) openConnection(id string, conn interface {
 			return
 		}
 		a.terminals[id] = term
+		if ssh, ok := conn.(*sshTransport.Conn); ok {
+			a.sessionConns[id] = ssh
+		}
 		a.setSessionStatus(id, domain.SessionConnected)
 	})
 }
@@ -437,6 +466,10 @@ func (a *App) CloseSession(id string) {
 	if !found {
 		return
 	}
+	activeInWorkspace := a.Active == id
+	if active, ok := a.session(a.Active); ok && active.RootID == id {
+		activeInWorkspace = true
+	}
 	if session.RootID != "" {
 		root := a.splitTrees[session.RootID]
 		next, removed := domain.RemovePane(root, id)
@@ -480,7 +513,7 @@ func (a *App) CloseSession(id string) {
 	}
 	a.closeTerminal(id)
 	a.Sessions = append(a.Sessions[:index], a.Sessions[index+1:]...)
-	if a.Active == id {
+	if activeInWorkspace {
 		switch {
 		case len(a.Sessions) == 0:
 			a.Active = ""
@@ -531,6 +564,7 @@ func (a *App) CloseAll() {
 	}
 	a.Sessions = nil
 	a.Active = ""
+	a.focusedTerminal = ""
 	a.splitTrees = make(map[string]*domain.Pane)
 }
 
@@ -601,24 +635,64 @@ func (a *App) SaveHostEditor() error {
 // TestHostDraft checks the host editor credentials without opening a terminal.
 func (a *App) TestHostDraft() {
 	host := a.resolveHostCredentials(domain.NormalizeHost(a.hostDraft))
+	knownHosts, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
 	a.hostTesting = true
 	a.hostTestStatus = "Connecting..."
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		client, err := sshTransport.DialClientWithApproval(ctx, host, a.knownHostsPath, a.Settings.VerifyHostKeys, a.approveHostKey)
-		if err == nil {
-			_ = client.Close()
-		}
+		status, err := a.testHostConnection(ctx, host, knownHosts, verify)
 		a.update(func() {
 			a.hostTesting = false
 			if err != nil {
 				a.hostTestStatus = err.Error()
 				return
 			}
-			a.hostTestStatus = fmt.Sprintf("Connected to %s as %s", host.Address(), host.Username)
+			a.hostTestStatus = status
 		})
 	}()
+}
+
+func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHosts string, verify bool) (string, error) {
+	switch host.Protocol {
+	case domain.ProtocolSSH:
+		client, err := sshTransport.DialClientWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
+		if err != nil {
+			return "", err
+		}
+		_ = client.Close()
+		return fmt.Sprintf("Connected to %s as %s", host.Address(), host.Username), nil
+	case domain.ProtocolTelnet:
+		address, err := telnetTransport.Address(host.Hostname, host.Port)
+		if err != nil {
+			return "", err
+		}
+		conn, err := telnetTransport.Dial(ctx, address)
+		if err != nil {
+			return "", err
+		}
+		_ = conn.Close()
+		return "Telnet connection opened.", nil
+	case domain.ProtocolSerial:
+		conn, err := serialTransport.Dial(ctx, host)
+		if err != nil {
+			return "", err
+		}
+		_ = conn.Close()
+		return "Serial device opened.", nil
+	case domain.ProtocolMosh, domain.ProtocolET:
+		var err error
+		if host.Protocol == domain.ProtocolMosh {
+			_, err = externalTransport.BuildMosh(host)
+		} else {
+			_, err = externalTransport.BuildET(host)
+		}
+		return "Client available. Open a terminal to test the remote connection.", err
+	case domain.ProtocolLocal:
+		return "Open a local terminal to test the shell.", nil
+	default:
+		return "", fmt.Errorf("unsupported protocol: %s", host.Protocol)
+	}
 }
 
 func (a *App) resolveHostCredentials(host domain.Host) domain.Host {
@@ -1146,6 +1220,8 @@ func (a *App) lockStateIfNeeded() func() {
 
 // AttachStore restores persisted state and enables saving.
 func (a *App) AttachStore(s *store.Store) error {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
 	a.store = s
 	state, found, err := s.Load()
 	if err != nil {
@@ -1166,6 +1242,13 @@ func (a *App) AttachStore(s *store.Store) error {
 			if a.splitTrees == nil {
 				a.splitTrees = make(map[string]*domain.Pane)
 			}
+			// A damaged or obsolete layout falls back to separate tabs.
+			for i := range a.Sessions {
+				session := &a.Sessions[i]
+				if session.RootID != "" && a.splitTrees[session.RootID] == nil {
+					session.RootID = ""
+				}
+			}
 			a.Active = a.Sessions[0].ID
 			for _, session := range a.Sessions {
 				if session.RootID == "" {
@@ -1185,11 +1268,21 @@ func (a *App) AttachStore(s *store.Store) error {
 		return err
 	}
 	if len(a.Sessions) > 0 {
-		for _, session := range append([]domain.Session(nil), a.Sessions...) {
+		for i, session := range a.Sessions {
+			found := false
 			for _, host := range a.Hosts {
 				if host.ID == session.HostID {
+					a.Sessions[i].Local = host.Protocol == domain.ProtocolLocal
 					a.startHostSession(session.ID, host)
+					found = true
 					break
+				}
+			}
+			if !found {
+				if session.Local {
+					a.startHostSession(session.ID, domain.Host{ID: session.HostID, Label: session.Title, Protocol: domain.ProtocolLocal})
+				} else {
+					a.setSessionError(session.ID, "The saved host no longer exists.")
 				}
 			}
 		}

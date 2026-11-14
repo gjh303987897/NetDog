@@ -26,11 +26,8 @@ Thumbs.db
 .env.*
 *.local
 
-# Optional Node tooling for release scripts
+# Optional npm command shortcuts
 node_modules/
 .npm/
 *.log
 mygo-update.key
-
-# Generated assets
-/public/monaco/

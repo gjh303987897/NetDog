@@ -6,9 +6,10 @@
   "homepage": "https://github.com/binaricat/Netcatty",
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "dev": "go run .",
+    "dev": "go run -tags mygo_nowebview .",
     "build": "go build -tags mygo_nowebview -o netcatty-native .",
-    "package": "mygo build",
+    "package": "go run ./cmd/netcatty-maint package",
+    "check:native": "go run ./cmd/netcatty-maint check-native",
     "test": "go test ./...",
     "test:race": "go test -race ./...",
     "vet": "go vet ./...",

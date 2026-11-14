@@ -17,8 +17,7 @@ const (
 	ProtocolET     Protocol = "et"
 )
 
-// Host is the native counterpart of the persisted Netcatty host.
-// Secrets stay outside this model until the credential layer moves to Go.
+// Host is a saved connection. The store encrypts its credentials at rest.
 type Host struct {
 	ID             string   `json:"id"`
 	Label          string   `json:"label"`
@@ -33,8 +32,8 @@ type Host struct {
 	AuthMethod     string   `json:"authMethod,omitempty"`
 	IdentityFileID string   `json:"identityFileId,omitempty"`
 	ProxyProfileID string   `json:"proxyProfileId,omitempty"`
-	// Password is the persisted Netcatty credential. Until the Go credential
-	// layer lands it may still be an enc:v1 ciphertext placeholder.
+	// Password may be an undecryptable enc:v1 placeholder imported from an
+	// older vault. Preserve it until legacy credential migration succeeds.
 	Password   string `json:"password,omitempty"`
 	PrivateKey string `json:"privateKey,omitempty"`
 	Passphrase string `json:"passphrase,omitempty"`
@@ -45,7 +44,7 @@ type Host struct {
 	ETPort     int    `json:"etPort,omitempty"`
 }
 
-// NormalizeHost returns a host with the defaults applied by the React vault.
+// NormalizeHost applies connection defaults to saved and imported hosts.
 func NormalizeHost(host Host) Host {
 	host.ID = strings.TrimSpace(host.ID)
 	host.Label = strings.TrimSpace(host.Label)

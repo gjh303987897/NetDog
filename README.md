@@ -11,7 +11,7 @@
 
 ---
 
-Netcatty is being rebuilt as a native Go desktop application. The Electron and
+Netcatty is a native Go desktop application. The Electron and
 React renderer has been removed; windows are drawn by MyGo on the GPU and remote
 terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
 
@@ -21,7 +21,7 @@ terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
 - local terminal tabs with Ghostty, title updates and clean shutdown
 - SSH PTY sessions with password, private key or SSH agent authentication
 - Telnet sessions, configurable serial devices, Mosh and ET
-- native split panes with layout restore and close/collapse
+- native split panes with drag/keyboard resizing, saved proportions and close/collapse
 - native SFTP directory browsing and file preview
 - SFTP upload/download with overwrite confirmation
 - resumable SFTP transfer queue and directory transfer
@@ -44,8 +44,9 @@ terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
 - light and dark Netcatty themes
 - accessibility and view tests through `ui.NewTester`
 
-Sync conflict resolution, richer plugin permissions and AI streaming remain
-follow-up work. See
+Mosh/ET require system clients. Plugin views currently support rows, columns,
+text and buttons. Platform signing, clean-machine installation and update
+rollbacks still require release-environment validation. See
 [`docs/features/remaining-native-migration.md`](docs/features/remaining-native-migration.md).
 
 ## Requirements
@@ -60,7 +61,7 @@ builds must bundle it through the MyGo CLI.
 ## Development
 
 ```sh
-go run .
+go run -tags mygo_nowebview .
 ```
 
 Open a local terminal from the toolbar or with `CmdOrCtrl+N`.
@@ -68,10 +69,10 @@ Open a local terminal from the toolbar or with `CmdOrCtrl+N`.
 Import an existing Netcatty vault export:
 
 ```sh
-go run . -import /path/to/netcatty-export.json
+go run -tags mygo_nowebview . -import /path/to/netcatty-export.json
 ```
 
-State is written to `vault.json` under the MyGo user-data directory. Credentials
+State is written to `native/vault.json` under the MyGo user-data directory. Credentials
 are encrypted for this machine, and the key follows `NETCATTY_SECRET` when set.
 
 ## Build
@@ -80,21 +81,34 @@ are encrypted for this machine, and the key follows `NETCATTY_SECRET` when set.
 go build -tags mygo_nowebview -o netcatty-native .
 ```
 
-The `mygo_nowebview` tag keeps WebView2 out of the Windows binary.
+Builds use `mygo_nowebview`, and Linux packages set `linux.webview: false`.
+The application requires neither WebView2 nor WebKitGTK.
 
 The equivalent npm shortcuts are `npm run dev`, `npm run build`, `npm test`,
 `npm run test:race`, `npm run vet` and `npm run fmt:check`.
 
-Build installers and update manifests with `npm run package` (requires the
-`mygo` CLI). Keep `mygo-update.key` secret and set
-`MYGO_UPDATER_PRIVATE_KEY` in CI.
+Build installers and update manifests without Node.js:
+
+```sh
+go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+go run ./cmd/netcatty-maint package
+```
+
+This command checks native architecture and enables `mygo_nowebview` before
+calling `mygo build`. It accepts MyGo options, for example
+`go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist`.
+`npm run package` is an optional alias. Keep `mygo-update.key` secret and set
+`MYGO_UPDATER_PRIVATE_KEY` in CI. See
+[`release-signing.md`](docs/features/release-signing.md) for release verification.
 
 ## Test
 
 ```sh
+go run ./cmd/netcatty-maint check-native
 go test ./...
 go test -race ./...
 go vet ./...
+test -z "$(gofmt -l .)"
 ```
 
 Native views are tested without a window. Visual snapshots live in
@@ -106,6 +120,9 @@ Native views are tested without a window. Visual snapshots live in
 - `internal/store`: persistence and import
 - `internal/app`: state, commands and native frames
 - `internal/theme`: Netcatty design tokens
+- `internal/transport`: SSH, SFTP, Telnet, serial and external clients
+- `internal/cli`, `internal/mcp`: native control integrations
+- `internal/maintenance`, `cmd/netcatty-maint`: local repository and CI commands
 
 See [`AGENTS.md`](AGENTS.md) for contribution rules.
 

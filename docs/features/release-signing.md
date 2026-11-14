@@ -13,12 +13,23 @@ CI 必须配置：
 发布顺序：
 
 1. 更新 `mygo.json` 和 `CHANGELOG.md` 的版本。
-2. 运行 `go test -race ./...`、`go vet ./...` 和 `mygo build`。
+2. 运行 `go test -race ./...`、`go vet ./...` 和
+   `go run ./cmd/netcatty-maint package`。
 3. 上传签名归档、增量和 `update-<target>.json`。
 4. 在旧版本验证检查、下载、校验、安装和失败回滚。
 
 私钥轮换前发布的客户端只信任旧公钥，因此轮换需要保留一个使用旧公钥签名的
 桥接版本。撤销版本时，从更新源移除该版本并将最新可用版本恢复到清单。
+
+打包入口会执行原生架构检查，并为 MyGo 构建加入 `mygo_nowebview`。
+`mygo.json` 的 `linux.webview: false` 同时移除 Linux 包的 WebKitGTK 依赖；
+请勿只改构建标签而遗漏安装包元数据。
+Linux 包同时声明 Ayatana AppIndicator 依赖，避免安装后托盘因缺少共享库而降级。
+
+`.github/workflows/build.yml` 从版本标签或手动输入设置 MyGo 版本，生成并
+保存构建产物，检查 Linux DEB 依赖并启动解包后的应用。此工作流不会自动
+发布 GitHub Release。平台签名仍须先配置以下证书、公证信息，不能把上传
+Actions artifact 当作签名或安装验收。
 
 ## 平台签名
 

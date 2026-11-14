@@ -1,345 +1,91 @@
-# 原生迁移剩余工作
+# 原生迁移状态与发布验收
 
 更新日期：2026-11-14
 
-## 状态摘要
-
-应用运行时的 UI 已经全部使用 MyGo 原生视图，Electron、React、HTML、Vite 和
-xterm.js 不再参与运行。窗口内容由 `ui.View` 构建，终端由 `plugins/terminal`
-提供。
-
-旧运行脚本和构建残留已清除。本文件记录完成证据和仍需发布环境执行的验证，
-不把历史设计文档或旧脚本算作可运行实现。
-
-2026-11-14 更新：P0 功能替换和 P1 仓库清理已完成。剩余项为依赖真实发布
-环境的签名、公证和干净机验证；容器内已验证 DEB 可解包和卸载，但缺少
-`libwebkit2gtk-4.1-0` 时无法完成 dpkg 配置。
-
-## P0：运行能力缺口
-
-已完成：Telnet、Serial、Mosh/ET、分屏与布局恢复、监控、插件视图、
-AI 流式与审批、同步冲突和历史。
-
-### 1. Telnet 传输
-
-状态：已完成（2026-11-14）。
-
-现状：
-
-- 主机编辑器允许选择 `telnet`。
-- `App.OpenHost` 对所有非 `local` 协议都调用 SSH 连接，因此 Telnet 主机会
-  错误地走 SSH 握手。
-
-需要：
-
-- 增加 `internal/transport/telnet`。
-- 按协议分派 `OpenHost`。
-- 支持用户名/密码、终端尺寸、断线状态和取消连接。
-- 增加本地测试服务器和协议选择测试。
-
-验收：
-
-- Telnet 主机可以打开交互式 PTY 会话。
-- SSH 主机不会被错误分派到 Telnet。
-- `go test -race ./...` 通过。
-
-### 2. Serial 传输
-
-状态：已完成（2026-11-14）。
-
-现状：
-
-- 协议选项存在，但没有串口依赖和打开逻辑。
-- 主机模型没有波特率、数据位、停止位、校验位配置。
-
-需要：
-
-- 增加串口传输适配层和跨平台实现。
-- 扩展主机模型与编辑器字段。
-- 处理权限错误、拔出设备和窗口关闭。
-- 为无真实串口的 CI 提供模拟连接测试。
-
-验收：
-
-- Linux、macOS、Windows 至少能编译。
-- 串口配置可持久化并正确传入传输层。
-- 设备断开后会话进入明确错误状态，不泄漏文件描述符。
-
-### 3. 分屏与工作区布局
-
-状态：已完成（2026-11-14）。
-
-现状：
-
-- 会话只有顶栏标签页，没有分割树、焦点、比例和布局持久化。
-- 旧版的复制标签、复制工作区、分屏入口均未迁移。
-
-需要：
-
-- 增加纯函数工作区树模型和测试。
-- 实现水平/垂直分割、关闭折叠、焦点移动和最小尺寸。
-- 持久化布局，窗口恢复时重建；恢复失败时回退到单标签。
-- 为每个分屏提供独立终端实例和主题生命周期。
-
-验收：
-
-- 可分割、调整、关闭并重新打开工作区。
-- 关闭分屏会释放对应终端。
-- 布局变更和拖拽调整有快照与竞态测试。
-
-### 4. Mosh 与 ET 会话
-
-状态：已完成（2026-11-14，依赖系统 `mosh`/`et` 客户端）。
-
-现状：
-
-- 旧版包含 Mosh/ET 会话和二进制资源流程。
-- Go 版本只有本地 PTY 与 SSH。
-
-需要：
-
-- 决定 ET 是否为首发范围；若保留，补充二进制下载、校验、授权和打包。
-- 为 Mosh 增加 UDP 引导、密钥交换、重连和二进制发现。
-- 在协议选择器中显示真实可用状态，而不是静默回退 SSH。
-
-验收：
-
-- 未安装依赖时给出可操作提示。
-- 打包产物包含所需资源及许可证。
-- 弱网重连和进程清理有集成测试。
-
-### 5. 监控面板
-
-状态：已完成（2026-11-14）。
-
-现状：
-
-- 没有 CPU、内存、磁盘、进程或网络监控页面。
-- 没有旧版的监控采样与终端上下文桥接。
-
-需要：
-
-- 定义采样命令和解析器，优先复用当前 SSH 连接。
-- 增加可折叠监控面板、刷新频率和错误降级。
-- 对远程命令做只读权限说明。
-
-验收：
-
-- 采样失败不影响终端输入输出。
-- 面板关闭后停止定时器。
-- 解析器有固定输出样本测试。
-
-### 6. 插件自定义视图
-
-状态：基础树视图与按钮事件已完成（2026-11-14）。
-
-现状：
-
-- 进程插件支持 manifest、启动、停止、日志和 JSON-RPC 调用。
-- 插件只能通过宿主页面启停，不能声明自定义 UI。
-
-需要：
-
-- 定义插件视图描述协议：树、样式、资源和事件。
-- 增加宿主侧树校验与事件转发。
-- 明确尺寸限制、超时、取消和恶意输入边界。
-- 补充插件开发示例和版本兼容规则。
-
-验收：
-
-- 插件可以渲染只读视图并处理宿主事件。
-- 非法节点不会让主界面崩溃。
-- 插件退出后视图自动替换为错误占位。
-
-### 7. AI 流式输出与写入审批
-
-状态：已完成（2026-11-14）。
-
-现状：
-
-- AI 已支持 OpenAI 兼容接口和四个工具。
-- 响应为非流式；`terminal.send` 直接写入活动终端。
-
-需要：
-
-- 增加 SSE 流式解析和逐段渲染。
-- 为 `terminal.send`、未来 SFTP 写工具增加审批模式。
-- 记录每次工具调用的参数、结果和取消状态。
-- 限制上下文长度和工具轮数并可配置。
-
-验收：
-
-- 流式取消后不再追加输出。
-- 拒绝审批时不写入终端。
-- API 错误、超时和空响应都有稳定提示。
-
-### 8. 同步冲突与历史
-
-状态：已完成（2026-11-14）。
-
-现状：
-
-- 支持私有 Gist 上传/下载，默认只同步元数据并保留本地凭据。
-- 使用最后更新时间做简单判断，没有合并或版本历史。
-
-需要：
-
-- 记录 revision ID 和本地基线。
-- 对主机、分组、片段实现字段级三方合并。
-- 冲突时保留双方并要求用户选择。
-- 支持恢复最近版本和撤销错误下载。
-
-验收：
-
-- 两端同时修改不同字段不会丢数据。
-- 冲突选择在重启后仍可恢复。
-- 同步失败不会修改当前 vault。
-
-## P1：仓库清理
-
-### 9. 旧运行脚本
-
-状态：已完成（2026-11-14，失效脚本已删除）。
-
-现状：
-
-- `scripts/` 下约 67 个 CJS/MJS 文件引用已删除的 `electron/`、`application/`、
-  `components/`、Vite 或 xterm.js。
-- 当前 CI 只运行 Go 测试，旧脚本不会执行。
-
-需要逐个归类：
-
-- 仍适用于 MyGo 的脚本：迁移到 Go 命令或更新路径后接入 CI。
-- 已失效的测试/补丁/构建脚本：删除。
-- 有历史价值的说明：移动到 `docs/archive/`。
-
-验收：
-
-- `scripts/` 中不再引用不存在的源码目录。
-- 保留的 Node 脚本都能实际运行。
-- CI 明确列出会执行的脚本。
-
-### 10. 构建与元数据残留
-
-状态：已完成（2026-11-14）。
-
-现状：
-
-- `build/installer.nsh` 是 Electron NSIS 更新脚本，MyGo 打包未使用。
-- `metadata.json` 和 `build/icons` 没有被当前应用引用。
-- `mygo.json` 只使用 `public/icon.png`。
-
-需要：
-
-- 删除未使用文件，或改写为 MyGo 可消费资源。
-- 确认 Windows 安装器、macOS 图标和 Linux hicolor 图标全部由 `mygo.json`
-  驱动。
-
-验收：
-
-- 全仓库搜索不到无说明的 Electron 构建入口。
-- 打包后各平台图标尺寸正确。
-
-### 11. 本地化 README
-
-状态：已完成（2026-11-14）。
-
-现状：
-
-- 简中、繁中、日文 README 仍写有 Electron 40、React 19、xterm.js 5、Lucide
-  React 和 Vite 开发流程。
-
-需要：
-
-- 同步英文 README 的原生架构、构建、测试、打包和限制说明。
-- 删除不再存在的 npm 依赖和 Electron 截图描述。
-
-验收：
-
-- 四种 README 的功能表一致。
-- 所有命令都能在当前仓库执行。
-
-### 12. MCP/CLI Skills
-
-状态：本机 CLI、令牌桥和 MCP stdio 适配已完成（2026-11-14）；旧 Skills
-已归档。
-
-现状：
-
-- `skills/netcatty-mcp` 和 `skills/netcatty-tool-cli` 仍描述已删除的接口。
-- Go 版本还没有相应 MCP 服务、CLI 或能力目录。
-
-需要：
-
-- 先决定 MCP/CLI 是否在首发范围。
-- 若保留，按 Go 实现重建命令、发现文件和认证边界。
-- 若不保留，把 Skills 标记为历史版本并移出默认加载路径。
-
-验收：
-
-- 文档中的每条命令都有可执行实现和版本检查。
-- 外部代理无法访问未声明的私有状态。
-
-## P2：发布与运维
-
-### 13. 更新发布流水线
-
-状态：流程和签名密钥接入已完成（2026-11-14）；真实发布源和回滚演练依赖发布环境。
-
-现状：
-
-- `mygo.json` 与签名公钥已配置。
-- 私钥 `mygo-update.key` 本地存在但不入库。
-- 尚未配置真实发布桶、GitHub 密钥、回滚和分阶段发布。
-
-需要：
-
-- 配置 `MYGO_UPDATER_PRIVATE_KEY`。
-- 决定 GitHub Releases 或对象存储作为更新源。
-- 增加签名校验、失败回滚和版本撤销流程。
-- 发布前运行打包冒烟与安装/卸载测试。
-
-验收：
-
-- 旧版本能发现、下载、校验并安装新版本。
-- 私钥轮换和回滚有书面步骤。
-
-### 14. 平台签名与包验证
-
-状态：CI 与检查清单已接入（2026-11-14）；证书、公证和干净机验证依赖外部环境。
-
-现状：
-
-- Linux DEB/RPM/TAR/PKGBUILD 已生成。
-- macOS 公证、Windows 代码签名、真实桌面托盘依赖和安装/卸载尚未验证。
-
-需要：
-
-- 配置 Apple Developer ID 和 Windows 签名证书。
-- 在干净虚拟机验证安装、升级、卸载和文件关联。
-- 安装 `libayatana-appindicator3` 后验证托盘。
-
-验收：
-
-- 发布产物通过平台签名检查。
-- 安装包不残留配置、桌面入口或托盘进程。
-
-## 测试缺口
-
-- 没有真实远端 SSH 服务器的端到端测试。
-- 没有 Telnet、Serial、Mosh、ET 和断网重连测试。
-- SFTP 只有内存服务器测试，缺少大文件、冲突和中断恢复。
-- 插件只有本地 shell 契约测试，缺少超时、崩溃和恶意输出。
-- AI 只有客户端解析测试，没有流式、工具审批和取消测试。
-- 托盘只在无 `libayatana-appindicator3` 的容器中验证过降级路径。
-
-## 完成定义
-
-只有同时满足以下条件，才能把迁移标记为完成：
-
-1. 协议选择器中的每种协议都能真实打开会话，或明确禁用。
-2. 分屏、标签恢复和会话清理通过竞态测试。
-3. 同步冲突、AI 工具审批和插件视图有失败路径测试。
-4. `scripts/`、构建配置、本地化文档和 Skills 不再引用已删除目录。
-5. Linux、macOS、Windows 完成签名、安装、升级、卸载和托盘验证。
-6. `go test -race ./...`、`go vet ./...`、`mygo build` 全部通过。
+## 技术栈状态
+
+当前应用使用 Go + MyGo 原生 UI。应用入口为 `main.go`，窗口内容为
+`ui.View(state.View)`，终端为 MyGo `plugins/terminal`。运行源码没有
+Electron、React、Vite、xterm.js 或 HTML 界面。
+
+`package.json` 仅提供可选命令快捷方式，没有 Node 依赖。开发和打包不需要
+Node.js。`docs/archive/` 和 `docs/research/` 中的旧方案、Skills 和 HTML
+演示仅作历史资料，不属于应用或发布入口。
+
+## 已有原生实现及证据
+
+| 能力 | 实现 | 验证 |
+| --- | --- | --- |
+| 原生窗口、菜单、托盘、深链 | `main.go`、`internal/app/deeplink.go` | View/深链测试、窗口冒烟 |
+| 主机、密钥、片段、设置和导入 | `internal/domain`、`internal/app`、`internal/store` | Domain/Store/View 测试 |
+| SSH、本地终端、Telnet、Serial | `internal/transport`、`internal/app/app.go` | 本地协议服务器、模拟串口和终端测试 |
+| Mosh、ET | `internal/transport/external` | 命令构造与依赖缺失测试；需系统客户端 |
+| 分屏、比例调整和恢复 | `internal/domain/pane.go`、`internal/app/view.go` | 拖拽、键盘、比例持久化、旧布局兼容和损坏布局回退测试 |
+| SFTP、传输队列、目录传输和转发 | `internal/transport/sftp`、`internal/app/transfers.go`、`portforward.go` | 内存 SFTP 服务器与本地 SSH 转发测试 |
+| 凭据加密和旧密文迁移 | `internal/store/secrets.go`、`legacy*.go` | 加密存储、导入和迁移测试 |
+| Gist 同步、三方合并、历史恢复 | `internal/app/sync*.go`、`internal/sync` | 客户端、合并和历史存储测试 |
+| AI 流式输出和终端写入审批 | `internal/ai`、`internal/app/agent.go` | SSE 解析与工具测试；真实对话需端到端验收 |
+| 进程插件和原生树视图 | `internal/plugins`、`internal/app/pluginview.go` | 进程契约、视图校验和事件测试 |
+| SSH 监控 | `internal/app/monitor.go` | 原生视图快照；真实远端采样需验收 |
+| CLI、本机令牌桥和 MCP stdio | `internal/cli`、`internal/app/bridge.go`、`internal/mcp` | 本地接口与适配测试 |
+| 安装包、更新和签名配置 | `mygo.json`、`internal/app/update.go` | MyGo 打包、Linux 包依赖检查与窗口冒烟 |
+
+连接测试按协议分派；Mosh/ET 的测试只验证客户端可用性，不冒充远端握手。
+关闭工作区时会清理子会话并切换到相邻标签，关闭后才完成连接的传输会立即释放，
+不会重新创建已关闭的终端。
+
+## 构建与仓库约束
+
+- `go run ./cmd/netcatty-maint check-native` 检查原生源码、MyGo 配置、Node
+  依赖和工作流中的本地脚本路径。Go 测试也执行同一约束。
+- `go run ./cmd/netcatty-maint package` 在调用 MyGo CLI 前检查仓库，并把
+  `mygo_nowebview` 加入构建标签。可直接传递 `-platform`、`-o` 等 MyGo 参数。
+- `mygo.json` 设置 `linux.webview: false`，Linux 安装包只声明原生界面所需
+  的 GTK 和托盘 Ayatana 依赖，不再要求 WebKitGTK。
+- 已删除失效的 ET 二进制工作流及旧 Electron 产物命名、Nix、Homebrew
+  辅助脚本。Mosh/ET 使用用户安装的系统客户端，不提供旧版下载器。
+- Issue 格式和垃圾评论规则由 `internal/maintenance` 的 Go 代码处理，GitHub
+  Actions 只负责把结果应用到 GitHub。维护命令本身不访问 GitHub API。
+- CI 运行格式、原生约束、测试、竞态、vet、无 WebView 构建、跨平台编译和
+  Linux 窗口冒烟。打包工作流检查 DEB 的依赖，并启动解包后的应用。
+
+## 当前限制与仍需验收的项目
+
+原生技术栈迁移完成不代表旧版每项功能都已逐项达到相同体验。
+
+- Mosh/ET 需要 PATH 中的系统客户端，其认证和连接能力由对应客户端提供。
+- 插件 UI 当前支持 column、row、text 和 button；复杂资源和权限协议仍需扩展。
+- 真实 SSH 主机、串口设备、弱网重连、SFTP 大文件和中断恢复需环境集成测试。
+- AI 的审批、取消和工具多轮调用需真实服务与桌面交互验收。
+- macOS Developer ID、公证及 Windows 签名需要发布方的证书和凭据。
+- 三平台仍需在干净系统中验收安装、升级、卸载、托盘、深链和文件关联。
+- 更新发现、签名校验、安装、版本撤销和回滚需要真实发布源及旧版本客户端。
+
+参见 [`release-signing.md`](release-signing.md)。这些外部验证不能用容器内编译
+通过或源码中的“已完成”声明替代。
+
+## 本地检查
+
+```sh
+go run ./cmd/netcatty-maint check-native
+go test ./...
+go test -race ./...
+go vet ./...
+test -z "$(gofmt -l .)"
+go build -tags mygo_nowebview -o netcatty-native .
+go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+go run ./cmd/netcatty-maint package
+```
+
+## 本工作区验证记录（2026-11-14）
+
+- `go test ./...`、`go test -race ./...`、`go vet ./...` 和原生约束检查通过。
+- `npm run build`、`npm run fmt:check`、`git diff --check` 通过。
+- GitHub 工作流通过 actionlint 静态检查；未在本地触发远端发布或 Issue 操作。
+- Linux、macOS、Windows 的 amd64/arm64 六个目标均通过无 WebView 编译。
+- `npm run package -- -platform linux/amd64,linux/arm64` 通过；产物位于 `dist/`。
+- 两种 Linux 架构的更新归档均通过 Ed25519 签名、大小和 SHA-256 校验；
+  二进制构建信息包含 `mygo_nowebview`，并随包携带 `libghostty-vt.so`。
+- DEB 依赖为 GTK 和 Ayatana，不包含 WebKitGTK；RPM/PKGBUILD 也声明托盘依赖。
+- 解包后的 amd64 应用在 Xvfb/DBus 中通过窗口启动检查；提供 Ayatana 库后，
+  托盘初始化没有缺库降级。该检查不等同于真实桌面托盘交互或干净机安装验收。

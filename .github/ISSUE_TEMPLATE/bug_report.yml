@@ -34,9 +34,9 @@ body:
     attributes:
       label: How did you install Netcatty?
       options:
-        - GitHub Release (.dmg / .exe / .AppImage / .deb / .rpm / .pacman)
+        - GitHub Release (MyGo native package)
         - Homebrew
-        - Built from source (npm run dev / pack)
+        - Built from source (go run / mygo build)
         - Other
     validations:
       required: true
@@ -103,7 +103,7 @@ body:
     attributes:
       label: Logs / screenshots
       description: |
-        Optional but helpful. Crash logs: Settings > System > Crash Logs > Open folder.
+        Optional but helpful. Include application output or screenshots.
         For SSH errors, include redacted connection details (no passwords / private keys).
       placeholder: Paste relevant log lines or attach screenshots.
 

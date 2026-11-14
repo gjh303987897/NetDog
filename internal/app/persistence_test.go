@@ -93,4 +93,63 @@ func TestSplitLayoutPersists(t *testing.T) {
 	if got := domain.PaneSessions(app.splitTrees["a"]); len(got) != 2 {
 		t.Fatalf("panes = %v", got)
 	}
+	for _, session := range app.Sessions {
+		if session.Status != domain.SessionConnected || !session.Local {
+			t.Fatalf("restored local pane = %+v", session)
+		}
+	}
+}
+
+func TestRestoredSessionIDsAreNotReused(t *testing.T) {
+	app := New()
+	app.Sessions = []domain.Session{{ID: "session-1"}, {ID: "session-2"}}
+	if id := app.newSessionID(); id != "session-3" {
+		t.Fatalf("new ID = %q", id)
+	}
+}
+
+func TestBrokenLayoutRestoresAsSeparateTabs(t *testing.T) {
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(store.State{
+		Settings: domain.DefaultSettings(),
+		OpenTabs: []domain.Session{{ID: "a"}, {ID: "b", RootID: "a"}},
+		Layouts:  map[string]*domain.Pane{"a": {Direction: domain.SplitVertical, Children: []*domain.Pane{nil, {SessionID: "b"}}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	app := New()
+	if err := app.AttachStore(s); err != nil {
+		t.Fatal(err)
+	}
+	defer app.CloseAll()
+	if len(app.Sessions) != 2 || len(app.splitTrees) != 0 || app.Sessions[1].RootID != "" {
+		t.Fatalf("sessions=%+v layouts=%+v", app.Sessions, app.splitTrees)
+	}
+}
+
+func TestRestoreLocalTabAfterHostImport(t *testing.T) {
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(store.State{
+		Settings: domain.DefaultSettings(),
+		OpenTabs: []domain.Session{{ID: "local-tab", HostID: "local", Local: true}, {ID: "removed-host", HostID: "missing"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	app := New()
+	if err := app.AttachStore(s); err != nil {
+		t.Fatal(err)
+	}
+	defer app.CloseAll()
+	if app.terminals["local-tab"] == nil || app.Sessions[0].Status != domain.SessionConnected {
+		t.Fatal("local tab was not restored after importing a vault without a local host")
+	}
+	if app.Sessions[1].Status != domain.SessionClosed || app.Sessions[1].Error == "" {
+		t.Fatal("missing saved host was left connecting forever")
+	}
 }
