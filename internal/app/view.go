@@ -35,18 +35,14 @@ func (a *App) shell(c *ui.Context) {
 			ui.Box(c).Grow(1).Children(func() {
 				ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 					ui.Box(c).Grow(1).Children(func() {
-						if a.Section == SectionPlugins {
-							a.pluginsPage(c, colors)
+						if a.Section != SectionHosts {
+							a.sectionPage(c, colors)
 						} else if a.sftpOpen {
 							a.sftpView(c, colors)
 						} else if a.hostEditor {
 							a.hostEditorView(c, colors)
 						} else if len(a.Sessions) == 0 {
-							if a.Section == SectionHosts {
-								a.emptyWorkSurface(c, colors)
-							} else {
-								a.sectionPage(c, colors)
-							}
+							a.emptyWorkSurface(c, colors)
 						} else {
 							rootID := a.Active
 							if active, ok := a.session(rootID); ok && active.RootID != "" {
@@ -823,7 +819,7 @@ func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
 				if session.RootID != "" {
 					continue
 				}
-				selected := activeRoot == session.ID && a.Section != SectionPlugins
+				selected := activeRoot == session.ID && a.Section == SectionHosts
 				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Padding(6, 9).Radius(6).FocusRingOffset(-2)
 				if selected {
 					tab.Background(c.Theme().Surface).Border(1, c.Theme().Border)

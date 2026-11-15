@@ -116,6 +116,78 @@ func TestSidebarNavigation(t *testing.T) {
 	}
 }
 
+func TestManagementNavigationWithOpenSessions(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		name := "terminal"
+		if split {
+			name = "split terminals"
+		}
+		t.Run(name, func(t *testing.T) {
+			app := New()
+			app.Sessions = []domain.Session{{ID: "root", Title: "Existing terminal", Status: domain.SessionConnecting}}
+			app.Active = "root"
+			if split {
+				app.Sessions = append(app.Sessions, domain.Session{
+					ID: "child", RootID: "root", Title: "Split terminal", Status: domain.SessionConnecting,
+				})
+				app.splitTrees["root"] = &domain.Pane{Direction: domain.SplitVertical, Percent: 50,
+					Children: []*domain.Pane{{SessionID: "root"}, {SessionID: "child"}}}
+			}
+			count, layout := len(app.Sessions), app.splitTrees["root"]
+			s, err := store.Open(filepath.Join(t.TempDir(), "state"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			app.store = s
+			tt := ui.NewTester(app.View, 1180, 900)
+			for _, page := range []struct {
+				label   string
+				section Section
+				content string
+			}{
+				{"Settings", SectionSettings, "Application behavior"},
+				{"Keychain", SectionKeychain, "SSH identities and public keys."},
+				{"Snippets", SectionSnippets, "Reusable commands for every host."},
+				{"Port Forwarding", SectionPorts, "Saved local SSH tunnels."},
+				{"Known Hosts", SectionKnownHosts, "Trusted host key fingerprints."},
+				{"Plugins", SectionPlugins, "Plugin runtime is not attached"},
+			} {
+				if err := tt.Click(page.label); err != nil {
+					t.Fatal(err)
+				}
+				if app.Section != page.section || !tt.HasText(page.content) || tt.HasText("Connecting...") {
+					t.Fatalf("%s did not replace the terminal workspace", page.label)
+				}
+				if len(app.Sessions) != count || app.Active != "root" || app.splitTrees["root"] != layout {
+					t.Fatalf("%s changed the existing sessions or split layout", page.label)
+				}
+				if page.section == SectionSettings {
+					before := app.Settings.VerifyHostKeys
+					if err := tt.Click("Verify SSH host keys"); err != nil {
+						t.Fatal(err)
+					}
+					if app.Settings.VerifyHostKeys == before {
+						t.Fatal("settings controls are not interactive with open terminals")
+					}
+				}
+				saved, _, err := s.Load()
+				if err != nil || saved.Section != string(page.section) || len(saved.OpenTabs) != count {
+					t.Fatalf("%s navigation not persisted with open tabs: %v", page.label, err)
+				}
+				if saved.Settings.VerifyHostKeys != app.Settings.VerifyHostKeys {
+					t.Fatal("settings change was not persisted with open terminals")
+				}
+				if err := tt.Click("Existing terminal"); err != nil {
+					t.Fatal(err)
+				}
+				if app.Section != SectionHosts || !tt.HasText("Connecting...") || tt.HasText(page.content) {
+					t.Fatalf("terminal tab did not restore workspace after %s", page.label)
+				}
+			}
+		})
+	}
+}
+
 func TestHostEditorAddAndDelete(t *testing.T) {
 	app := New()
 	tt := ui.NewTester(app.View, 1000, 680)

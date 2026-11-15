@@ -964,6 +964,7 @@ func (a *App) OpenSFTP(hostID string) {
 	if !found || host.Protocol == domain.ProtocolLocal {
 		return
 	}
+	a.Section = SectionHosts
 	host = a.resolveHostCredentials(host)
 	a.CloseSFTP()
 	a.sftpOpen = true

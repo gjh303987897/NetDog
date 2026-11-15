@@ -42,6 +42,8 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "shell-dark.png", dark: true},
 		{name: "session-dark.png", dark: true, open: true},
 		{name: "settings-light.png", section: SectionSettings},
+		{name: "settings-with-terminal-light.png", section: SectionSettings, open: true},
+		{name: "settings-with-terminal-dark.png", dark: true, section: SectionSettings, open: true},
 		{name: "sftp-dark.png", dark: true, sftp: true},
 		{name: "ports-dark.png", dark: true, section: SectionPorts},
 		{name: "host-editor-light.png", editor: true},
@@ -178,6 +180,9 @@ func TestWriteSnapshots(t *testing.T) {
 		if tc.open {
 			app.OpenLocalTerminal()
 			defer app.CloseAll()
+		}
+		if tc.section != "" {
+			app.Section = tc.section
 		}
 		tt := ui.NewTesterWith(app.View, 1180, 760, ui.TesterOptions{Dark: tc.dark})
 		tt.Frame()
