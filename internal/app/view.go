@@ -399,7 +399,7 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+	ui.Scroll(c.Key("settings-scroll")).Fill().Background(colors.Panel).Children(func() {
 		ui.Column(c).MaxWidth(680).FillWidth().Padding(28).Gap(18).Children(func() {
 			ui.Text(c, "Settings").FontSize(24).Bold()
 			ui.Text(c, "Application behavior is stored in the native vault file.").TextColor(c.Theme().TextMuted)

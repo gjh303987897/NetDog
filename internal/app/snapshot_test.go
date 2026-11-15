@@ -23,6 +23,7 @@ func TestWriteSnapshots(t *testing.T) {
 		name     string
 		dark     bool
 		open     bool
+		scrolled bool
 		section  Section
 		sftp     bool
 		editor   bool
@@ -44,6 +45,8 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "settings-light.png", section: SectionSettings},
 		{name: "settings-with-terminal-light.png", section: SectionSettings, open: true},
 		{name: "settings-with-terminal-dark.png", dark: true, section: SectionSettings, open: true},
+		{name: "settings-scrolled-light.png", section: SectionSettings, scrolled: true},
+		{name: "settings-scrolled-dark.png", dark: true, section: SectionSettings, open: true, scrolled: true},
 		{name: "sftp-dark.png", dark: true, sftp: true},
 		{name: "ports-dark.png", dark: true, section: SectionPorts},
 		{name: "host-editor-light.png", editor: true},
@@ -187,6 +190,9 @@ func TestWriteSnapshots(t *testing.T) {
 		tt := ui.NewTesterWith(app.View, 1180, 760, ui.TesterOptions{Dark: tc.dark})
 		tt.Frame()
 		tt.Frame()
+		if tc.scrolled {
+			tt.Scroll(1100, 380, 0, 10000)
+		}
 		file, err := os.Create(filepath.Join(dir, tc.name))
 		if err != nil {
 			t.Fatal(err)
