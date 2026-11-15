@@ -60,6 +60,7 @@ type App struct {
 
 	windowPlatform     string
 	windowButtonsTheme mygo.ThemeSource
+	windowButtonsSide  titleBarSide
 	revealedTab        string
 
 	portMu     sync.Mutex

@@ -9,10 +9,19 @@ import (
 
 const integratedTitleBarHeight = 44
 
+type titleBarSide uint8
+
+const (
+	titleBarSideUnknown titleBarSide = iota
+	titleBarSideLeft
+	titleBarSideRight
+)
+
 // WindowOptions uses the application's title bar on every desktop platform.
 // Keep the native controls and frame so OS window management stays available.
 func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 	a.windowPlatform = platform
+	a.windowButtonsSide = titleBarSideUnknown
 	opts := mygo.WindowOptions{
 		Title:          "Netcatty",
 		Width:          1180,
@@ -44,25 +53,69 @@ func (a *App) syncWindowButtonsTheme(dark bool) {
 	}
 }
 
+func (a *App) titleBarButtonSide(bar ui.TitleBar) titleBarSide {
+	// Linux desktops may put controls on either or both sides. Follow the
+	// larger reserved group; equal groups prefer the left. Keep that side
+	// when fullscreen temporarily removes all native control insets.
+	switch {
+	case bar.Left > 0 && bar.Left >= bar.Right:
+		a.windowButtonsSide = titleBarSideLeft
+	case bar.Right > 0:
+		a.windowButtonsSide = titleBarSideRight
+	}
+	if a.windowButtonsSide != titleBarSideUnknown {
+		return a.windowButtonsSide
+	}
+	if a.windowPlatform == "darwin" {
+		return titleBarSideLeft
+	}
+	return titleBarSideRight
+}
+
 func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) {
 	bar := c.TitleBar()
+	side := a.titleBarButtonSide(bar)
 	// Insets are in logical units and can change with DPI, desktop button
 	// placement, maximization and fullscreen. Never position OS controls here.
 	ui.Row(c.Key("integrated-titlebar")).Label("Window title bar").
 		Height(max(integratedTitleBarHeight, bar.Height, bar.Bottom)).
 		Shrink(0).Padding(0, bar.Right+6, 0, bar.Left+6).
 		Background(colors.PanelRaised).AlignItems(ui.Center).Gap(6).Children(func() {
-		ui.Row(c).Width(max(100, sidebarWidth-bar.Left-12)).Shrink(0).
-			Height(integratedTitleBarHeight).AlignItems(ui.Center).
-			Padding(0, 12).DragWindow().Children(func() {
-			ui.Text(c, "Netcatty").Bold()
-		})
-		a.sessionTabs(c)
-		a.newTerminalButton(c)
-		// Only empty regions drag. A fixed minimum keeps a drag target available
-		// even when the tab strip overflows.
-		ui.Box(c).Label("Drag window").Width(64).Shrink(0).
-			Height(integratedTitleBarHeight).DragWindow()
+		if side == titleBarSideLeft {
+			a.titleBarBrand(c)
+			a.titleBarDragArea(c)
+			if len(a.Sessions) > 0 {
+				a.sessionTabs(c)
+			}
+			a.newTerminalButton(c)
+		} else {
+			a.newTerminalButton(c)
+			if len(a.Sessions) > 0 {
+				a.sessionTabs(c)
+			}
+			a.titleBarDragArea(c)
+			a.titleBarBrand(c)
+		}
 	})
 	ui.Divider(c).Background(c.Theme().Border)
+}
+
+func (a *App) titleBarBrand(c *ui.Context) {
+	// Size to the name instead of the sidebar, so it stays next to the OS
+	// controls and does not reserve an unnecessary block of title bar space.
+	ui.Row(c).Label("Application title").Shrink(0).FillHeight().
+		AlignItems(ui.Center).Padding(0, 6).DragWindow().Children(func() {
+		ui.Text(c, "Netcatty").Bold().SingleLine()
+	})
+}
+
+func (a *App) titleBarDragArea(c *ui.Context) {
+	drag := ui.Box(c).Label("Drag window").Shrink(0).FillHeight().DragWindow()
+	if len(a.Sessions) == 0 {
+		drag.Grow(1)
+	} else {
+		// Keep a usable drag target when the tab strip overflows. This sits
+		// inside the bar, so the new-terminal button can reach the opposite edge.
+		drag.Width(64)
+	}
 }
