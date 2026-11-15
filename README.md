@@ -149,7 +149,7 @@ Native views are tested without a window. Visual snapshots live in
 
 See [`AGENTS.md`](AGENTS.md) for contribution rules and the
 [documentation index](docs/README.md) for current guides. Older Electron
-designs and acceptance reports are historical references.
+designs and acceptance reports are available in Git history.
 
 ## License
 

@@ -26,7 +26,7 @@ not a dependency on the old runtime; preserve them when editing persistence.
   example and package builder.
 - `internal/cli`: token-protected live control client.
 - `internal/mcp`: MCP stdio adapter over the native control bridge.
-- `internal/maintenance`, `cmd/netcatty-maint`: repository checks and Go CI helpers.
+- `internal/maintenance`, `cmd/netcatty-maint`: local repository checks and helpers.
 - `internal/release`, `cmd/netcatty-build`: local cross-compilation, portable
   archives, AppImage and Flatpak packaging.
 - `internal/theme/`: Netcatty design tokens over MyGo's accessible theme.
@@ -106,10 +106,12 @@ Start with `docs/README.md` and `CONTRIBUTING.md`. Current implementation guides
 live in `docs/features/`, as listed in the documentation index. Track platform
 limitations and release validation in `docs/features/remaining-native-migration.md`.
 
-Old Electron designs, research, acceptance records and archived skills describe
-removed code and commands. They are historical evidence, not current architecture,
-feature guarantees or instructions to restore the previous stack. See
-`docs/AGENTS.md` for the documentation boundary.
+Old Electron designs, research, acceptance records, archived skills and unused
+web assets have been removed from the working tree. Consult Git history only
+when historical behavior matters; do not treat those records as current
+architecture, feature guarantees or instructions to restore the previous stack.
+See `docs/AGENTS.md` for documentation rules and `public/README.md` for retained
+application assets.
 
 ## Reporting Issues & PRs
 

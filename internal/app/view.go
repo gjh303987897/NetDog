@@ -832,7 +832,7 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 
 func (a *App) sessionTabs(c *ui.Context) {
 	ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Terminal tabs")).Grow(1).FillHeight().
-		Scrollbars(false).Children(func() {
+		TrackScroll(&a.sessionTabScroll).HandleInput(a.scrollSessionTabs).Children(func() {
 		ui.Row(c).Gap(2).Padding(6).AlignItems(ui.Center).Children(func() {
 			activeRoot := a.Active
 			if active, ok := a.session(activeRoot); ok && active.RootID != "" {
@@ -882,6 +882,17 @@ func (a *App) sessionTabs(c *ui.Context) {
 			a.revealedTab = activeRoot
 		})
 	})
+}
+
+func (a *App) scrollSessionTabs(ev ui.InputEvent) bool {
+	// ScrollHorizontal already handles horizontal touchpads and Shift+wheel.
+	// Route an ordinary vertical wheel to this strip's horizontal offset too.
+	if ev.Kind != ui.InputScroll || ev.DX != 0 || ev.DY == 0 ||
+		ev.Mods&(ui.Shift|ui.Ctrl|ui.Alt|ui.Super) != 0 || a.sessionTabScroll.MaxX <= 0 {
+		return false
+	}
+	a.sessionTabScroll.X = max(0, min(a.sessionTabScroll.X+ev.DY, a.sessionTabScroll.MaxX))
+	return true
 }
 
 func (a *App) newTerminalButton(c *ui.Context) {

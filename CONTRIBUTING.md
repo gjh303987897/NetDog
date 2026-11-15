@@ -82,6 +82,8 @@ introduce Electron, React, HTML, Vite, xterm.js or Node package manifests.
 Preserve legacy data import and credential migration compatibility.
 See `AGENTS.md` for native UI and translation rules, and the
 [documentation index](docs/README.md) for current guides and historical records.
+Retained application assets are documented in [public/README.md](public/README.md).
+Old Electron documents and unused web assets are available only in Git history.
 
 ## License
 

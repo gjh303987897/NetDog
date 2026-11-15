@@ -64,6 +64,7 @@ type App struct {
 	windowButtonsTheme mygo.ThemeSource
 	windowButtonsSide  titleBarSide
 	revealedTab        string
+	sessionTabScroll   ui.ScrollState
 
 	portMu     sync.Mutex
 	portRuns   map[string]*portRuntime

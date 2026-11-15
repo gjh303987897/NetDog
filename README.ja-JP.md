@@ -102,7 +102,7 @@ test -z "$(gofmt -l .)"
 
 [AGENTS.md](AGENTS.md) と [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
 現行ガイドと過去の資料の区別は[ドキュメント索引](docs/README.md)を参照してください。
-旧 Electron の設計・検証記録は履歴資料として保管しています。
+旧 Electron の設計・検証記録は作業ツリーから削除され、Git 履歴で参照できます。
 
 ## ライセンス
 

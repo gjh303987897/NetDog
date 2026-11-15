@@ -12,23 +12,17 @@ build steps as part of the current workflow.
 
 ## Historical material
 
-The following material predates the Go + MyGo implementation:
+The former Electron designs, research, plugin-platform acceptance records,
+archived skills, screenshots and HTML prototypes have been removed from this
+working tree. Git history retains the previous material.
 
-- `archive/`, including the former CLI/MCP skills
-- `designs/`, `plans/`, `plugin-platform/`, `research/`, `superpowers/`
-- top-level feature/validation reports such as `session-restore.md`,
-  `session-logs.md`, `fido2-validation.md` and `react-doctor-triage.md`
-- `features/external-mcp-privacy.md`
-- screenshots and HTML prototypes illustrating the former interface
+When consulting history, its removed code paths, npm commands, plugin APIs and
+CI results are not current implementation instructions or proof that a feature
+exists today. In particular, “native” in an old report can mean an Electron
+desktop build. Do not mechanically replace stack names in past validation results
+or copy them into a current guide as new evidence.
 
-These files may refer to removed Electron, React, TypeScript, Node, IPC and
-browser code, obsolete scripts or old CI results. They are historical evidence,
-not current implementation instructions or proof that a feature exists today.
-In particular, “native” in an old report can mean an Electron desktop build.
-
-Preserve historical measurements, dates and source references. Do not mechanically
-replace Electron terms or npm commands with Go commands inside past validation
-records: that would imply tests ran against different code. When using an old idea,
-implement it under the current Go architecture, add a current guide if needed and
-verify it independently. New runnable documentation belongs in `features/` and
-must be linked from `README.md`.
+Implement old ideas under the Go architecture and verify them independently.
+New runnable documentation belongs in `features/` and must be linked from
+`README.md`. Include only screenshots of the current MyGo implementation;
+native view test snapshots belong in `internal/app/testdata/`.

@@ -72,12 +72,14 @@ func (a *App) titleBarButtonSide(bar ui.TitleBar) titleBarSide {
 	return titleBarSideRight
 }
 
-func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) {
+func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 	bar := c.TitleBar()
 	side := a.titleBarButtonSide(bar)
 	// Insets are in logical units and can change with DPI, desktop button
 	// placement, maximization and fullscreen. Never position OS controls here.
-	ui.Row(c.Key("integrated-titlebar")).Label(a.T("Window title bar")).
+	// Make the entire unused header draggable, including empty space inside
+	// the growing tab strip. Interactive descendants take their own clicks.
+	header := ui.Row(c.Key("integrated-titlebar")).Label(a.T("Window title bar")).DragWindow().
 		Height(max(integratedTitleBarHeight, bar.Height, bar.Bottom)).
 		Shrink(0).Padding(0, bar.Right+6, 0, bar.Left+6).
 		Background(colors.PanelRaised).AlignItems(ui.Center).Gap(6).Children(func() {
@@ -98,6 +100,7 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) {
 		}
 	})
 	ui.Divider(c).Background(c.Theme().Border)
+	return header
 }
 
 func (a *App) titleBarBrand(c *ui.Context) {

@@ -12,8 +12,9 @@ Electron、React、Vite、xterm.js 或 HTML 界面。
 `mygo.json` 为准。已移除 `package.json`、`.npmrc` 和 npm 快捷脚本。
 Node.js、npm 和前端构建不属于当前工具链。
 
-旧方案、Skills、性能和验收记录、HTML 演示仅作历史资料，不属于应用或
-发布入口，也不能作为当前功能已实现的证据。范围见 [文档索引](../README.md)。
+旧 Electron 方案、Skills、性能和验收记录、HTML 演示及无用前端资源
+已从工作树移除，可从 Git 历史查阅，也不能作为当前功能已实现的证据。
+现行指南见 [文档索引](../README.md)。
 旧版 Vault 导入和密文解密由 Go 兼容代码保留，不依赖 Electron 运行时。
 
 ## 已有原生实现及证据

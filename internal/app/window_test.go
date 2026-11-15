@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -199,6 +200,128 @@ func TestIntegratedTitleBarOverflow(t *testing.T) {
 	first, _ = tt.Find("Terminal 00 with a long title")
 	if first.X < tabs.X || first.X+first.W > tabs.X+tabs.W {
 		t.Fatalf("selected tab was not revealed: %+v viewport=%+v", first, tabs)
+	}
+}
+
+func TestTitleBarBlankSpaceRemainsAWindowDragHandle(t *testing.T) {
+	for _, tc := range []struct {
+		platform string
+		bar      ui.TitleBar
+	}{
+		{"darwin", ui.TitleBar{Height: 38, Left: 80, Bottom: 38}},
+		{"windows", ui.TitleBar{Height: 44, Right: 138}},
+		{"linux", ui.TitleBar{Height: 48, Left: 120}},
+		{"linux", ui.TitleBar{Height: 48, Right: 120}},
+	} {
+		t.Run(fmt.Sprintf("%s/left=%v", tc.platform, tc.bar.Left), func(t *testing.T) {
+			app := New()
+			app.WindowOptions(tc.platform)
+			app.Sessions = []domain.Session{{ID: "a", Title: "Terminal", Status: domain.SessionConnecting}}
+			app.Active = "a"
+			doubles := 0
+			_, colors := app.appearance(false)
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Children(func() {
+					// WindowDoubleClicked observes the same DragWindow input
+					// path as moving/maximizing the real native window.
+					if app.integratedHeader(c, colors).WindowDoubleClicked() {
+						doubles++
+					}
+				})
+			}, 1180, 760)
+			tt.SetTitleBar(tc.bar)
+			tt.Frame()
+			tabs, _ := tt.Find("Terminal tabs")
+			tab, _ := tt.Find("Terminal")
+			x, y := tabs.X+tabs.W*0.75, tabs.Y+tabs.H/2
+			if x <= tab.X+tab.W || x >= tabs.X+tabs.W {
+				t.Fatalf("expected blank space inside the tab strip: tab=%+v strip=%+v", tab, tabs)
+			}
+			tt.ClickAt(x, y)
+			tt.ClickAt(x, y)
+			if doubles != 1 {
+				t.Fatalf("blank title bar space did not use the native window drag/double-click path: %d", doubles)
+			}
+			if app.Active != "a" || len(app.Sessions) != 1 {
+				t.Fatal("dragging blank space changed the terminal")
+			}
+			tt.Advance(time.Second)
+			for range 2 {
+				if err := tt.Click("Terminal"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if doubles != 1 {
+				t.Fatal("terminal tab clicks were intercepted by window dragging")
+			}
+		})
+	}
+}
+
+func TestTitleBarOverflowScrollingInputs(t *testing.T) {
+	for _, tc := range []struct {
+		platform string
+		bar      ui.TitleBar
+	}{
+		{"darwin", ui.TitleBar{Height: 38, Left: 80, Bottom: 38}},
+		{"windows", ui.TitleBar{Height: 44, Right: 138}},
+		{"linux", ui.TitleBar{Height: 48, Left: 120}},
+	} {
+		t.Run(tc.platform, func(t *testing.T) {
+			app := New()
+			app.WindowOptions(tc.platform)
+			for i := range 20 {
+				app.Sessions = append(app.Sessions, domain.Session{
+					ID: fmt.Sprint(i), Title: fmt.Sprintf("Terminal %02d with a long title", i), Status: domain.SessionConnecting,
+				})
+			}
+			app.Active = "0"
+			tt := ui.NewTester(app.View, 860, 560)
+			tt.SetTitleBar(tc.bar)
+			tt.Frame()
+			tabs, _ := tt.Find("Terminal tabs")
+			x, y := tabs.X+tabs.W/2, tabs.Y+tabs.H/2
+			assertVisible := func(index int) {
+				t.Helper()
+				r, ok := tt.Find(fmt.Sprintf("Terminal %02d with a long title", index))
+				if !ok || r.X < tabs.X || r.X+r.W > tabs.X+tabs.W {
+					t.Fatalf("tab %d is not visible: tab=%+v strip=%+v", index, r, tabs)
+				}
+				if app.Active != "0" {
+					t.Fatal("scrolling changed the active terminal")
+				}
+			}
+			// A normal vertical mouse wheel must scroll the strip both ways.
+			tt.Wheel(x, y, 0, 10000)
+			tt.Advance(time.Second)
+			assertVisible(19)
+			tt.Wheel(x, y, 0, -10000)
+			tt.Advance(time.Second)
+			assertVisible(0)
+			// Precise vertical and horizontal touchpad gestures also work.
+			tt.Scroll(x, y, 0, 10000)
+			assertVisible(19)
+			tt.Scroll(x, y, -10000, 0)
+			assertVisible(0)
+			// Shift+wheel keeps the toolkit's normal horizontal behavior.
+			tt.HoldModifiers(ui.Shift)
+			tt.Wheel(x, y, 0, 10000)
+			tt.Advance(time.Second)
+			tt.HoldModifiers(0)
+			assertVisible(19)
+			// Redrawing must not snap back to the still-active first tab.
+			tt.Frame()
+			assertVisible(19)
+			tt.Scroll(x, y, -10000, 0)
+			assertVisible(0)
+			// The scrollbar is another pointer-accessible way to reach tabs.
+			y = tabs.Y + tabs.H - 4
+			tt.Move(tabs.X+12, y)
+			tt.Press(tabs.X+12, y)
+			tt.Move(tabs.X+tabs.W-4, y)
+			tt.Release(tabs.X+tabs.W-4, y)
+			assertVisible(19)
+		})
 	}
 }
 

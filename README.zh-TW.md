@@ -102,7 +102,7 @@ test -z "$(gofmt -l .)"
 
 貢獻規則見 [AGENTS.md](AGENTS.md) 與 [CONTRIBUTING.md](CONTRIBUTING.md)。
 目前指南與歷史資料範圍見 [文件索引](docs/README.md)；舊 Electron 設計與驗收
-報告僅供歷史參考。
+報告已從工作目錄移除，可從 Git 歷史查閱。
 
 ## 授權條款
 

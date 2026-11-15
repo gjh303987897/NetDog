@@ -119,7 +119,7 @@ test -z "$(gofmt -l .)"
 
 贡献规则见 [AGENTS.md](AGENTS.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)。
 当前指南与历史资料范围见 [文档索引](docs/README.md)；旧 Electron 设计和验收
-报告仅作历史参考，不代表当前版本的实现或测试结果。
+报告已从工作树移除，可从 Git 历史查阅，不代表当前版本的实现或测试结果。
 
 ## 许可证
 

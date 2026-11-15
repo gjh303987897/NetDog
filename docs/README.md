@@ -41,15 +41,17 @@ go build -tags mygo_nowebview -o netcatty-native .
 `go run ./cmd/netcatty-build` for local cross-platform distribution packages.
 GitHub Actions workflows have been removed; run checks locally.
 
-## Historical records
+## Assets and historical records
 
-`archive/`, `designs/`, `plans/`, `plugin-platform/`, `research/`, `superpowers/`,
-the older top-level validation/feature reports and
-`features/external-mcp-privacy.md` describe the previous Electron implementation.
-Their old code paths, npm commands, plugin APIs, screenshots and acceptance
-results do not describe the current Go application.
+The former Electron designs, research, plugin-platform acceptance records,
+archived skills, screenshots, HTML prototypes and old release notes have been
+removed from the working tree. They remain available in Git history. Their old
+code paths, npm commands, plugin APIs and acceptance results do not describe the
+current Go application.
 
-Keep them as historical evidence when comparing behavior or planning a feature.
 Use the current guides above and the Go source to determine what is implemented
 and tested now. Legacy vault import and credential decryption remain supported
 by Go compatibility code and require no Electron installation.
+
+Application assets are listed in [`public/README.md`](../public/README.md).
+Current native view test snapshots live in `internal/app/testdata/`.

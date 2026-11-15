@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -21,31 +22,32 @@ func TestWriteSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name     string
-		empty    bool
-		dark     bool
-		open     bool
-		scrolled bool
-		section  Section
-		sftp     bool
-		editor   bool
-		keyEdit  bool
-		portEdit bool
-		transfer bool
-		ai       bool
-		plugins  bool
-		wasm     bool
-		preview  bool
-		list     bool
-		filtered bool
-		split    bool
-		monitor  bool
-		titleBar string
-		bar      ui.TitleBar
-		tabs     int
-		width    int
-		height   int
-		language string
+		name      string
+		empty     bool
+		dark      bool
+		open      bool
+		scrolled  bool
+		section   Section
+		sftp      bool
+		editor    bool
+		keyEdit   bool
+		portEdit  bool
+		transfer  bool
+		ai        bool
+		plugins   bool
+		wasm      bool
+		preview   bool
+		list      bool
+		filtered  bool
+		split     bool
+		monitor   bool
+		titleBar  string
+		bar       ui.TitleBar
+		tabs      int
+		hoverTabs bool
+		width     int
+		height    int
+		language  string
 	}{
 		{name: "shell-light.png"},
 		{name: "shell-dark.png", dark: true},
@@ -68,6 +70,7 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "titlebar-linux-light.png", titleBar: "linux", bar: ui.TitleBar{Height: 48, Left: 120, Bottom: 48}, tabs: 2, section: SectionSettings},
 		{name: "titlebar-linux-split-dark.png", titleBar: "linux", bar: ui.TitleBar{Height: 48, Left: 40, Right: 120, Bottom: 48}, tabs: 2, dark: true},
 		{name: "titlebar-overflow-dark.png", titleBar: "windows", bar: ui.TitleBar{Height: 44, Right: 138}, tabs: 20, width: 860, dark: true},
+		{name: "titlebar-overflow-hover-dark.png", titleBar: "windows", bar: ui.TitleBar{Height: 44, Right: 138}, tabs: 20, width: 860, dark: true, hoverTabs: true},
 		{name: "sftp-dark.png", dark: true, sftp: true},
 		{name: "ports-dark.png", dark: true, section: SectionPorts},
 		{name: "host-editor-light.png", editor: true},
@@ -238,6 +241,11 @@ func TestWriteSnapshots(t *testing.T) {
 		tt.Frame()
 		if tc.scrolled {
 			tt.Scroll(1100, 380, 0, 10000)
+		}
+		if tc.hoverTabs {
+			tabs, _ := tt.Find("Terminal tabs")
+			tt.Move(tabs.X+tabs.W/2, tabs.Y+tabs.H-4)
+			tt.Advance(time.Second)
 		}
 		file, err := os.Create(filepath.Join(dir, tc.name))
 		if err != nil {
