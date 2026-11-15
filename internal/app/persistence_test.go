@@ -13,7 +13,7 @@ func TestAttachStoreRestoresAndSaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Save(store.State{Section: string(SectionSettings), Selected: "build-1", Hosts: New().Hosts}); err != nil {
+	if err := s.Save(store.State{Section: string(SectionSettings), Selected: "build-1", Hosts: newTestApp().Hosts}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -66,7 +66,7 @@ func TestSplitLayoutPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hosts := New().Hosts
+	hosts := newTestApp().Hosts
 	state := store.State{
 		Hosts:    hosts,
 		Settings: domain.DefaultSettings(),

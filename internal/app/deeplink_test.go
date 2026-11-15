@@ -3,7 +3,7 @@ package app
 import "testing"
 
 func TestHandleDeepLinkSettingsAndHost(t *testing.T) {
-	app := New()
+	app := newTestApp()
 	app.HandleDeepLink("netcatty://settings")
 	if app.Section != SectionSettings {
 		t.Fatalf("section = %q", app.Section)

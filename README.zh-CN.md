@@ -55,6 +55,9 @@ go run -tags mygo_nowebview . -import /path/to/netcatty-export.json
 数据位于 MyGo 用户数据目录下的 `native/vault.json`。凭据与当前机器绑定加密，
 设置 `NETCATTY_SECRET` 时使用该密钥来源。
 
+首次启动的 Vault 为空，不包含演示主机或示例密钥。旧版演示数据的备份、
+清理和保留规则见 [首次启动与历史演示数据](docs/features/first-launch.md)。
+
 ## 构建与打包
 
 ```sh

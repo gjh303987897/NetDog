@@ -78,6 +78,10 @@ go run -tags mygo_nowebview . -import /path/to/netcatty-export.json
 State is written to `native/vault.json` under the MyGo user-data directory. Credentials
 are encrypted for this machine, and the key follows `NETCATTY_SECRET` when set.
 
+New vaults start empty, without demo hosts or sample keys. See
+[first launch and legacy demo cleanup](docs/features/first-launch.md) for
+the one-time upgrade, backup and data preservation rules.
+
 ## Build
 
 ```sh

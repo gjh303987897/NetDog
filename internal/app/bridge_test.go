@@ -9,7 +9,7 @@ import (
 )
 
 func TestBridgeAuthAndHosts(t *testing.T) {
-	app := New()
+	app := newTestApp()
 	dir := t.TempDir()
 	if err := app.StartBridge(dir); err != nil {
 		t.Fatal(err)

@@ -81,7 +81,7 @@ func TestRetiredTitleBarPreference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Existing vaults load without a schema bump. Old title bar preferences
+	// Existing vaults load through migration. Old title bar preferences
 	// are ignored and disappear on save while other settings/data survive.
 	for _, mode := range []string{"", "auto", "system", "integrated", "future-mode"} {
 		legacy := `{"version":3,"hosts":[{"id":"one","label":"One","hostname":"one.example.net"}],"settings":{"titleBarMode":"` + mode + `","themeMode":"dark","terminalFontSize":16,"verifyHostKeys":true}}`

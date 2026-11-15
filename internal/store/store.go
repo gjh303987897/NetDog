@@ -20,7 +20,7 @@ type Revision struct {
 }
 
 const (
-	currentVersion = 3
+	currentVersion = 4
 	fileName       = "vault.json"
 )
 
@@ -175,9 +175,18 @@ func (s *Store) Load() (State, bool, error) {
 			state.Layouts[id] = normalized
 		}
 	}
+	if state.Version < 4 {
+		if removeLegacyDemo(&state) {
+			if err := s.backupBeforeDemoCleanup(data); err != nil {
+				return State{}, false, fmt.Errorf("back up vault before demo cleanup: %w", err)
+			}
+		}
+		state.Version = currentVersion
+		migrated = true
+	}
 	if migrated {
 		if err := s.Save(state); err != nil {
-			return State{}, false, fmt.Errorf("rewrite migrated credentials: %w", err)
+			return State{}, false, fmt.Errorf("rewrite migrated native state: %w", err)
 		}
 	}
 	return state, true, nil

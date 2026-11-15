@@ -22,6 +22,7 @@ func TestWriteSnapshots(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name     string
+		empty    bool
 		dark     bool
 		open     bool
 		scrolled bool
@@ -46,6 +47,8 @@ func TestWriteSnapshots(t *testing.T) {
 	}{
 		{name: "shell-light.png"},
 		{name: "shell-dark.png", dark: true},
+		{name: "first-launch-light.png", empty: true},
+		{name: "first-launch-dark.png", empty: true, dark: true},
 		{name: "session-dark.png", dark: true, open: true},
 		{name: "settings-light.png", section: SectionSettings},
 		{name: "settings-with-terminal-light.png", section: SectionSettings, open: true},
@@ -76,7 +79,10 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "split-dark.png", dark: true, split: true},
 		{name: "monitor-dark.png", dark: true, monitor: true},
 	} {
-		app := New()
+		app := newTestApp()
+		if tc.empty {
+			app = New()
+		}
 		app.Dark = tc.dark
 		if tc.titleBar != "" {
 			app.WindowOptions(tc.titleBar)

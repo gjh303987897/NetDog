@@ -11,7 +11,7 @@ import (
 )
 
 func TestHostSearchAndOpenSession(t *testing.T) {
-	app := New()
+	app := newTestApp()
 	tt := ui.NewTester(app.View, 1000, 680)
 
 	if err := tt.Click("Search hosts"); err != nil {
@@ -90,7 +90,7 @@ func TestSplitDividerResizesAndPersists(t *testing.T) {
 }
 
 func TestCloseSessionSelectsNeighbor(t *testing.T) {
-	app := New()
+	app := newTestApp()
 	app.OpenHost(app.Hosts[0])
 	app.OpenHost(app.Hosts[1])
 	first := app.Sessions[0].ID
@@ -203,11 +203,11 @@ func TestHostEditorAddAndDelete(t *testing.T) {
 	if err := app.SaveHostEditor(); err != nil {
 		t.Fatal(err)
 	}
-	if app.hostEditor || len(app.Hosts) != 6 {
+	if app.hostEditor || len(app.Hosts) != 1 {
 		t.Fatalf("hostEditor=%v hosts=%d", app.hostEditor, len(app.Hosts))
 	}
 	app.DeleteHost(app.Selected)
-	if len(app.Hosts) != 5 || app.Selected != "" {
+	if len(app.Hosts) != 0 || app.Selected != "" {
 		t.Fatalf("hosts=%d selected=%q", len(app.Hosts), app.Selected)
 	}
 }
@@ -227,14 +227,14 @@ func TestVaultSectionsAddAndDelete(t *testing.T) {
 	if err := app.SaveKeyEditor(); err != nil {
 		t.Fatal(err)
 	}
-	if len(app.Keys) != 2 {
+	if len(app.Keys) != 1 {
 		t.Fatalf("keys = %d", len(app.Keys))
 	}
 	tt.Frame()
 	if err := tt.Click("Delete New key"); err != nil {
 		t.Fatal(err)
 	}
-	if len(app.Keys) != 1 {
+	if len(app.Keys) != 0 {
 		t.Fatalf("keys = %d", len(app.Keys))
 	}
 	if err := tt.Click("Snippets"); err != nil {
@@ -243,13 +243,13 @@ func TestVaultSectionsAddAndDelete(t *testing.T) {
 	if err := tt.Click("Add snippet"); err != nil {
 		t.Fatal(err)
 	}
-	if len(app.Snippets) != 3 {
+	if len(app.Snippets) != 1 {
 		t.Fatalf("snippets = %d", len(app.Snippets))
 	}
 }
 
 func TestPortForwardEditor(t *testing.T) {
-	app := New()
+	app := newTestApp()
 	app.Section = SectionPorts
 	app.BeginNewPortForward()
 	app.portDraft.Label = "Web"

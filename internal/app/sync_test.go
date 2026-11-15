@@ -9,7 +9,7 @@ import (
 )
 
 func TestPortableStateStripsSecrets(t *testing.T) {
-	app := New()
+	app := newTestApp()
 	app.Hosts[0].Password = "password"
 	app.Hosts[0].PrivateKey = "private"
 	app.Keys[0].PrivateKey = "key"
@@ -21,7 +21,7 @@ func TestPortableStateStripsSecrets(t *testing.T) {
 }
 
 func TestApplySyncedStateKeepsLocalSecrets(t *testing.T) {
-	app := New()
+	app := newTestApp()
 	app.Hosts[0].Password = "local-password"
 	app.Keys[0].PrivateKey = "local-key"
 	app.Settings.SyncToken = "token"

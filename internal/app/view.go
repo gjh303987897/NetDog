@@ -605,8 +605,13 @@ func (a *App) hostList(c *ui.Context) {
 	ui.Column(c).Fill().Padding(8).Gap(2).Children(func() {
 		if len(hosts) == 0 {
 			ui.Column(c).Fill().Center().Padding(24).Children(func() {
-				ui.Text(c, "No hosts found").Bold()
-				ui.Text(c, "Try another name or group.").FontSize(12).TextColor(c.Theme().TextMuted)
+				if len(a.Hosts) == 0 {
+					ui.Text(c, "No saved hosts").Bold()
+					ui.Text(c, "Add a host to get started.").FontSize(12).TextColor(c.Theme().TextMuted)
+				} else {
+					ui.Text(c, "No hosts found").Bold()
+					ui.Text(c, "Try another name or group.").FontSize(12).TextColor(c.Theme().TextMuted)
+				}
 			})
 			return
 		}

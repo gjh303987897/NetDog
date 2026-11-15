@@ -142,43 +142,23 @@ type App struct {
 	pluginDetailsID   string
 }
 
-// New returns a shell seeded with representative vault data.
+// New returns an empty shell. Saved data is restored by AttachStore.
 func New() *App {
 	return &App{
 		Section:        SectionHosts,
 		Settings:       domain.DefaultSettings(),
 		windowPlatform: runtime.GOOS,
-		Keys: []domain.SSHKey{
-			{ID: "key-deploy", Label: "Deploy key", PublicKey: "ssh-ed25519 ... deploy@netcatty"},
-		},
-		Snippets: []domain.Snippet{
-			{ID: "snippet-uptime", Label: "Check uptime", Command: "uptime"},
-			{ID: "snippet-disk", Label: "Disk usage", Command: "df -h"},
-		},
-		Known: []domain.KnownHost{
-			{ID: "known-edge", Hostname: "edge-01.example.net", Port: 22, KeyType: "ssh-ed25519"},
-		},
-		Ports: []domain.PortForward{
-			{ID: "port-db", Label: "Database", HostID: "db-1", LocalPort: 5432, RemoteHost: "127.0.0.1", RemotePort: 5432},
-		},
-		Hosts: []domain.Host{
-			domain.NormalizeHost(domain.Host{ID: "edge-1", Label: "Edge Gateway", Hostname: "edge-01.example.net", Username: "ops", Group: "Production", Protocol: domain.ProtocolSSH}),
-			domain.NormalizeHost(domain.Host{ID: "build-1", Label: "Build Runner", Hostname: "build-02.example.net", Username: "deploy", Group: "Production", Protocol: domain.ProtocolSSH}),
-			domain.NormalizeHost(domain.Host{ID: "db-1", Label: "Primary Database", Hostname: "db-01.example.net", Username: "dba", Group: "Production", Protocol: domain.ProtocolSSH}),
-			domain.NormalizeHost(domain.Host{ID: "lab-1", Label: "Home Lab", Hostname: "192.168.1.20", Username: "admin", Group: "Lab", Protocol: domain.ProtocolSSH}),
-			domain.NormalizeHost(domain.Host{ID: "local", Label: "Local Terminal", Hostname: "localhost", Username: "local", Group: "Local", Protocol: domain.ProtocolLocal}),
-		},
-		terminals:    make(map[string]*terminal.Terminal),
-		sessionConns: make(map[string]*sshTransport.Conn),
-		splitTrees:   make(map[string]*domain.Pane),
-		portRuns:     make(map[string]*portRuntime),
-		portStatus:   make(map[string]string),
-		portErrors:   make(map[string]string),
-		transferStop: make(chan struct{}),
-		transferWake: make(chan struct{}, 1),
-		monitorData:  make(map[string][]monitorRow),
-		monitorStop:  make(map[string]chan struct{}),
-		pluginViews:  make(map[string]*pluginView),
+		terminals:      make(map[string]*terminal.Terminal),
+		sessionConns:   make(map[string]*sshTransport.Conn),
+		splitTrees:     make(map[string]*domain.Pane),
+		portRuns:       make(map[string]*portRuntime),
+		portStatus:     make(map[string]string),
+		portErrors:     make(map[string]string),
+		transferStop:   make(chan struct{}),
+		transferWake:   make(chan struct{}, 1),
+		monitorData:    make(map[string][]monitorRow),
+		monitorStop:    make(map[string]chan struct{}),
+		pluginViews:    make(map[string]*pluginView),
 	}
 }
 
@@ -1244,11 +1224,13 @@ func (a *App) lockStateIfNeeded() func() {
 func (a *App) AttachStore(s *store.Store) error {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
-	a.store = s
 	state, found, err := s.Load()
 	if err != nil {
 		return err
 	}
+	// A failed load or migration must not enable later writes from the empty
+	// startup state, which could overwrite the user's original vault.
+	a.store = s
 	if found {
 		a.Section = parseSection(state.Section)
 		a.Selected = state.Selected
