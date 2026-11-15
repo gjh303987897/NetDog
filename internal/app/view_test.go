@@ -117,16 +117,23 @@ func TestSidebarNavigation(t *testing.T) {
 }
 
 func TestManagementNavigationWithOpenSessions(t *testing.T) {
-	for _, split := range []bool{false, true} {
-		name := "terminal"
-		if split {
-			name = "split terminals"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		split bool
+		mode  domain.TitleBarMode
+	}{
+		{"terminal", false, domain.TitleBarSystem},
+		{"split terminals", true, domain.TitleBarSystem},
+		{"integrated terminal", false, domain.TitleBarIntegrated},
+		{"integrated split terminals", true, domain.TitleBarIntegrated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			app := New()
+			app.Settings.TitleBarMode = tc.mode
+			app.WindowOptions("linux")
 			app.Sessions = []domain.Session{{ID: "root", Title: "Existing terminal", Status: domain.SessionConnecting}}
 			app.Active = "root"
-			if split {
+			if tc.split {
 				app.Sessions = append(app.Sessions, domain.Session{
 					ID: "child", RootID: "root", Title: "Split terminal", Status: domain.SessionConnecting,
 				})

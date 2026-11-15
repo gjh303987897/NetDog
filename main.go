@@ -6,9 +6,9 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 
 	"netcatty/internal/app"
 	"netcatty/internal/cli"
@@ -35,20 +35,25 @@ func main() {
 
 	state := app.New()
 	mygo.App.WhenReady(func() {
-		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:     "Netcatty",
-			Width:     1180,
-			Height:    760,
-			MinWidth:  860,
-			MinHeight: 560,
-			StateKey:  "main",
-			Content:   ui.View(state.View),
-		})
-		state.Window = win
+		// Read appearance before creating the native window. AttachStore stays
+		// below window creation because it also starts restored sessions.
+		var nativeStore *store.Store
 		userData, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {
 			log.Printf("native state directory: %v", err)
 		} else {
+			nativeStore, err = store.Open(filepath.Join(userData, "native"))
+			if err != nil {
+				log.Printf("native state: %v", err)
+			} else if saved, found, err := nativeStore.Load(); err != nil {
+				log.Printf("native window settings: %v", err)
+			} else if found {
+				state.Settings = saved.Settings
+			}
+		}
+		win := mygo.NewWindow(state.WindowOptions(runtime.GOOS))
+		state.Window = win
+		if userData != "" {
 			state.SetKnownHostsPath(filepath.Join(userData, "known_hosts"))
 			if err := state.StartBridge(userData); err != nil {
 				log.Printf("control bridge: %v", err)
@@ -58,10 +63,10 @@ func main() {
 			} else {
 				state.SetPlugins(manager)
 			}
-			if nativeStore, err := store.Open(filepath.Join(userData, "native")); err != nil {
-				log.Printf("native state: %v", err)
-			} else if err := state.AttachStore(nativeStore); err != nil {
-				log.Printf("native state: %v", err)
+			if nativeStore != nil {
+				if err := state.AttachStore(nativeStore); err != nil {
+					log.Printf("native state: %v", err)
+				}
 			}
 		}
 		if *importPath != "" {

@@ -17,6 +17,7 @@ Node.js。`docs/archive/` 和 `docs/research/` 中的旧方案、Skills 和 HTML
 | 能力 | 实现 | 验证 |
 | --- | --- | --- |
 | 原生窗口、菜单、托盘、深链 | `main.go`、`internal/app/deeplink.go` | View/深链测试、窗口冒烟 |
+| 平台默认标题栏、可选融合标签栏 | `internal/app/window.go`、`internal/domain/settings.go` | 平台选项、持久化、原生交互与预留区快照测试；见 [标题栏说明](title-bar.md) |
 | 主机、密钥、片段、设置和导入 | `internal/domain`、`internal/app`、`internal/store` | Domain/Store/View 测试 |
 | SSH、本地终端、Telnet、Serial | `internal/transport`、`internal/app/app.go` | 本地协议服务器、模拟串口和终端测试 |
 | Mosh、ET | `internal/transport/external` | 命令构造与依赖缺失测试；需系统客户端 |

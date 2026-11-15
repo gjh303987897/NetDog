@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -56,6 +57,11 @@ type App struct {
 	Snippets        []domain.Snippet
 	Known           []domain.KnownHost
 	Ports           []domain.PortForward
+
+	windowPlatform     string
+	activeTitleBar     domain.TitleBarMode
+	windowButtonsTheme mygo.ThemeSource
+	revealedTab        string
 
 	portMu     sync.Mutex
 	portRuns   map[string]*portRuntime
@@ -139,8 +145,10 @@ type App struct {
 // New returns a shell seeded with representative vault data.
 func New() *App {
 	return &App{
-		Section:  SectionHosts,
-		Settings: domain.DefaultSettings(),
+		Section:        SectionHosts,
+		Settings:       domain.DefaultSettings(),
+		windowPlatform: runtime.GOOS,
+		activeTitleBar: domain.ResolveTitleBar(domain.TitleBarAuto, runtime.GOOS),
 		Keys: []domain.SSHKey{
 			{ID: "key-deploy", Label: "Deploy key", PublicKey: "ssh-ed25519 ... deploy@netcatty"},
 		},

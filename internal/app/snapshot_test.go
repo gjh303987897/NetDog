@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -38,6 +39,11 @@ func TestWriteSnapshots(t *testing.T) {
 		filtered bool
 		split    bool
 		monitor  bool
+		titleBar string
+		bar      ui.TitleBar
+		tabs     int
+		width    int
+		pending  bool
 	}{
 		{name: "shell-light.png"},
 		{name: "shell-dark.png", dark: true},
@@ -47,6 +53,10 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "settings-with-terminal-dark.png", dark: true, section: SectionSettings, open: true},
 		{name: "settings-scrolled-light.png", section: SectionSettings, scrolled: true},
 		{name: "settings-scrolled-dark.png", dark: true, section: SectionSettings, open: true, scrolled: true},
+		{name: "titlebar-macos-light.png", titleBar: "darwin", bar: ui.TitleBar{Height: 38, Left: 80, Bottom: 38}, tabs: 2, section: SectionSettings},
+		{name: "titlebar-windows-dark.png", titleBar: "windows", bar: ui.TitleBar{Height: 44, Right: 138, Bottom: 44}, tabs: 2, dark: true, section: SectionPlugins},
+		{name: "titlebar-linux-light.png", titleBar: "linux", bar: ui.TitleBar{Height: 48, Left: 120, Bottom: 48}, tabs: 2, section: SectionSettings, pending: true},
+		{name: "titlebar-overflow-dark.png", titleBar: "windows", bar: ui.TitleBar{Height: 44, Right: 138}, tabs: 20, width: 860, dark: true},
 		{name: "sftp-dark.png", dark: true, sftp: true},
 		{name: "ports-dark.png", dark: true, section: SectionPorts},
 		{name: "host-editor-light.png", editor: true},
@@ -66,6 +76,19 @@ func TestWriteSnapshots(t *testing.T) {
 	} {
 		app := New()
 		app.Dark = tc.dark
+		if tc.titleBar != "" {
+			app.Settings.TitleBarMode = domain.TitleBarIntegrated
+			app.WindowOptions(tc.titleBar)
+			if tc.pending {
+				app.Settings.TitleBarMode = domain.TitleBarSystem
+			}
+			for i := range tc.tabs {
+				app.Sessions = append(app.Sessions, domain.Session{
+					ID: fmt.Sprint(i), Title: fmt.Sprintf("Terminal %02d", i+1), Status: domain.SessionConnecting,
+				})
+			}
+			app.Active = "0"
+		}
 		if tc.section != "" {
 			app.Section = tc.section
 		}
@@ -187,7 +210,12 @@ func TestWriteSnapshots(t *testing.T) {
 		if tc.section != "" {
 			app.Section = tc.section
 		}
-		tt := ui.NewTesterWith(app.View, 1180, 760, ui.TesterOptions{Dark: tc.dark})
+		width := tc.width
+		if width == 0 {
+			width = 1180
+		}
+		tt := ui.NewTesterWith(app.View, width, 760, ui.TesterOptions{Dark: tc.dark})
+		tt.SetTitleBar(tc.bar)
 		tt.Frame()
 		tt.Frame()
 		if tc.scrolled {

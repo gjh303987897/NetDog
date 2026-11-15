@@ -76,6 +76,34 @@ func TestMissingFile(t *testing.T) {
 	}
 }
 
+func TestTitleBarPreference(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []domain.TitleBarMode{domain.TitleBarAuto, domain.TitleBarSystem, domain.TitleBarIntegrated} {
+		settings := domain.DefaultSettings()
+		settings.TitleBarMode = mode
+		if err := s.Save(State{Settings: settings}); err != nil {
+			t.Fatal(err)
+		}
+		loaded, found, err := s.Load()
+		if err != nil || !found || loaded.Settings.TitleBarMode != mode {
+			t.Fatalf("mode=%s loaded=%+v found=%v err=%v", mode, loaded.Settings, found, err)
+		}
+	}
+	// Version 3 is still valid; a new optional field needs no vault migration.
+	for _, settings := range []string{`{}`, `{"titleBarMode":"future-mode"}`} {
+		if err := os.WriteFile(s.Path(), []byte(`{"version":3,"settings":`+settings+`}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		loaded, found, err := s.Load()
+		if err != nil || !found || loaded.Settings.TitleBarMode != domain.TitleBarAuto {
+			t.Fatalf("legacy loaded=%+v found=%v err=%v", loaded.Settings, found, err)
+		}
+	}
+}
+
 func TestCredentialsEncryptedAtRest(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "state"))
 	if err != nil {

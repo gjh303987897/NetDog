@@ -26,12 +26,24 @@ func (a *App) shell(c *ui.Context) {
 	a.Dark = dark
 	appTheme, colors := a.appearance(dark)
 	c.SetTheme(appTheme)
+	a.syncWindowButtonsTheme(dark)
 
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+	ui.Column(c).Fill().Children(func() {
+		if a.integratedTitleBar() {
+			a.integratedHeader(c, colors)
+		}
+		a.workspace(c, colors)
+	})
+}
+
+func (a *App) workspace(c *ui.Context, colors theme.Palette) {
+	ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
 		a.sidebar(c, colors)
 		ui.Divider(c).Background(colors.SidebarLine)
 		ui.Column(c).Grow(1).Children(func() {
-			a.workTabs(c, colors)
+			if !a.integratedTitleBar() {
+				a.workTabs(c, colors)
+			}
 			ui.Box(c).Grow(1).Children(func() {
 				ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 					ui.Box(c).Grow(1).Children(func() {
@@ -412,6 +424,34 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			if themeSelect.Changed() {
 				_ = a.persist()
 			}
+			ui.Column(c).Gap(6).Children(func() {
+				ui.Text(c, "Title bar").FontSize(12).TextColor(c.Theme().TextMuted)
+				titleBar := "Auto"
+				switch a.Settings.TitleBarMode {
+				case domain.TitleBarSystem:
+					titleBar = "System"
+				case domain.TitleBarIntegrated:
+					titleBar = "Integrated"
+				}
+				if ui.Select(c, &titleBar, []string{"Auto", "System", "Integrated"}).Label("Title bar style").Changed() {
+					switch titleBar {
+					case "System":
+						a.Settings.TitleBarMode = domain.TitleBarSystem
+					case "Integrated":
+						a.Settings.TitleBarMode = domain.TitleBarIntegrated
+					default:
+						a.Settings.TitleBarMode = domain.TitleBarAuto
+					}
+					_ = a.persist()
+				}
+				ui.Text(c, "Auto: integrated on macOS and Windows; system on Linux.").
+					FontSize(11).TextColor(c.Theme().TextMuted)
+				ui.Text(c, "Integrated places terminal tabs in the title bar and keeps the native window buttons.").
+					FontSize(11).TextColor(c.Theme().TextMuted)
+				if a.titleBarRestartNeeded() {
+					ui.Text(c, "Restart Netcatty to apply the title bar style.").FontSize(11).TextColor(c.Theme().Accent)
+				}
+			})
 
 			ui.Text(c, "Connection").FontSize(13).Bold()
 			a.settingSwitch(c, "Verify SSH host keys", &a.Settings.VerifyHostKeys)
@@ -810,7 +850,16 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 
 func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Height(42).Background(colors.PanelRaised).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Grow(1).Gap(2).Padding(6, 6).Children(func() {
+		a.sessionTabs(c)
+		a.newTerminalButton(c)
+	})
+	ui.Divider(c).Background(c.Theme().Border)
+}
+
+func (a *App) sessionTabs(c *ui.Context) {
+	ui.ScrollHorizontal(c.Key("session-tabs")).Label("Terminal tabs").Grow(1).FillHeight().
+		Scrollbars(false).Children(func() {
+		ui.Row(c).Gap(2).Padding(6).AlignItems(ui.Center).Children(func() {
 			activeRoot := a.Active
 			if active, ok := a.session(activeRoot); ok && active.RootID != "" {
 				activeRoot = active.RootID
@@ -820,7 +869,10 @@ func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
 					continue
 				}
 				selected := activeRoot == session.ID && a.Section == SectionHosts
-				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Padding(6, 9).Radius(6).FocusRingOffset(-2)
+				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Shrink(0).Padding(6, 9).Radius(6).FocusRingOffset(-2)
+				if activeRoot == session.ID && a.revealedTab != activeRoot {
+					tab.ScrollIntoView()
+				}
 				if selected {
 					tab.Background(c.Theme().Surface).Border(1, c.Theme().Border)
 				} else if tab.Hovered() {
@@ -853,16 +905,17 @@ func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
 					a.SelectSession(session.ID)
 				}
 			}
+			a.revealedTab = activeRoot
 		})
-		if len(a.Hosts) > 0 {
-			if ui.ButtonBase(c).Label("New local terminal").Tooltip("New local terminal").Size(28, 28).Radius(6).FocusRingOffset(-2).Children(func() {
-				ui.Icon(c, iconPlus).FontSize(14)
-			}).Clicked() {
-				a.OpenLocalTerminal()
-			}
-		}
 	})
-	ui.Divider(c).Background(c.Theme().Border)
+}
+
+func (a *App) newTerminalButton(c *ui.Context) {
+	if ui.ButtonBase(c).Label("New local terminal").Tooltip("New local terminal").Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2).Children(func() {
+		ui.Icon(c, iconPlus).FontSize(14)
+	}).Clicked() {
+		a.OpenLocalTerminal()
+	}
 }
 
 func (a *App) emptyWorkSurface(c *ui.Context, colors theme.Palette) {
