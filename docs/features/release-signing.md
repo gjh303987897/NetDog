@@ -5,7 +5,7 @@
 更新归档使用 Ed25519 私钥签名，公钥在 `mygo.json` 的
 `updates.publicKey`。私钥文件 `mygo-update.key` 不入库。
 
-CI 必须配置：
+打包环境必须配置：
 
 - `MYGO_UPDATER_PRIVATE_KEY`：私钥内容。
 - 更新源选择 `updates.github` 或 `updates.url`。
@@ -26,10 +26,17 @@ CI 必须配置：
 请勿只改构建标签而遗漏安装包元数据。
 Linux 包同时声明 Ayatana AppIndicator 依赖，避免安装后托盘因缺少共享库而降级。
 
-`.github/workflows/build.yml` 从版本标签或手动输入设置 MyGo 版本，生成并
-保存构建产物，检查 Linux DEB 依赖并启动解包后的应用。此工作流不会自动
-发布 GitHub Release。平台签名仍须先配置以下证书、公证信息，不能把上传
-Actions artifact 当作签名或安装验收。
+GitHub Actions 构建工作流已移除。发布时在相应平台的本地环境执行：
+
+```sh
+go run ./cmd/netcatty-maint set-version vX.Y.Z
+go run ./cmd/netcatty-maint check-native
+go run ./cmd/netcatty-maint package
+```
+
+将 `vX.Y.Z` 替换为实际发布版本，并手动上传 `dist/` 中的发布产物。
+Linux 包需要检查 DEB 依赖并启动解包后的应用。平台签名仍须先配置以下
+证书、公证信息，并完成安装验收。
 
 ## 平台签名
 
