@@ -10,8 +10,9 @@ Go native UI built with [MyGo](https://github.com/egoist/mygo).
 - `internal/app/`: view state and native frame builders.
 - `internal/theme/`: Netcatty design tokens over MyGo's accessible theme.
 
-Built-in surfaces stay native. A webview is reserved for third-party or
-exceptional content.
+Built-in and plugin surfaces use MyGo native controls. There is no WebView or
+HTML shell. Go modules and `mygo.json` define dependencies and packaging;
+Node.js, npm and JavaScript build steps are not part of the toolchain.
 
 ## Rendering rules
 
@@ -39,8 +40,11 @@ Done:
 11. Telnet, serial, Mosh/ET through system clients, monitoring and plugin tree views.
 12. AI streaming/approval and three-way sync conflict handling.
 13. Resizable split panes, persisted proportions and invalid-layout fallback.
-14. Native-only builds, WebKit-free Linux package dependencies and CI checks.
+14. Native-only builds, WebKit-free Linux package dependencies and local checks.
 15. Go issue/comment validation and removal of obsolete release scripts.
+16. Sandboxed WASM plugin packages with host-rendered native panels.
+17. Fixed custom title bar with platform-specific window controls.
+18. Embedded English and Simplified Chinese MyGo catalogs and language settings.
 
 Release validation:
 
@@ -54,16 +58,21 @@ Release validation:
 
 ```sh
 go run ./cmd/netcatty-maint check-native
-npm run test
-npm run test:race
-npm run vet
-npm run fmt:check
-npm run build
+go test ./...
+go test -race ./...
+go vet ./...
+gofmt -l .
+go build -tags mygo_nowebview -o netcatty-native .
+go install github.com/egoist/mygo/cmd/mygo@v0.9.0
 go run ./cmd/netcatty-maint package
 ```
 
-The npm commands are optional aliases for Go commands. Packaging requires the
-MyGo CLI and enforces `mygo_nowebview`; `mygo.json` also sets `linux.webview`
+`gofmt -l .` must produce no output. Packaging requires the pinned MyGo CLI and
+enforces `mygo_nowebview`; `mygo.json` also sets `linux.webview`
 to false so Linux installers do not require WebKitGTK.
+
+GitHub Actions workflows have been removed; run checks locally.
+See the [documentation index](../README.md) for current guides and the boundary
+between current implementation and historical Electron designs.
 
 Snapshots live in `internal/app/testdata/`.

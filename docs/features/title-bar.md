@@ -44,7 +44,10 @@ Linux 两侧都有按钮时，名称靠近预留宽度较大的一组；宽度�
 全屏及辅助功能，以及不同 Linux 桌面/Wayland/X11 的窗口管理行为，
 仍需相应桌面环境验收。
 
-## 本地验证记录（2026-11-15）
+## 历史本地验证记录（2026-11-15）
+
+以下保留当时的实际命令；npm 包装入口现已移除，当前构建命令为
+`go build -tags mygo_nowebview -o netcatty-native .`。
 
 - 全量测试、竞态检查、vet、格式检查、原生约束和 `git diff --check` 通过。
 - `npm run build` 使用 `mygo_nowebview` 构建通过；Linux/macOS/Windows

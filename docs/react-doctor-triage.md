@@ -1,5 +1,9 @@
 # React Doctor triage
 
+> **Historical Electron documentation.** This describes the removed implementation,
+> including its commands and validation results. It does not describe the current
+> Go + MyGo application. Use the [current documentation](README.md) instead.
+
 Baseline: `origin/main` at `ec257558`
 
 Tool: React Doctor 0.7.6

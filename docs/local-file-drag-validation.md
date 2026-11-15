@@ -1,5 +1,9 @@
 # Local native file drag
 
+> **Historical Electron documentation.** This describes the removed implementation,
+> including its commands and validation results. It does not describe the current
+> Go + MyGo application. Use the [current documentation](README.md) instead.
+
 Local filesystem panes hand real files and folders to Electron's native drag API.
 Remote SFTP panes retain their HTML drag payload and transfer callbacks. This
 applies to both panes and the list and tree views; no SFTP download or temporary

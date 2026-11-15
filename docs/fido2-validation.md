@@ -1,5 +1,9 @@
 # FIDO2 SSH validation without hardware
 
+> **Historical Electron documentation.** This describes the removed implementation,
+> including its commands and validation results. It does not describe the current
+> Go + MyGo application. Use the [current documentation](README.md) instead.
+
 Run the real OpenSSH integration simulation on Linux:
 
 ```sh

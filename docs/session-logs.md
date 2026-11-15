@@ -1,5 +1,9 @@
 # Saved session logs
 
+> **Historical Electron documentation.** This describes the removed implementation,
+> including its commands and validation results. It does not describe the current
+> Go + MyGo application. Use the [current documentation](README.md) instead.
+
 Recording and opening a session log stay separate.
 
 - **Start / Stop session log** controls manual recording.

@@ -8,9 +8,13 @@
 `ui.View(state.View)`，终端为 MyGo `plugins/terminal`。运行源码没有
 Electron、React、Vite、xterm.js 或 HTML 界面。
 
-`package.json` 仅提供可选命令快捷方式，没有 Node 依赖。开发和打包不需要
-Node.js。`docs/archive/` 和 `docs/research/` 中的旧方案、Skills 和 HTML
-演示仅作历史资料，不属于应用或发布入口。
+开发、测试和打包直接使用 Go，版本以 `go.mod` 为准，应用元数据以
+`mygo.json` 为准。已移除 `package.json`、`.npmrc` 和 npm 快捷脚本。
+Node.js、npm 和前端构建不属于当前工具链。
+
+旧方案、Skills、性能和验收记录、HTML 演示仅作历史资料，不属于应用或
+发布入口，也不能作为当前功能已实现的证据。范围见 [文档索引](../README.md)。
+旧版 Vault 导入和密文解密由 Go 兼容代码保留，不依赖 Electron 运行时。
 
 ## 已有原生实现及证据
 
@@ -38,18 +42,19 @@ Node.js。`docs/archive/` 和 `docs/research/` 中的旧方案、Skills 和 HTML
 
 ## 构建与仓库约束
 
-- `go run ./cmd/netcatty-maint check-native` 检查原生源码、MyGo 配置、Node
-  依赖和工作流中的本地脚本路径。Go 测试也执行同一约束。
+- `go run ./cmd/netcatty-maint check-native` 检查原生源码、MyGo 配置并拒绝
+  Node 包配置、JS/TS 源码和 Node 工作流入口，检查工作流中的本地脚本路径。
+  历史文档和生成产物不参与源码检查。Go 测试也执行同一约束。
 - `go run ./cmd/netcatty-maint package` 在调用 MyGo CLI 前检查仓库，并把
   `mygo_nowebview` 加入构建标签。可直接传递 `-platform`、`-o` 等 MyGo 参数。
 - `mygo.json` 设置 `linux.webview: false`，Linux 安装包只声明原生界面所需
   的 GTK 和托盘 Ayatana 依赖，不再要求 WebKitGTK。
 - 已删除失效的 ET 二进制工作流及旧 Electron 产物命名、Nix、Homebrew
   辅助脚本。Mosh/ET 使用用户安装的系统客户端，不提供旧版下载器。
-- Issue 格式和垃圾评论规则由 `internal/maintenance` 的 Go 代码处理，GitHub
-  Actions 只负责把结果应用到 GitHub。维护命令本身不访问 GitHub API。
-- CI 运行格式、原生约束、测试、竞态、vet、无 WebView 构建、跨平台编译和
-  Linux 窗口冒烟。打包工作流检查 DEB 的依赖，并启动解包后的应用。
+- GitHub Actions 工作流已全部移除。格式、原生约束、测试、竞态、vet、
+  无 WebView 构建和打包均在本地执行；不宣称存在自动 CI 或发布。
+- `internal/maintenance` 保留 Issue 格式和垃圾评论事件的纯 Go 校验命令，
+  但当前没有自动执行并关闭 Issue 的工作流；命令本身不访问 GitHub API。
 
 ## 当前限制与仍需验收的项目
 
@@ -80,7 +85,10 @@ go install github.com/egoist/mygo/cmd/mygo@v0.9.0
 go run ./cmd/netcatty-maint package
 ```
 
-## 本工作区验证记录（2026-11-14）
+## 历史工作区验证记录（2026-11-14）
+
+以下保留当时实际运行的命令和结果。其中 npm 包装入口和 GitHub Actions
+工作流现已删除，当前验证请使用上方的 Go 命令；历史结果不代表自动 CI 仍在运行。
 
 - `go test ./...`、`go test -race ./...`、`go vet ./...` 和原生约束检查通过。
 - `npm run build`、`npm run fmt:check`、`git diff --check` 通过。

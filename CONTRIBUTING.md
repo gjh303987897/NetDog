@@ -11,7 +11,7 @@ This project follows the [Contributor Covenant Code of Conduct](./CODE_OF_CONDUC
 
 ## Reporting Issues
 
-Issues that do not follow the required format are closed automatically.
+Use the required format so maintainers can review issues consistently.
 
 - **Title prefix (required):** `[Bug]`, `[Feature]` or `[Other]`, followed by a
   summary of at least four characters.
@@ -34,7 +34,7 @@ go run -tags mygo_nowebview .
 ```bash
 go run ./cmd/netcatty-maint check-native
 go build -tags mygo_nowebview -o netcatty-native .
-gofmt -w .
+gofmt -l .
 go test ./...
 go test -race ./...
 go vet ./...
@@ -42,11 +42,16 @@ go install github.com/egoist/mygo/cmd/mygo@v0.9.0
 go run ./cmd/netcatty-maint package
 ```
 
-`npm run dev`, `npm run build`, `npm test`, `npm run test:race`, `npm run vet`
-and `npm run fmt:check` are optional shortcuts.
-`npm run package` calls the same native packaging command. Node.js is optional.
+`gofmt -l .` must produce no output; format changed Go files with `gofmt -w`.
+Use Go commands directly. Node.js, npm and a frontend build are not part of the
+development or packaging workflow. `go.mod` pins the Go and MyGo versions;
+`mygo.json` owns application metadata and packaging configuration.
 The packaging command enforces `mygo_nowebview`; `mygo.json` sets
 `linux.webview: false` to avoid a WebKitGTK runtime dependency.
+
+For Windows/macOS archives and Linux AppImage/Flatpak, run
+`go run ./cmd/netcatty-build`; see [local cross-builds](docs/features/local-cross-build.md).
+GitHub Actions workflows have been removed; checks and packaging run locally.
 
 ## Pull Request Process
 
@@ -67,9 +72,16 @@ Use Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:` or `chore:`.
 - `internal/transport`: SSH, SFTP, Telnet, serial and system Mosh/ET clients
 - `internal/app`: state, commands and MyGo frames
 - `internal/theme`: design tokens
-- `internal/maintenance`: native architecture and GitHub event checks
+- `internal/i18n`: embedded English and Simplified Chinese MyGo catalogs
+- `internal/plugins`, `sdk/plugin`: WASM runtime, native panels and guest SDK
+- `internal/maintenance`: native architecture and local maintenance checks
+- `internal/release`: local cross-compilation and distribution packaging
 
-No Electron, React, HTML, Vite or xterm.js. See `AGENTS.md` for native UI rules.
+Build UI with MyGo `ui.View` and terminals with `plugins/terminal`. Do not
+introduce Electron, React, HTML, Vite, xterm.js or Node package manifests.
+Preserve legacy data import and credential migration compatibility.
+See `AGENTS.md` for native UI and translation rules, and the
+[documentation index](docs/README.md) for current guides and historical records.
 
 ## License
 

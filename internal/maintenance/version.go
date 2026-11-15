@@ -11,7 +11,7 @@ import (
 
 var releaseVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
 
-// SetVersion stamps MyGo metadata in the ephemeral CI checkout before packaging.
+// SetVersion stamps MyGo metadata in the supplied checkout before packaging.
 func SetVersion(root, version string) error {
 	version = strings.TrimPrefix(version, "v")
 	if !releaseVersion.MatchString(version) {

@@ -41,7 +41,8 @@ Mosh/ET 需要在系統 PATH 中安裝對應用戶端。外掛檢視目前支援
 - macOS 13+、Windows 10 1809+，或具備 GTK 3 與 glibc 2.28+ 的 Linux
 - x64 或 arm64
 
-Node.js 與 npm 均為選用工具。終端外掛在開發時首次下載 `libghostty-vt`，
+開發、測試與打包直接使用 Go，不需要 Node.js 或 npm，也不提供 npm 捷徑。
+終端外掛在開發時首次下載 `libghostty-vt`，
 打包時由 MyGo CLI 將其加入產物。
 
 ## 開發與資料匯入
@@ -71,8 +72,8 @@ go run ./cmd/netcatty-maint package
 go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist
 ```
 
-`npm run dev`、`npm run build`、`npm run package` 與測試指令為選用捷徑。
-更新私鑰 `mygo-update.key` 不可入庫，CI 使用 `MYGO_UPDATER_PRIVATE_KEY`。
+GitHub Actions 工作流程已移除，檢查與打包在本機執行。
+更新私鑰 `mygo-update.key` 不可入庫，發行環境使用 `MYGO_UPDATER_PRIVATE_KEY`。
 平台簽章與發行檢查見 [release-signing.md](docs/features/release-signing.md)。
 
 ## 驗證
@@ -94,9 +95,14 @@ test -z "$(gofmt -l .)"
 - `internal/app`、`internal/theme`：應用程式狀態、命令、原生檢視與主題
 - `internal/transport`：SSH、SFTP、Telnet、序列埠與系統用戶端配接
 - `internal/cli`、`internal/mcp`：原生控制介面
-- `internal/maintenance`、`cmd/netcatty-maint`：倉庫檢查與 Go CI 命令
+- `internal/i18n`：內嵌的英文與簡體中文 MyGo 翻譯資源
+- `internal/plugins`、`sdk/plugin`：WASM 執行階段、原生面板與外掛 SDK
+- `internal/maintenance`、`cmd/netcatty-maint`：本機倉庫檢查與維護命令
+- `internal/release`、`cmd/netcatty-build`：交叉編譯與發行打包
 
 貢獻規則見 [AGENTS.md](AGENTS.md) 與 [CONTRIBUTING.md](CONTRIBUTING.md)。
+目前指南與歷史資料範圍見 [文件索引](docs/README.md)；舊 Electron 設計與驗收
+報告僅供歷史參考。
 
 ## 授權條款
 

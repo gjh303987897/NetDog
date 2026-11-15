@@ -1,5 +1,9 @@
 # Script Dialog Form Examples
 
+> **Historical Electron documentation.** This describes the removed implementation,
+> including its commands and validation results. It does not describe the current
+> Go + MyGo application. Use the [current documentation](README.md) instead.
+
 These examples can be pasted into a Netcatty automation script to test dialog form controls.
 
 ## 1. All Controls Smoke Test

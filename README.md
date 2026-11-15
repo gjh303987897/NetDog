@@ -11,9 +11,10 @@
 
 ---
 
-Netcatty is a native Go desktop application. The Electron and
-React renderer has been removed; windows are drawn by MyGo on the GPU and remote
+Netcatty is a native Go desktop application. MyGo draws windows on the GPU, and
 terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
+Development, tests and packaging use Go directly, without Node.js, npm or an
+Electron runtime.
 
 ## Current native support
 
@@ -38,7 +39,7 @@ terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
 - `netcatty://` deep links, tray integration and signed updates
 - token-protected local CLI for live hosts, terminals and SFTP
 - MCP stdio adapter over the same local control bridge
-- MyGo bundles, installers, update manifests and CI packaging
+- MyGo bundles, installers, update manifests and local cross-platform packaging
 - versioned JSON state with atomic writes
 - Netcatty vault export import
 - host create/edit/delete plus keychain, snippets, known hosts, forwards and settings
@@ -94,10 +95,7 @@ go build -tags mygo_nowebview -o netcatty-native .
 Builds use `mygo_nowebview`, and Linux packages set `linux.webview: false`.
 The application requires neither WebView2 nor WebKitGTK.
 
-The equivalent npm shortcuts are `npm run dev`, `npm run build`, `npm test`,
-`npm run test:race`, `npm run vet` and `npm run fmt:check`.
-
-Build installers and update manifests without Node.js:
+Build installers and update manifests:
 
 ```sh
 go install github.com/egoist/mygo/cmd/mygo@v0.9.0
@@ -107,8 +105,9 @@ go run ./cmd/netcatty-maint package
 This command checks native architecture and enables `mygo_nowebview` before
 calling `mygo build`. It accepts MyGo options, for example
 `go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist`.
-`npm run package` is an optional alias. Keep `mygo-update.key` secret and set
-`MYGO_UPDATER_PRIVATE_KEY` in CI. See
+Keep `mygo-update.key` secret and set `MYGO_UPDATER_PRIVATE_KEY` in the release
+environment. GitHub Actions workflows have been removed; checks and releases run
+locally. See
 [`release-signing.md`](docs/features/release-signing.md) for release verification.
 
 Cross-compile local Windows/macOS packages for x86_64 and ARM64, plus Linux
@@ -143,9 +142,14 @@ Native views are tested without a window. Visual snapshots live in
 - `internal/theme`: Netcatty design tokens
 - `internal/transport`: SSH, SFTP, Telnet, serial and external clients
 - `internal/cli`, `internal/mcp`: native control integrations
-- `internal/maintenance`, `cmd/netcatty-maint`: local repository and CI commands
+- `internal/i18n`: embedded English and Simplified Chinese MyGo catalogs
+- `internal/plugins`, `sdk/plugin`: WASM runtime and guest SDK
+- `internal/maintenance`, `cmd/netcatty-maint`: local repository commands
+- `internal/release`, `cmd/netcatty-build`: cross-compilation and packaging
 
-See [`AGENTS.md`](AGENTS.md) for contribution rules.
+See [`AGENTS.md`](AGENTS.md) for contribution rules and the
+[documentation index](docs/README.md) for current guides. Older Electron
+designs and acceptance reports are historical references.
 
 ## License
 

@@ -1,5 +1,9 @@
 # MCP file operations on single-channel SSH servers
 
+> **Historical Electron documentation.** This describes the removed implementation,
+> including its commands and validation results. It does not describe the current
+> Go + MyGo application. Use the [current documentation](README.md) instead.
+
 Servers identified as single-channel (for example, `TERM-SSHD`) must not
 receive an SFTP subsystem request on the interactive terminal transport.
 Session-backed MCP file operations instead open a dedicated file connection

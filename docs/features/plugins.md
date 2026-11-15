@@ -1,7 +1,13 @@
-# Process plugins
+# Trusted local process plugin compatibility
 
-Netcatty plugins are separate processes. They run outside the UI process and
-speak one JSON object per line over stdin/stdout.
+For installable community plugins, use the [WASM plugin guide](wasm-plugins.md).
+The plugin manager accepts sandboxed WASM packages and renders their panels
+using MyGo native controls.
+
+This page documents compatibility with manually deployed, trusted local process
+plugins. They run with the user's OS permissions outside the UI process and
+speak one JSON object per line over stdin/stdout. Community packages cannot
+declare or execute a process command.
 
 ## Install
 

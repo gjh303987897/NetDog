@@ -41,7 +41,8 @@ Mosh/ET には PATH 上のシステムクライアントが必要です。プラ
 - macOS 13+、Windows 10 1809+、または GTK 3 と glibc 2.28+ を備えた Linux
 - x64 または arm64
 
-Node.js と npm は任意です。ターミナルプラグインは開発時に `libghostty-vt` を初回ダウンロードし、
+開発・テスト・パッケージ作成は Go コマンドを直接使用します。Node.js と npm は不要で、
+npm ショートカットもありません。ターミナルプラグインは開発時に `libghostty-vt` を初回ダウンロードし、
 パッケージには MyGo CLI が同梱します。
 
 ## 開発とインポート
@@ -71,8 +72,8 @@ MyGo のオプションも指定できます。
 go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist
 ```
 
-`npm run dev`、`npm run build`、`npm run package`、テストスクリプトは任意のショートカットです。
-`mygo-update.key` はコミットせず、CI では `MYGO_UPDATER_PRIVATE_KEY` を設定してください。
+GitHub Actions ワークフローは削除され、検証とパッケージ作成はローカルで実行します。
+`mygo-update.key` はコミットせず、リリース環境で `MYGO_UPDATER_PRIVATE_KEY` を設定してください。
 署名とリリース検証は [release-signing.md](docs/features/release-signing.md)を参照してください。
 
 ## 検証
@@ -94,9 +95,14 @@ test -z "$(gofmt -l .)"
 - `internal/app`、`internal/theme`: 状態、コマンド、ネイティブ UI とテーマ
 - `internal/transport`: SSH、SFTP、Telnet、シリアル、システムクライアント
 - `internal/cli`、`internal/mcp`: ネイティブ制御 API
-- `internal/maintenance`、`cmd/netcatty-maint`: リポジトリ検査と Go CI コマンド
+- `internal/i18n`: 英語と簡体字中国語の埋め込み MyGo 翻訳リソース
+- `internal/plugins`、`sdk/plugin`: WASM ランタイム、ネイティブパネルと SDK
+- `internal/maintenance`、`cmd/netcatty-maint`: ローカル検証と保守コマンド
+- `internal/release`、`cmd/netcatty-build`: クロスコンパイルと配布パッケージ
 
 [AGENTS.md](AGENTS.md) と [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
+現行ガイドと過去の資料の区別は[ドキュメント索引](docs/README.md)を参照してください。
+旧 Electron の設計・検証記録は履歴資料として保管しています。
 
 ## ライセンス
 

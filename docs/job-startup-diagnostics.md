@@ -1,5 +1,9 @@
 # Job startup diagnostics
 
+> **Historical Electron documentation.** This describes the removed implementation,
+> including its commands and validation results. It does not describe the current
+> Go + MyGo application. Use the [current documentation](README.md) instead.
+
 This opt-in trace helps investigate issue #3443. It does not establish or repair
 that issue's underlying cause, and does not change retries, recovery or job routing.
 

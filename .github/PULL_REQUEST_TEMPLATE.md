@@ -26,7 +26,9 @@
 
 ## Checklist
 
-- [ ] Native UI remains Go-only
+- [ ] UI uses Go + MyGo native controls and `plugins/terminal`
+- [ ] No Node/npm, JavaScript frontend or WebView dependency is introduced
 - [ ] Durable element state is not stored in view models
 - [ ] Persistence changes are backward compatible
 - [ ] Documentation and snapshots are updated where relevant
+- [ ] Host-owned UI text is included in both English and Simplified Chinese catalogs

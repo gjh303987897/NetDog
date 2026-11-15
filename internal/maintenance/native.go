@@ -17,6 +17,7 @@ import (
 )
 
 var localScript = regexp.MustCompile(`(?:\.github/)?scripts/[a-zA-Z0-9_./-]+`)
+var nodeWorkflow = regexp.MustCompile(`(?m)(?:^|[\s:;&|])(?:node|nodejs|npm|npx|pnpm|yarn|bun|bunx)(?:\s|$)|actions/setup-node@`)
 
 // CheckNative rejects web frontends and broken local workflow references.
 // Historical designs under docs and generated packages under dist are excluded.
@@ -43,16 +44,6 @@ func CheckNative(root string) error {
 	if err := json.Unmarshal(config["linux"], &linux); err != nil || linux.WebView == nil || *linux.WebView {
 		return fmt.Errorf("mygo.json must set linux.webview to false so native packages do not require WebKitGTK")
 	}
-	var pkg struct {
-		Dependencies    map[string]any `json:"dependencies"`
-		DevDependencies map[string]any `json:"devDependencies"`
-	}
-	if err := readJSON(filepath.Join(root, "package.json"), &pkg); err != nil {
-		return err
-	}
-	if len(pkg.Dependencies)+len(pkg.DevDependencies) != 0 {
-		return fmt.Errorf("package.json must remain an optional command wrapper with no Node dependencies")
-	}
 	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -68,13 +59,17 @@ func CheckNative(root string) error {
 			}
 			return nil
 		}
+		switch entry.Name() {
+		case "package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc",
+			"yarn.lock", ".yarnrc", ".yarnrc.yml", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+			"bun.lock", "bun.lockb":
+			return fmt.Errorf("Node package configuration %s is not allowed; use Go modules and MyGo commands", rel)
+		}
 		switch filepath.Ext(path) {
 		case ".tsx", ".jsx", ".html", ".vue", ".svelte":
 			return fmt.Errorf("web UI source outside historical docs: %s", rel)
 		case ".js", ".ts", ".mjs", ".cjs":
-			if !strings.HasPrefix(filepath.ToSlash(rel), ".github/") {
-				return fmt.Errorf("JavaScript/TypeScript application source: %s", rel)
-			}
+			return fmt.Errorf("JavaScript/TypeScript source outside historical docs: %s", rel)
 		case ".go":
 			return checkGoUI(path)
 		case ".yml", ".yaml":
@@ -87,6 +82,9 @@ func CheckNative(root string) error {
 			}
 			if strings.Contains(string(data), "electron-builder") {
 				return fmt.Errorf("%s still refers to the removed Electron builder", rel)
+			}
+			if nodeWorkflow.Match(data) {
+				return fmt.Errorf("%s requires Node tooling; use Go maintenance and build commands", rel)
 			}
 			for _, script := range localScript.FindAllString(string(data), -1) {
 				if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(script))); err != nil {

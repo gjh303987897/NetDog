@@ -19,10 +19,12 @@ artifact as SignPath-signed until that review is complete.
   [binaricat/Netcatty](https://github.com/binaricat/Netcatty)
 - Official releases:
   [GitHub Releases](https://github.com/binaricat/Netcatty/releases)
-- Release artifacts are built from the official repository with GitHub
-  Actions.
-- Signing requests must originate from the approved build workflow and source
-  revision.
+- The current Go + MyGo artifacts are built locally from the official source
+  repository; GitHub Actions workflows have been removed. See the
+  [release guide](docs/features/release-signing.md) for packaging and validation.
+- SignPath integration is not configured for this local build process. Any
+  future SignPath signing requests must use a separately approved build process,
+  source revision and artifact scope.
 - A maintainer must approve every production signing request.
 - Third-party binaries are outside the Netcatty publisher-signing scope unless
   SignPath Foundation explicitly approves them. They retain their upstream

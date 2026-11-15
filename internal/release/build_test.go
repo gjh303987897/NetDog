@@ -22,7 +22,6 @@ func fixture(t *testing.T) (Options, string) {
 	root := t.TempDir()
 	for name, content := range map[string]string{
 		"mygo.json":       `{"name":"Netcatty","slug":"netcatty","identifier":"app.netcatty.desktop","version":"1.2.3","icon":"public/icon.png","linux":{"webview":false},"updates":{"privateKey":"mygo-update.key"}}`,
-		"package.json":    `{}`,
 		"go.mod":          "module example\n\ngo 1.27.4\n",
 		"go.sum":          "",
 		"main.go":         "package main\nfunc main() {}\n",
@@ -101,7 +100,7 @@ func TestSnapshotLeavesSourceAndSecretsAlone(t *testing.T) {
 	if cfg["version"] != "4.5.6" || cfg["updates"] != nil {
 		t.Fatalf("incorrect build configuration: %s", snapshot)
 	}
-	for _, excluded := range []string{".env", "mygo-update.key", "dist", "package.json"} {
+	for _, excluded := range []string{".env", "mygo-update.key", "dist"} {
 		if _, err := os.Stat(filepath.Join(b.source, excluded)); !os.IsNotExist(err) {
 			t.Errorf("snapshot included %s", excluded)
 		}

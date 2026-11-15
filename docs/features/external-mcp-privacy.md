@@ -1,5 +1,9 @@
 # Shared AI privacy and reversible masking
 
+> **Historical Electron documentation.** This describes the removed implementation,
+> including its commands and validation results. It does not describe the current
+> Go + MyGo application. Use the [current documentation](../README.md) instead.
+
 AI privacy masking is **off by default**. Enable it in Settings > AI > Tool Access >
 AI privacy. This shared policy applies to Netcatty-managed context and tools used by
 Catty, integrated agents and external MCP clients. It is independent of the External

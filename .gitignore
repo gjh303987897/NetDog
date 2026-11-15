@@ -26,8 +26,10 @@ Thumbs.db
 .env.*
 *.local
 
-# Optional npm command shortcuts
+# Ignore leftovers from old checkouts; these are not development dependencies.
 node_modules/
 .npm/
+
+# Logs
 *.log
 mygo-update.key
