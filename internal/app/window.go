@@ -77,7 +77,7 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) {
 	side := a.titleBarButtonSide(bar)
 	// Insets are in logical units and can change with DPI, desktop button
 	// placement, maximization and fullscreen. Never position OS controls here.
-	ui.Row(c.Key("integrated-titlebar")).Label("Window title bar").
+	ui.Row(c.Key("integrated-titlebar")).Label(a.T("Window title bar")).
 		Height(max(integratedTitleBarHeight, bar.Height, bar.Bottom)).
 		Shrink(0).Padding(0, bar.Right+6, 0, bar.Left+6).
 		Background(colors.PanelRaised).AlignItems(ui.Center).Gap(6).Children(func() {
@@ -103,14 +103,14 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) {
 func (a *App) titleBarBrand(c *ui.Context) {
 	// Size to the name instead of the sidebar, so it stays next to the OS
 	// controls and does not reserve an unnecessary block of title bar space.
-	ui.Row(c).Label("Application title").Shrink(0).FillHeight().
+	ui.Row(c).Label(a.T("Application title")).Shrink(0).FillHeight().
 		AlignItems(ui.Center).Padding(0, 6).DragWindow().Children(func() {
 		ui.Text(c, "Netcatty").Bold().SingleLine()
 	})
 }
 
 func (a *App) titleBarDragArea(c *ui.Context) {
-	drag := ui.Box(c).Label("Drag window").Shrink(0).FillHeight().DragWindow()
+	drag := ui.Box(c).Label(a.T("Drag window")).Shrink(0).FillHeight().DragWindow()
 	if len(a.Sessions) == 0 {
 		drag.Grow(1)
 	} else {

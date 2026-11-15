@@ -98,7 +98,7 @@ func TestTelnetConnectionTestDoesNotUseSSH(t *testing.T) {
 	app := New()
 	host := domain.Host{Protocol: domain.ProtocolTelnet, Hostname: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port}
 	status, err := app.testHostConnection(ctx, host, "", true)
-	if err != nil || !strings.Contains(status, "Telnet") {
+	if err != nil || !strings.Contains(status.Text("en"), "Telnet") {
 		t.Fatalf("status=%q err=%v", status, err)
 	}
 	select {

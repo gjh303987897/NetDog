@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +16,7 @@ func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
 		a.pageHeader(c, "Plugins", "Manage installed extensions and their permissions.", "Install package", a.ChoosePluginPackage)
 		if a.Plugins == nil {
 			ui.Column(c).Grow(1).Center().Children(func() {
-				ui.Text(c, "Plugin runtime is not attached").TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T("Plugin runtime is not attached")).TextColor(c.Theme().TextMuted)
 			})
 			return
 		}
@@ -36,16 +35,16 @@ func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
 		ui.Column(c).FillWidth().Padding(12, 18).Gap(10).Children(func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-				ui.TextInput(c, &a.pluginQuery).Label("Search plugins").Placeholder("Search plugins").Grow(1)
-				ui.Segmented(c, &a.pluginFilter, "All", "Enabled", "Disabled")
-				if ui.Button(c, "Reload plugins").Disabled(a.pluginBusy).Clicked() {
+				ui.TextInput(c, &a.pluginQuery).Label(a.T("Search plugins")).Placeholder(a.T("Search plugins")).Grow(1)
+				ui.Segmented(c, &a.pluginFilter, a.T("All"), a.T("Enabled"), a.T("Disabled"))
+				if ui.Button(c, a.T("Reload plugins")).Disabled(a.pluginBusy).Clicked() {
 					a.ReloadPlugins()
 				}
 			})
 			ui.Row(c).Gap(12).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d installed · %d enabled · %d disabled", len(all), enabled, len(all)-enabled)).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T("%d installed · %d enabled · %d disabled", len(all), enabled, len(all)-enabled)).FontSize(12).TextColor(c.Theme().TextMuted)
 				if a.pluginBusy {
-					ui.Text(c, "Working…").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("Working…")).FontSize(12).TextColor(c.Theme().TextMuted)
 				}
 			})
 		})
@@ -55,8 +54,8 @@ func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
 				if a.pluginError != "" {
 					ui.Text(c, a.pluginError).TextColor(c.Theme().Danger)
 				}
-				if a.pluginNotice != "" {
-					ui.Text(c, a.pluginNotice).FontSize(12).TextColor(c.Theme().TextMuted)
+				if !a.pluginNotice.Empty() {
+					ui.Text(c, a.pluginNotice.Text(a.Locale())).FontSize(12).TextColor(c.Theme().TextMuted)
 				}
 				if p := a.pluginCandidate; p != nil {
 					a.pluginInstallPreview(c, *p)
@@ -64,16 +63,16 @@ func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
 				if len(all) == 0 {
 					ui.Column(c).FillWidth().Padding(40).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, iconPlug).FontSize(28).TextColor(c.Theme().Accent)
-						ui.Text(c, "No plugins installed").Bold()
-						ui.Text(c, "Install a .netcatty-plugin package to add a WASM extension.").FontSize(12).TextColor(c.Theme().TextMuted)
+						ui.Text(c, a.T("No plugins installed")).Bold()
+						ui.Text(c, a.T("Install a .netcatty-plugin package to add a WASM extension.")).FontSize(12).TextColor(c.Theme().TextMuted)
 					})
 					return
 				}
 				if len(visible) == 0 {
 					ui.Column(c).FillWidth().Padding(40).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "No matching plugins").Bold()
-						ui.Text(c, "Try another search or show all installed plugins.").FontSize(12).TextColor(c.Theme().TextMuted)
-						if ui.Button(c, "Clear filters").Clicked() {
+						ui.Text(c, a.T("No matching plugins")).Bold()
+						ui.Text(c, a.T("Try another search or show all installed plugins.")).FontSize(12).TextColor(c.Theme().TextMuted)
+						if ui.Button(c, a.T("Clear filters")).Clicked() {
 							a.pluginQuery, a.pluginFilter = "", 0
 						}
 					})
@@ -89,7 +88,7 @@ func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
 
 func (a *App) pluginInstallPreview(c *ui.Context, p domain.Plugin) {
 	ui.Column(c).FillWidth().Padding(16).Gap(8).Radius(6).Background(c.Theme().Surface).Children(func() {
-		ui.Text(c, "Install "+p.DisplayName()+"?").Bold()
+		ui.Text(c, a.T("Install %s?", p.DisplayName())).Bold()
 		details := []string{p.ID}
 		if p.Version != "" {
 			details = append(details, "v"+p.Version)
@@ -101,16 +100,16 @@ func (a *App) pluginInstallPreview(c *ui.Context, p domain.Plugin) {
 		if p.Description != "" {
 			ui.Text(c, p.Description).FontSize(12)
 		}
-		ui.Text(c, "The plugin will be installed disabled. Permissions require your approval.").FontSize(12)
-		ui.Text(c, "The checksum verifies package integrity, not the publisher's identity.").FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Text(c, a.T("The plugin will be installed disabled. Permissions require your approval.")).FontSize(12)
+		ui.Text(c, a.T("The checksum verifies package integrity, not the publisher's identity.")).FontSize(11).TextColor(c.Theme().TextMuted)
 		for _, permission := range p.Permissions {
-			ui.Text(c, "Requests: "+pluginPermissionDescription(permission)).FontSize(12)
+			ui.Text(c, a.T("Requests: %s", a.T(pluginPermissionDescription(permission)))).FontSize(12)
 		}
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.PrimaryButton(c, "Confirm install").Disabled(a.pluginBusy).Clicked() {
+			if ui.PrimaryButton(c, a.T("Confirm install")).Disabled(a.pluginBusy).Clicked() {
 				a.InstallPluginPackage()
 			}
-			if ui.Button(c, "Cancel install").Disabled(a.pluginBusy).Clicked() {
+			if ui.Button(c, a.T("Cancel install")).Disabled(a.pluginBusy).Clicked() {
 				a.pluginCandidate, a.pluginInstallPath = nil, ""
 			}
 		})
@@ -137,17 +136,17 @@ func (a *App) pluginRow(c *ui.Context, p domain.Plugin) {
 			if p.RuntimeKind() == domain.PluginRuntimeProcess {
 				kind = "Local process"
 			}
-			ui.Badge(c, kind)
+			ui.Badge(c, a.T(kind))
 			statusColor := c.Theme().TextMuted
 			if state == "running" {
 				statusColor = c.Theme().Success
 			} else if state == "error" {
 				statusColor = c.Theme().Danger
 			}
-			ui.Text(c, strings.ToUpper(state[:1])+state[1:]).FontSize(11).TextColor(statusColor)
-			enabled, label := p.Enabled, "Enable "+p.DisplayName()
+			ui.Text(c, a.T(pluginStateLabel(state))).FontSize(11).TextColor(statusColor)
+			enabled, label := p.Enabled, a.T("Enable %s", p.DisplayName())
 			if enabled {
-				label = "Disable " + p.DisplayName()
+				label = a.T("Disable %s", p.DisplayName())
 			}
 			ui.Column(c).Gap(3).AlignItems(ui.Center).Children(func() {
 				if ui.Switch(c, &enabled).Label(label).Disabled(starting || a.pluginBusy).Changed() {
@@ -157,20 +156,20 @@ func (a *App) pluginRow(c *ui.Context, p domain.Plugin) {
 				if p.Enabled {
 					text = "Enabled"
 				}
-				ui.Text(c, text).FontSize(10).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T(text)).FontSize(10).TextColor(c.Theme().TextMuted)
 			})
 			detailsLabel := "Details"
 			if a.pluginDetailsID == p.ID {
 				detailsLabel = "Hide details"
 			}
-			if ui.Button(c, detailsLabel).Label("Details for " + p.DisplayName()).Clicked() {
+			if ui.Button(c, a.T(detailsLabel)).Label(a.T("Details for %s", p.DisplayName())).Clicked() {
 				if a.pluginDetailsID == p.ID {
 					a.pluginDetailsID = ""
 				} else {
 					a.pluginDetailsID = p.ID
 				}
 			}
-			if ui.ButtonBase(c).Label("Delete "+p.DisplayName()).Tooltip("Delete plugin").Size(26, 26).Radius(6).Disabled(a.pluginBusy || starting).Children(func() {
+			if ui.ButtonBase(c).Label(a.T("Delete %s", p.DisplayName())).Tooltip(a.T("Delete plugin")).Size(26, 26).Radius(6).Disabled(a.pluginBusy || starting).Children(func() {
 				ui.Icon(c, iconClose).FontSize(11).TextColor(c.Theme().Danger)
 			}).Clicked() {
 				a.pluginRemoveID = p.ID
@@ -178,13 +177,13 @@ func (a *App) pluginRow(c *ui.Context, p domain.Plugin) {
 		})
 		if a.pluginRemoveID == p.ID {
 			ui.Column(c).FillWidth().Padding(12).Gap(8).Children(func() {
-				ui.Text(c, "Delete "+p.DisplayName()+"?").Bold()
-				ui.Text(c, "Remove this plugin and revoke its permissions? Private data will be retained.").FontSize(12)
+				ui.Text(c, a.T("Delete %s?", p.DisplayName())).Bold()
+				ui.Text(c, a.T("Remove this plugin and revoke its permissions? Private data will be retained.")).FontSize(12)
 				ui.Row(c).Gap(8).Children(func() {
-					if ui.Button(c, "Confirm delete").Disabled(a.pluginBusy || starting).Clicked() {
+					if ui.Button(c, a.T("Confirm delete")).Disabled(a.pluginBusy || starting).Clicked() {
 						a.UninstallPlugin(p.ID)
 					}
-					if ui.Button(c, "Cancel delete").Disabled(a.pluginBusy).Clicked() {
+					if ui.Button(c, a.T("Cancel delete")).Disabled(a.pluginBusy).Clicked() {
 						a.pluginRemoveID = ""
 					}
 				})
@@ -210,31 +209,31 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 			}
 			ui.Text(c, details).FontSize(11).TextColor(c.Theme().TextMuted)
 			if len(p.Permissions) > 0 {
-				ui.Text(c, "Permissions").FontSize(12).Bold()
+				ui.Text(c, a.T("Permissions")).FontSize(12).Bold()
 			}
 			grants := a.Plugins.Grants(p.ID)
 			for _, permission := range p.Permissions {
 				allow := slices.Contains(grants, permission)
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					if ui.Switch(c, &allow).Label("Allow " + permission + " for " + p.DisplayName()).Disabled(starting || a.pluginBusy).Changed() {
+					if ui.Switch(c, &allow).Label(a.T("Allow %s for %s", permission, p.DisplayName())).Disabled(starting || a.pluginBusy).Changed() {
 						a.GrantPluginPermission(p.ID, permission, allow)
 					}
 					ui.Column(c).Gap(2).Grow(1).Children(func() {
-						ui.Text(c, "Allow "+permission).FontSize(12)
-						ui.Text(c, pluginPermissionDescription(permission)).FontSize(11).TextColor(c.Theme().TextMuted)
+						ui.Text(c, a.T("Allow %s", a.T(pluginPermissionName(permission)))).FontSize(12)
+						ui.Text(c, a.T(pluginPermissionDescription(permission))).FontSize(11).TextColor(c.Theme().TextMuted)
 					})
 				})
 			}
 		} else {
-			ui.Text(c, "Trusted local process · runs with your system account's permissions").FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(c, a.T("Trusted local process · runs with your system account's permissions")).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if state == "running" || starting {
-				if ui.Button(c, "Stop").Label("Stop " + p.DisplayName()).Disabled(a.pluginBusy).Clicked() {
+				if ui.Button(c, a.T("Stop")).Label(a.T("Stop %s", p.DisplayName())).Disabled(a.pluginBusy).Clicked() {
 					a.StopPlugin(p.ID)
 				}
 				canView := p.RuntimeKind() == domain.PluginRuntimeProcess || slices.Contains(p.Permissions, domain.PluginPermissionUI)
-				if canView && ui.Button(c, "Refresh view").Disabled(starting || a.pluginBusy).Clicked() {
+				if canView && ui.Button(c, a.T("Refresh view")).Disabled(starting || a.pluginBusy).Clicked() {
 					a.RefreshPluginView(p.ID)
 				}
 			} else {
@@ -243,7 +242,7 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 				for _, permission := range p.Permissions {
 					approved = approved && slices.Contains(grants, permission)
 				}
-				if ui.Button(c, "Start").Label("Start " + p.DisplayName()).Disabled(!p.Enabled || !approved || a.pluginBusy).Clicked() {
+				if ui.Button(c, a.T("Start")).Label(a.T("Start %s", p.DisplayName())).Disabled(!p.Enabled || !approved || a.pluginBusy).Clicked() {
 					a.StartPlugin(p.ID)
 				}
 				hint := "Enabled plugins start only when you click Start."
@@ -252,7 +251,7 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 				} else if !approved {
 					hint = "Approve the requested permissions before starting."
 				}
-				ui.Text(c, hint).FontSize(11).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T(hint)).FontSize(11).TextColor(c.Theme().TextMuted)
 			}
 		})
 		if view := a.PluginView(p.ID); view != nil {
@@ -264,7 +263,7 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 			}
 		}
 		if logs := a.Plugins.Logs(p.ID); len(logs) > 0 {
-			ui.Text(c, "Recent activity").FontSize(12).Bold()
+			ui.Text(c, a.T("Recent activity")).FontSize(12).Bold()
 			for _, line := range logs {
 				ui.Text(c, line).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).SingleLine()
 			}

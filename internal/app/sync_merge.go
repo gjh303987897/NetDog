@@ -119,14 +119,18 @@ func jsonEqual(a, b any) bool {
 	return string(left) == string(right)
 }
 
-func conflictMessage(conflicts []syncConflict) string {
+func (a *App) conflictMessage(conflicts []syncConflict) string {
 	var text string
+	kinds := map[string]string{
+		"host": "Hosts", "key": "Keychain", "snippet": "Snippets",
+		"known host": "Known Hosts", "forward": "Port Forwarding",
+	}
 	for i, conflict := range conflicts {
 		if i >= 6 {
 			text += "\n…"
 			break
 		}
-		text += fmt.Sprintf("\n%s: %s", conflict.Kind, conflict.Label)
+		text += fmt.Sprintf("\n%s: %s", a.T(kinds[conflict.Kind]), conflict.Label)
 	}
 	return text
 }

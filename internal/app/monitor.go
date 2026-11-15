@@ -9,8 +9,9 @@ import (
 )
 
 type monitorRow struct {
-	Title string
-	Text  string
+	Title  string
+	Text   string
+	Notice bool
 }
 
 var monitorCommands = []struct {
@@ -68,7 +69,7 @@ func (a *App) StartMonitor(id string) {
 	a.stateMu.Unlock()
 	if conn == nil {
 		a.monitorMu.Lock()
-		a.monitorData[id] = []monitorRow{{Title: "Monitor", Text: "SSH session is not ready."}}
+		a.monitorData[id] = []monitorRow{{Title: "Monitor", Text: "SSH session is not ready.", Notice: true}}
 		a.monitorMu.Unlock()
 		a.refresh()
 		return

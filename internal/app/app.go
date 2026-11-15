@@ -16,6 +16,7 @@ import (
 
 	"netcatty/internal/ai"
 	"netcatty/internal/domain"
+	"netcatty/internal/i18n"
 	"netcatty/internal/plugins"
 	"netcatty/internal/store"
 	"netcatty/internal/theme"
@@ -53,6 +54,7 @@ type App struct {
 	splitTrees      map[string]*domain.Pane
 	Dark            bool
 	Settings        domain.Settings
+	language        atomic.Pointer[string]
 	Keys            []domain.SSHKey
 	Snippets        []domain.Snippet
 	Known           []domain.KnownHost
@@ -65,7 +67,7 @@ type App struct {
 
 	portMu     sync.Mutex
 	portRuns   map[string]*portRuntime
-	portStatus map[string]string
+	portStatus map[string]i18n.Message
 	portErrors map[string]string
 
 	confirmCloseID  string
@@ -79,11 +81,12 @@ type App struct {
 	colors          theme.Palette
 	store           *store.Store
 	saveErr         error
-	notice          string
+	notice          i18n.Message
 	hostEditor      bool
 	editingHost     string
 	hostDraft       domain.Host
-	hostTestStatus  string
+	hostTestStatus  i18n.Message
+	hostTestFailed  bool
 	hostTesting     bool
 	keyEditor       bool
 	editingKey      string
@@ -110,7 +113,7 @@ type App struct {
 	transferStop    chan struct{}
 	transferWake    chan struct{}
 	syncMu          sync.Mutex
-	syncStatus      string
+	syncStatus      i18n.Message
 	syncError       string
 	syncing         bool
 	syncStop        chan struct{}
@@ -122,7 +125,7 @@ type App struct {
 	aiStop          chan struct{}
 	Plugins         *plugins.Manager
 	updateMu        sync.Mutex
-	updateStatus    string
+	updateStatus    i18n.Message
 	pendingUpdate   *mygo.Update
 	monitorMu       sync.Mutex
 	monitorOpen     bool
@@ -135,7 +138,7 @@ type App struct {
 	pluginInstallPath string
 	pluginBusy        bool
 	pluginError       string
-	pluginNotice      string
+	pluginNotice      i18n.Message
 	pluginRemoveID    string
 	pluginQuery       string
 	pluginFilter      int
@@ -152,7 +155,7 @@ func New() *App {
 		sessionConns:   make(map[string]*sshTransport.Conn),
 		splitTrees:     make(map[string]*domain.Pane),
 		portRuns:       make(map[string]*portRuntime),
-		portStatus:     make(map[string]string),
+		portStatus:     make(map[string]i18n.Message),
 		portErrors:     make(map[string]string),
 		transferStop:   make(chan struct{}),
 		transferWake:   make(chan struct{}, 1),
@@ -220,7 +223,7 @@ func (a *App) startHostSession(id string, host domain.Host) {
 	case domain.ProtocolSSH:
 		go a.openRemoteSession(id, host)
 	default:
-		a.setSessionError(id, "Unsupported protocol: "+string(host.Protocol))
+		a.setSessionError(id, a.T("Unsupported protocol: %s", host.Protocol))
 	}
 }
 
@@ -275,7 +278,7 @@ func (a *App) SplitSession(id string, direction domain.SplitDirection) {
 	}
 	if !found {
 		if !session.Local {
-			a.notice = "The host for this session no longer exists."
+			a.notice = i18n.M("The host for this session no longer exists.")
 			return
 		}
 		host = domain.Host{ID: session.HostID, Label: session.Title, Protocol: domain.ProtocolLocal}
@@ -451,7 +454,7 @@ func (a *App) OpenLocalTerminal() {
 			return
 		}
 	}
-	a.OpenHost(domain.NormalizeHost(domain.Host{ID: "local", Label: "Local Terminal", Protocol: domain.ProtocolLocal}))
+	a.OpenHost(domain.NormalizeHost(domain.Host{ID: "local", Label: a.T("Local Terminal"), Protocol: domain.ProtocolLocal}))
 }
 
 // CloseSession closes a native terminal and chooses the nearest remaining tab.
@@ -572,7 +575,8 @@ func (a *App) BeginNewHost() {
 	a.hostDraft = domain.Host{Protocol: domain.ProtocolSSH, Port: 22}
 	a.editingHost = ""
 	a.hostEditor = true
-	a.hostTestStatus = ""
+	a.hostTestStatus = i18n.Message{}
+	a.hostTestFailed = false
 	a.Selected = ""
 }
 
@@ -586,7 +590,8 @@ func (a *App) EditHost(id string) {
 		a.Section = SectionHosts
 		a.editingHost = id
 		a.hostEditor = true
-		a.hostTestStatus = ""
+		a.hostTestStatus = i18n.Message{}
+		a.hostTestFailed = false
 		a.Selected = id
 		return
 	}
@@ -597,7 +602,8 @@ func (a *App) CancelHostEditor() {
 	a.hostEditor = false
 	a.editingHost = ""
 	a.hostDraft = domain.Host{}
-	a.hostTestStatus = ""
+	a.hostTestStatus = i18n.Message{}
+	a.hostTestFailed = false
 	a.hostTesting = false
 }
 
@@ -628,7 +634,8 @@ func (a *App) SaveHostEditor() error {
 	a.Selected = host.ID
 	a.hostEditor = false
 	a.editingHost = ""
-	a.hostTestStatus = ""
+	a.hostTestStatus = i18n.Message{}
+	a.hostTestFailed = false
 	return a.persist()
 }
 
@@ -637,7 +644,8 @@ func (a *App) TestHostDraft() {
 	host := a.resolveHostCredentials(domain.NormalizeHost(a.hostDraft))
 	knownHosts, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
 	a.hostTesting = true
-	a.hostTestStatus = "Connecting..."
+	a.hostTestStatus = i18n.M("Connecting...")
+	a.hostTestFailed = false
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -645,7 +653,8 @@ func (a *App) TestHostDraft() {
 		a.update(func() {
 			a.hostTesting = false
 			if err != nil {
-				a.hostTestStatus = err.Error()
+				a.hostTestStatus = i18n.M(err.Error())
+				a.hostTestFailed = true
 				return
 			}
 			a.hostTestStatus = status
@@ -653,33 +662,33 @@ func (a *App) TestHostDraft() {
 	}()
 }
 
-func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHosts string, verify bool) (string, error) {
+func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHosts string, verify bool) (i18n.Message, error) {
 	switch host.Protocol {
 	case domain.ProtocolSSH:
 		client, err := sshTransport.DialClientWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
 		if err != nil {
-			return "", err
+			return i18n.Message{}, err
 		}
 		_ = client.Close()
-		return fmt.Sprintf("Connected to %s as %s", host.Address(), host.Username), nil
+		return i18n.M("Connected to %s as %s", host.Address(), host.Username), nil
 	case domain.ProtocolTelnet:
 		address, err := telnetTransport.Address(host.Hostname, host.Port)
 		if err != nil {
-			return "", err
+			return i18n.Message{}, err
 		}
 		conn, err := telnetTransport.Dial(ctx, address)
 		if err != nil {
-			return "", err
+			return i18n.Message{}, err
 		}
 		_ = conn.Close()
-		return "Telnet connection opened.", nil
+		return i18n.M("Telnet connection opened."), nil
 	case domain.ProtocolSerial:
 		conn, err := serialTransport.Dial(ctx, host)
 		if err != nil {
-			return "", err
+			return i18n.Message{}, err
 		}
 		_ = conn.Close()
-		return "Serial device opened.", nil
+		return i18n.M("Serial device opened."), nil
 	case domain.ProtocolMosh, domain.ProtocolET:
 		var err error
 		if host.Protocol == domain.ProtocolMosh {
@@ -687,11 +696,11 @@ func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHos
 		} else {
 			_, err = externalTransport.BuildET(host)
 		}
-		return "Client available. Open a terminal to test the remote connection.", err
+		return i18n.M("Client available. Open a terminal to test the remote connection."), err
 	case domain.ProtocolLocal:
-		return "Open a local terminal to test the shell.", nil
+		return i18n.M("Open a local terminal to test the shell."), nil
 	default:
-		return "", fmt.Errorf("unsupported protocol: %s", host.Protocol)
+		return i18n.Message{}, fmt.Errorf("unsupported protocol: %s", host.Protocol)
 	}
 }
 
@@ -746,7 +755,7 @@ func (a *App) DeleteKey(id string) {
 
 // BeginNewKey opens an empty identity editor.
 func (a *App) BeginNewKey() {
-	a.keyDraft = domain.SSHKey{Label: "New key"}
+	a.keyDraft = domain.SSHKey{Label: a.T("New key")}
 	a.editingKey = ""
 	a.keyErr = ""
 	a.keyEditor = true
@@ -805,7 +814,7 @@ func (a *App) SaveKeyEditor() error {
 // AddSnippet adds an empty reusable command.
 func (a *App) AddSnippet() {
 	id := fmt.Sprintf("snippet-%d", time.Now().UnixMilli())
-	a.Snippets = append(a.Snippets, domain.Snippet{ID: id, Label: "New snippet", Command: "echo hello"})
+	a.Snippets = append(a.Snippets, domain.Snippet{ID: id, Label: a.T("New snippet"), Command: "echo hello"})
 	_ = a.persist()
 }
 
@@ -868,7 +877,7 @@ func (a *App) DeletePortForward(id string) {
 
 // BeginNewPortForward opens an empty forward editor.
 func (a *App) BeginNewPortForward() {
-	a.portDraft = domain.PortForward{Label: "New forward", LocalPort: 8080, RemoteHost: "127.0.0.1", RemotePort: 80}
+	a.portDraft = domain.PortForward{Label: a.T("New forward"), LocalPort: 8080, RemoteHost: "127.0.0.1", RemotePort: 80}
 	for _, host := range a.Hosts {
 		if host.Protocol != domain.ProtocolLocal {
 			a.portDraft.HostID = host.ID
@@ -1084,7 +1093,7 @@ func (a *App) SFTPUpload() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:   a.Window,
-			Title:    "Upload to " + dir,
+			Title:    a.T("Upload to %s", dir),
 			Multiple: true,
 		})
 		if err != nil {
@@ -1104,7 +1113,7 @@ func (a *App) SFTPUploadFolder() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:    a.Window,
-			Title:     "Upload folder to " + dir,
+			Title:     a.T("Upload folder to %s", dir),
 			Directory: true,
 		})
 		if err != nil {
@@ -1126,7 +1135,7 @@ func (a *App) SFTPDownload() {
 		if a.sftpSelectedDir {
 			target, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 				Parent:    a.Window,
-				Title:     "Download " + path.Base(remote),
+				Title:     a.T("Download %s", path.Base(remote)),
 				Directory: true,
 			})
 			if err != nil {
@@ -1140,7 +1149,7 @@ func (a *App) SFTPDownload() {
 		}
 		target, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      a.Window,
-			Title:       "Download " + path.Base(remote),
+			Title:       a.T("Download %s", path.Base(remote)),
 			DefaultPath: path.Base(remote),
 		})
 		if err != nil {
@@ -1236,6 +1245,7 @@ func (a *App) AttachStore(s *store.Store) error {
 		a.Selected = state.Selected
 		a.Hosts = state.Hosts
 		a.Settings = state.Settings
+		a.ApplyLanguage()
 		a.Keys = state.Keys
 		a.Snippets = state.Snippets
 		a.Known = state.Known
@@ -1308,10 +1318,10 @@ func (a *App) approveHostKey(hostname, keyType, fingerprint string) bool {
 	result, err := mygo.Dialog.Message(mygo.MessageOptions{
 		Parent:  a.Window,
 		Type:    mygo.MessageWarning,
-		Title:   "Unknown host key",
-		Message: "Trust the key for " + hostname + "?",
+		Title:   a.T("Unknown host key"),
+		Message: a.T("Trust the key for %s?", hostname),
 		Detail:  keyType + "\n" + fingerprint,
-		Buttons: []string{"Trust and connect", "Cancel"},
+		Buttons: []string{a.T("Trust and connect"), a.T("Cancel")},
 	})
 	return err == nil && result.Button == 0
 }
@@ -1377,5 +1387,7 @@ func (a *App) View(c *ui.Context) {
 		a.inView.Store(false)
 		a.stateMu.Unlock()
 	}()
+	language := domain.NormalizeLanguage(a.Settings.Language)
+	a.language.Store(&language)
 	a.shell(c)
 }

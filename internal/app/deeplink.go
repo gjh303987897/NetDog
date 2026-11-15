@@ -1,18 +1,18 @@
 package app
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/i18n"
 )
 
 // HandleDeepLink opens the resource named by a netcatty:// URL.
 func (a *App) HandleDeepLink(raw string) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Scheme != "netcatty" {
-		a.notice = "Invalid link: " + raw
+		a.notice = i18n.M("Invalid link: %s", raw)
 		a.refresh()
 		return
 	}
@@ -37,14 +37,14 @@ func (a *App) HandleDeepLink(raw string) {
 	case "new":
 		a.OpenLocalTerminal()
 	default:
-		a.notice = "Unknown link: " + target
+		a.notice = i18n.M("Unknown link: %s", target)
 	}
 	a.refresh()
 }
 
 func (a *App) openLinkedHost(id string, sftp bool) {
 	if id == "" {
-		a.notice = "Link has no host ID"
+		a.notice = i18n.M("Link has no host ID")
 		return
 	}
 	for _, host := range a.Hosts {
@@ -58,8 +58,8 @@ func (a *App) openLinkedHost(id string, sftp bool) {
 		} else {
 			a.OpenHost(host)
 		}
-		a.notice = fmt.Sprintf("Opened %s", host.Label)
+		a.notice = i18n.M("Opened %s", host.Label)
 		return
 	}
-	a.notice = "Host not found: " + id
+	a.notice = i18n.M("Host not found: %s", id)
 }

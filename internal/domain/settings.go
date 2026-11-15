@@ -13,6 +13,7 @@ const (
 
 // Settings is native application configuration.
 type Settings struct {
+	Language         string    `json:"language,omitempty"`
 	ThemeMode        ThemeMode `json:"themeMode,omitempty"`
 	VerifyHostKeys   bool      `json:"verifyHostKeys"`
 	ConfirmMultiline bool      `json:"confirmMultilinePaste"`
@@ -35,6 +36,7 @@ type Settings struct {
 // DefaultSettings returns safe defaults matching the former renderer.
 func DefaultSettings() Settings {
 	return Settings{
+		Language:         LanguageSystem,
 		ThemeMode:        ThemeSystem,
 		VerifyHostKeys:   true,
 		ConfirmMultiline: true,
@@ -50,6 +52,7 @@ func DefaultSettings() Settings {
 
 // NormalizeSettings fills missing values and clamps ranges.
 func NormalizeSettings(settings Settings) Settings {
+	settings.Language = NormalizeLanguage(settings.Language)
 	switch settings.ThemeMode {
 	case ThemeSystem, ThemeLight, ThemeDark:
 	default:
@@ -71,4 +74,24 @@ func NormalizeSettings(settings Settings) Settings {
 		settings.SyncMinutes = 15
 	}
 	return settings
+}
+
+const (
+	LanguageSystem  = "system"
+	LanguageEnglish = "en"
+	LanguageChinese = "zh-Hans"
+)
+
+// NormalizeLanguage accepts older region tags while keeping the saved
+// preference restricted to languages the application ships.
+func NormalizeLanguage(language string) string {
+	tag := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(language), "_", "-"))
+	switch tag {
+	case "en", "en-us", "en-gb":
+		return LanguageEnglish
+	case "zh", "zh-cn", "zh-sg", "zh-hans", "zh-hans-cn", "zh-hans-sg":
+		return LanguageChinese
+	default:
+		return LanguageSystem
+	}
 }

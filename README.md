@@ -43,9 +43,12 @@ terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
 - Netcatty vault export import
 - host create/edit/delete plus keychain, snippets, known hosts, forwards and settings
 - light and dark Netcatty themes
+- English and Simplified Chinese, with instant switching and system language detection
 - accessibility and view tests through `ui.NewTester`
 
 See the [WASM plugin guide](docs/features/wasm-plugins.md) for installation and development.
+Choose **Settings → Language → 简体中文** for Chinese.
+See [internationalization](docs/features/i18n.md) for translation development.
 
 Mosh/ET require system clients. Plugin views currently support rows, columns,
 text and buttons. Platform signing, clean-machine installation and update

@@ -2,13 +2,13 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/i18n"
 	"netcatty/internal/store"
 	syncservice "netcatty/internal/sync"
 )
@@ -18,9 +18,9 @@ func (a *App) SyncStatus() string {
 	a.syncMu.Lock()
 	defer a.syncMu.Unlock()
 	if a.syncError != "" {
-		return a.syncError
+		return a.T(a.syncError)
 	}
-	return a.syncStatus
+	return a.syncStatus.Text(a.Locale())
 }
 
 // SyncFailed reports whether the last sync failed.
@@ -30,7 +30,7 @@ func (a *App) SyncFailed() bool {
 	return a.syncError != ""
 }
 
-func (a *App) setSyncResult(status string, err error) {
+func (a *App) setSyncResult(status i18n.Message, err error) {
 	a.syncMu.Lock()
 	if err != nil {
 		a.syncError = err.Error()
@@ -55,7 +55,7 @@ func (a *App) beginSync() bool {
 	}
 	a.syncing = true
 	a.syncError = ""
-	a.syncStatus = "Syncing..."
+	a.syncStatus = i18n.M("Syncing...")
 	a.refresh()
 	return true
 }
@@ -83,10 +83,10 @@ func (a *App) SyncUpload() {
 			})
 		}
 		if err != nil {
-			a.setSyncResult("", err)
+			a.setSyncResult(i18n.Message{}, err)
 			return
 		}
-		a.setSyncResult("Uploaded vault metadata", nil)
+		a.setSyncResult(i18n.M("Uploaded vault metadata"), nil)
 	}()
 }
 
@@ -102,7 +102,7 @@ func (a *App) SyncDownload() {
 		defer cancel()
 		state, updated, err := a.syncClient().Download(ctx)
 		if err != nil {
-			a.setSyncResult("", err)
+			a.setSyncResult(i18n.Message{}, err)
 			return
 		}
 		base := store.State{}
@@ -118,13 +118,13 @@ func (a *App) SyncDownload() {
 			result, err := mygo.Dialog.Message(mygo.MessageOptions{
 				Parent:  a.Window,
 				Type:    mygo.MessageWarning,
-				Title:   "Sync conflicts",
-				Message: fmt.Sprintf("%d items changed on both devices.", len(conflicts)),
-				Detail:  conflictMessage(conflicts),
-				Buttons: []string{"Keep local", "Use remote"},
+				Title:   a.T("Sync conflicts"),
+				Message: a.T("%d items changed on both devices.", len(conflicts)),
+				Detail:  a.conflictMessage(conflicts),
+				Buttons: []string{a.T("Keep local"), a.T("Use remote")},
 			})
 			if err != nil {
-				a.setSyncResult("", err)
+				a.setSyncResult(i18n.Message{}, err)
 				return
 			}
 			merged, _ = mergeSyncedState(base, local, state, result.Button == 1)
@@ -156,12 +156,12 @@ func (a *App) SyncNow() {
 			return
 		}
 		if err != nil {
-			a.setSyncResult("", err)
+			a.setSyncResult(i18n.Message{}, err)
 			return
 		}
 		id, err := a.syncClient().Upload(ctx, a.portableState())
 		if err != nil {
-			a.setSyncResult("", err)
+			a.setSyncResult(i18n.Message{}, err)
 			return
 		}
 		a.update(func() {
@@ -169,7 +169,7 @@ func (a *App) SyncNow() {
 			a.Settings.SyncUpdatedAt = time.Now().Unix()
 			_ = a.persist()
 		})
-		a.setSyncResult("Uploaded vault metadata", nil)
+		a.setSyncResult(i18n.M("Uploaded vault metadata"), nil)
 	}()
 }
 
@@ -196,6 +196,7 @@ func (a *App) portableStateLocked() store.State {
 	settings := a.Settings
 	settings.SyncToken = ""
 	settings.AIAPIKey = ""
+	settings.Language = domain.LanguageSystem
 	return store.State{
 		Section:  string(a.Section),
 		Hosts:    hosts,
@@ -238,6 +239,7 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 		settings.SyncGistID = a.Settings.SyncGistID
 		settings.AIAPIKey = a.Settings.AIAPIKey
 		settings.SyncUpdatedAt = updated.Unix()
+		settings.Language = a.Settings.Language
 		a.Hosts = state.Hosts
 		a.Keys = state.Keys
 		a.Snippets = state.Snippets
@@ -251,7 +253,7 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 			_ = a.store.SaveRevision(a.portableStateLocked())
 		}
 	})
-	a.setSyncResult(fmt.Sprintf("Downloaded vault metadata from %s", updated.Format(time.RFC3339)), nil)
+	a.setSyncResult(i18n.M("Downloaded vault metadata from %s", updated.Format(time.RFC3339)), nil)
 }
 
 // StartAutoSync starts the periodic sync loop.
@@ -308,9 +310,9 @@ func (a *App) RestoreSyncRevision(name string) {
 	}
 	state, err := a.store.LoadRevision(name)
 	if err != nil {
-		a.setSyncResult("", err)
+		a.setSyncResult(i18n.Message{}, err)
 		return
 	}
 	a.applySyncedState(state, time.Now())
-	a.setSyncResult("Restored revision "+name, nil)
+	a.setSyncResult(i18n.M("Restored revision %s", name), nil)
 }

@@ -2,10 +2,11 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"netcatty/internal/i18n"
 )
 
 // AppVersion returns the running build version.
@@ -17,7 +18,7 @@ func (a *App) AppVersion() string {
 func (a *App) UpdateStatus() string {
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
-	return a.updateStatus
+	return a.updateStatus.Text(a.Locale())
 }
 
 // UpdateAvailable reports whether a checked update can be installed.
@@ -30,7 +31,7 @@ func (a *App) UpdateAvailable() bool {
 // CheckForUpdates asks the signed update feed.
 func (a *App) CheckForUpdates() {
 	a.updateMu.Lock()
-	a.updateStatus = "Checking..."
+	a.updateStatus = i18n.M("Checking...")
 	a.updateMu.Unlock()
 	a.refresh()
 	go func() {
@@ -41,14 +42,14 @@ func (a *App) CheckForUpdates() {
 		defer a.updateMu.Unlock()
 		switch {
 		case err != nil:
-			a.updateStatus = err.Error()
+			a.updateStatus = i18n.M(err.Error())
 			a.pendingUpdate = nil
 		case update == nil:
-			a.updateStatus = "Up to date"
+			a.updateStatus = i18n.M("Up to date")
 			a.pendingUpdate = nil
 		default:
 			a.pendingUpdate = update
-			a.updateStatus = fmt.Sprintf("Version %s is available", update.Version)
+			a.updateStatus = i18n.M("Version %s is available", update.Version)
 		}
 		a.refresh()
 	}()
@@ -62,7 +63,7 @@ func (a *App) InstallUpdate() {
 		a.updateMu.Unlock()
 		return
 	}
-	a.updateStatus = "Downloading update..."
+	a.updateStatus = i18n.M("Downloading update...")
 	a.updateMu.Unlock()
 	a.refresh()
 	go func() {
@@ -70,13 +71,13 @@ func (a *App) InstallUpdate() {
 		defer cancel()
 		if err := update.Install(ctx, nil); err != nil {
 			a.updateMu.Lock()
-			a.updateStatus = err.Error()
+			a.updateStatus = i18n.M(err.Error())
 			a.updateMu.Unlock()
 			a.refresh()
 			return
 		}
 		a.updateMu.Lock()
-		a.updateStatus = "Restarting..."
+		a.updateStatus = i18n.M("Restarting...")
 		a.updateMu.Unlock()
 		a.refresh()
 		mygo.App.Relaunch()

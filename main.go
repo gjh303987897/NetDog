@@ -51,6 +51,7 @@ func main() {
 				state.Settings = saved.Settings
 			}
 		}
+		state.ApplyLanguage()
 		win := mygo.NewWindow(state.WindowOptions(runtime.GOOS))
 		state.Window = win
 		if userData != "" {
@@ -83,48 +84,59 @@ func main() {
 			win.Invalidate()
 		})
 		installMenu(state)
-		installTray(state, win)
+		tray := installTray(state, win)
+		mygo.App.OnLocaleChanged(func(string) {
+			installMenu(state)
+			if tray != nil {
+				tray.SetMenu(trayMenu(state, win))
+			}
+			win.Invalidate()
+		})
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func installTray(app *app.App, win *mygo.Window) {
-	menu := mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "Show Netcatty", Click: func(*mygo.MenuItem, *mygo.Window) {
+func trayMenu(app *app.App, win *mygo.Window) *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Label: app.T("Show Netcatty"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			win.Show()
 			win.Focus()
 		}},
-		{Label: "New Local Terminal", Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: app.T("New Local Terminal"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			app.OpenLocalTerminal()
 			win.Show()
 			win.Focus()
 		}},
 		mygo.Separator(),
-		{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		{Label: app.T("Quit"), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	})
+}
+
+func installTray(app *app.App, win *mygo.Window) *mygo.Tray {
 	tray, err := mygo.NewTray(mygo.TrayOptions{
 		ID:      "main",
 		Icon:    trayIcon,
 		ToolTip: "Netcatty",
-		Menu:    menu,
+		Menu:    trayMenu(app, win),
 	})
 	if err != nil {
 		log.Printf("tray: %v", err)
-		return
+		return nil
 	}
 	tray.OnClick(func() {
 		win.Show()
 		win.Focus()
 	})
+	return tray
 }
 
 func installMenu(app *app.App) {
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
-		{Label: "File", Submenu: []*mygo.MenuItem{
-			{Label: "New Local Terminal", Accelerator: "CmdOrCtrl+N", Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: app.T("File"), Submenu: []*mygo.MenuItem{
+			{Label: app.T("New Local Terminal"), Accelerator: "CmdOrCtrl+N", Click: func(*mygo.MenuItem, *mygo.Window) {
 				app.OpenLocalTerminal()
 			}},
 			mygo.Separator(),

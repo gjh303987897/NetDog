@@ -95,8 +95,8 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 		a.portForwardsPage(c, colors)
 	default:
 		ui.Column(c).Fill().Background(colors.Panel).Center().Padding(48).Children(func() {
-			ui.Text(c, sectionTitle(a.Section)).FontSize(22).Bold()
-			ui.Text(c, "Native management for this section is landing next.").TextColor(c.Theme().TextMuted)
+			ui.Text(c, a.T(sectionTitle(a.Section))).FontSize(22).Bold()
+			ui.Text(c, a.T("Native management for this section is landing next.")).TextColor(c.Theme().TextMuted)
 		})
 	}
 }
@@ -104,10 +104,10 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 func (a *App) pageHeader(c *ui.Context, title, subtitle, addLabel string, add func()) {
 	ui.Row(c).Padding(14, 18).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).Children(func() {
-			ui.Text(c, title).FontSize(22).Bold()
-			ui.Text(c, subtitle).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Text(c, a.T(title)).FontSize(22).Bold()
+			ui.Text(c, a.T(subtitle)).FontSize(12).TextColor(c.Theme().TextMuted)
 		})
-		if ui.PrimaryButton(c, addLabel).Clicked() {
+		if ui.PrimaryButton(c, a.T(addLabel)).Clicked() {
 			add()
 		}
 	})
@@ -120,7 +120,7 @@ func (a *App) vaultRow(c *ui.Context, title, detail, deleteLabel string, del fun
 			ui.Text(c, title).Bold().SingleLine()
 			ui.Text(c, detail).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 		})
-		if ui.ButtonBase(c).Label(deleteLabel).Tooltip("Delete").Size(26, 26).Radius(6).Children(func() {
+		if ui.ButtonBase(c).Label(deleteLabel).Tooltip(a.T("Delete")).Size(26, 26).Radius(6).Children(func() {
 			ui.Icon(c, iconClose).FontSize(11)
 		}).Clicked() {
 			del()
@@ -150,8 +150,8 @@ func (a *App) keychainPage(c *ui.Context, colors theme.Palette) {
 									ui.Text(c, key.DisplayName()).Bold().SingleLine()
 									ui.Text(c, key.PublicKey).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 								})
-								ui.Text(c, "Edit").FontSize(11).TextColor(c.Theme().TextMuted)
-								if ui.ButtonBase(c).Label("Delete "+key.DisplayName()).Tooltip("Delete").Size(26, 26).Radius(6).Children(func() {
+								ui.Text(c, a.T("Edit")).FontSize(11).TextColor(c.Theme().TextMuted)
+								if ui.ButtonBase(c).Label(a.T("Delete %s", key.DisplayName())).Tooltip(a.T("Delete")).Size(26, 26).Radius(6).Children(func() {
 									ui.Icon(c, iconClose).FontSize(11)
 								}).Clicked() {
 									a.DeleteKey(key.ID)
@@ -175,12 +175,12 @@ func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
 	}
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		ui.Row(c).Padding(14, 18).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(20).Bold()
+			ui.Text(c, a.T(title)).FontSize(20).Bold()
 			ui.Spacer(c)
-			if ui.Button(c, "Cancel").Clicked() {
+			if ui.Button(c, a.T("Cancel")).Clicked() {
 				a.CancelKeyEditor()
 			}
-			if ui.PrimaryButton(c, "Save").Clicked() {
+			if ui.PrimaryButton(c, a.T("Save")).Clicked() {
 				if err := a.SaveKeyEditor(); err != nil {
 					a.keyErr = err.Error()
 				}
@@ -191,19 +191,19 @@ func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
 			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
 				a.field(c, "Label", &a.keyDraft.Label, "Deploy key")
 				ui.Column(c).Children(func() {
-					ui.Text(c, "Public key").FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextArea(c, &a.keyDraft.PublicKey).Label("Public key").Lines(3, 8).Font("monospace")
+					ui.Text(c, a.T("Public key")).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextArea(c, &a.keyDraft.PublicKey).Label(a.T("Public key")).Lines(3, 8).Font("monospace")
 				})
 				ui.Column(c).Children(func() {
-					ui.Text(c, "Private key").FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextArea(c, &a.keyDraft.PrivateKey).Label("Private key").Lines(5, 12).Font("monospace")
+					ui.Text(c, a.T("Private key")).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextArea(c, &a.keyDraft.PrivateKey).Label(a.T("Private key")).Lines(5, 12).Font("monospace")
 				})
 				ui.Column(c).Children(func() {
-					ui.Text(c, "Key passphrase").FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &a.keyDraft.Passphrase).Label("Key passphrase").Password()
+					ui.Text(c, a.T("Key passphrase")).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextInput(c, &a.keyDraft.Passphrase).Label(a.T("Key passphrase")).Password()
 				})
 				if a.keyErr != "" {
-					ui.Text(c, a.keyErr).TextColor(c.Theme().Danger)
+					ui.Text(c, a.T(a.keyErr)).TextColor(c.Theme().Danger)
 				}
 			})
 		})
@@ -223,10 +223,10 @@ func (a *App) snippetsPage(c *ui.Context, colors theme.Palette) {
 								ui.Text(c, snippet.DisplayName()).Bold().SingleLine()
 								ui.Text(c, snippet.Command).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 							})
-							if ui.Button(c, "Run").Disabled(a.terminals[a.Active] == nil).Clicked() {
+							if ui.Button(c, a.T("Run")).Disabled(a.terminals[a.Active] == nil).Clicked() {
 								a.RunSnippet(snippet.ID)
 							}
-							if ui.ButtonBase(c).Label("Delete "+snippet.DisplayName()).Tooltip("Delete").Size(26, 26).Radius(6).Children(func() {
+							if ui.ButtonBase(c).Label(a.T("Delete %s", snippet.DisplayName())).Tooltip(a.T("Delete")).Size(26, 26).Radius(6).Children(func() {
 								ui.Icon(c, iconClose).FontSize(11)
 							}).Clicked() {
 								a.DeleteSnippet(snippet.ID)
@@ -247,7 +247,7 @@ func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 				for _, known := range a.Known {
 					known := known
 					if known.Matches(a.Query) {
-						a.vaultRow(c, known.Address(), known.KeyType, "Delete "+known.Address(), func() { a.DeleteKnownHost(known.ID) })
+						a.vaultRow(c, known.Address(), known.KeyType, a.T("Delete %s", known.Address()), func() { a.DeleteKnownHost(known.ID) })
 					}
 				}
 			})
@@ -307,16 +307,16 @@ func (a *App) portForwardsPage(c *ui.Context, colors theme.Palette) {
 								}
 							})
 							if running {
-								if ui.Button(c, "Stop").Clicked() {
+								if ui.Button(c, a.T("Stop")).Clicked() {
 									a.StopPortForward(port.ID)
 								}
-							} else if ui.Button(c, "Start").Clicked() {
+							} else if ui.Button(c, a.T("Start")).Clicked() {
 								a.StartPortForward(port.ID)
 							}
-							if ui.Button(c, "Edit").Clicked() {
+							if ui.Button(c, a.T("Edit")).Clicked() {
 								a.EditPortForward(port.ID)
 							}
-							if ui.ButtonBase(c).Label("Delete "+port.Label).Tooltip("Delete").Size(26, 26).Radius(6).Children(func() {
+							if ui.ButtonBase(c).Label(a.T("Delete %s", port.Label)).Tooltip(a.T("Delete")).Size(26, 26).Radius(6).Children(func() {
 								ui.Icon(c, iconClose).FontSize(11)
 							}).Clicked() {
 								a.DeletePortForward(port.ID)
@@ -336,12 +336,12 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 	}
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		ui.Row(c).Padding(14, 18).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(20).Bold()
+			ui.Text(c, a.T(title)).FontSize(20).Bold()
 			ui.Spacer(c)
-			if ui.Button(c, "Cancel").Clicked() {
+			if ui.Button(c, a.T("Cancel")).Clicked() {
 				a.CancelPortEditor()
 			}
-			if ui.PrimaryButton(c, "Save").Clicked() {
+			if ui.PrimaryButton(c, a.T("Save")).Clicked() {
 				if err := a.SavePortEditor(); err != nil {
 					a.portErr = err.Error()
 				}
@@ -352,7 +352,7 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
 				a.field(c, "Label", &a.portDraft.Label, "Database")
 				ui.Column(c).Children(func() {
-					ui.Text(c, "SSH host").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("SSH host")).FontSize(12).TextColor(c.Theme().TextMuted)
 					options := make([]string, 0, len(a.Hosts))
 					display := ""
 					for _, host := range a.Hosts {
@@ -364,7 +364,7 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 						}
 					}
 					selected := display
-					ui.Select(c, &selected, options).Label("SSH host")
+					ui.Select(c, &selected, options).Label(a.T("SSH host"))
 					if selected != display {
 						for _, host := range a.Hosts {
 							if host.Label == selected {
@@ -376,9 +376,9 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 				})
 				ui.Row(c).Gap(12).Children(func() {
 					ui.Column(c).Width(150).Children(func() {
-						ui.Text(c, "Local port").FontSize(12).TextColor(c.Theme().TextMuted)
+						ui.Text(c, a.T("Local port")).FontSize(12).TextColor(c.Theme().TextMuted)
 						local := fmt.Sprint(a.portDraft.LocalPort)
-						if ui.TextInput(c, &local).Label("Local port").Changed() {
+						if ui.TextInput(c, &local).Label(a.T("Local port")).Changed() {
 							if n, err := strconv.Atoi(strings.TrimSpace(local)); err == nil {
 								a.portDraft.LocalPort = n
 							}
@@ -389,16 +389,16 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 					})
 				})
 				ui.Column(c).Width(150).Children(func() {
-					ui.Text(c, "Remote port").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("Remote port")).FontSize(12).TextColor(c.Theme().TextMuted)
 					remote := fmt.Sprint(a.portDraft.RemotePort)
-					if ui.TextInput(c, &remote).Label("Remote port").Changed() {
+					if ui.TextInput(c, &remote).Label(a.T("Remote port")).Changed() {
 						if n, err := strconv.Atoi(strings.TrimSpace(remote)); err == nil {
 							a.portDraft.RemotePort = n
 						}
 					}
 				})
 				if a.portErr != "" {
-					ui.Text(c, a.portErr).TextColor(c.Theme().Danger)
+					ui.Text(c, a.T(a.portErr)).TextColor(c.Theme().Danger)
 				}
 			})
 		})
@@ -408,29 +408,38 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 	ui.Scroll(c.Key("settings-scroll")).Fill().Background(colors.Panel).Children(func() {
 		ui.Column(c).MaxWidth(680).FillWidth().Padding(28).Gap(18).Children(func() {
-			ui.Text(c, "Settings").FontSize(24).Bold()
-			ui.Text(c, "Application behavior is stored in the native vault file.").TextColor(c.Theme().TextMuted)
+			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
+			ui.Text(c, a.T("Application behavior is stored in the native vault file.")).TextColor(c.Theme().TextMuted)
 			ui.Divider(c).Background(c.Theme().Border)
 
-			ui.Text(c, "Appearance").FontSize(13).Bold()
+			ui.Text(c, a.T("Language")).FontSize(13).Bold()
+			language := domain.NormalizeLanguage(a.Settings.Language)
+			if a.selectValue(c.Key("language-select"), &language,
+				[]string{domain.LanguageSystem, domain.LanguageEnglish, domain.LanguageChinese},
+				[]string{"Follow system", "English", "简体中文"}, "Interface language").Changed() {
+				_ = a.SetLanguage(language)
+			}
+			ui.Text(c, a.T("Language changes take effect immediately.")).FontSize(11).TextColor(c.Theme().TextMuted)
+
+			ui.Text(c, a.T("Appearance")).FontSize(13).Bold()
 			themeMode := string(a.Settings.ThemeMode)
-			themeSelect := ui.Select(c, &themeMode, []string{"system", "light", "dark"}).Label("Theme")
+			themeSelect := a.selectValue(c, &themeMode, []string{"system", "light", "dark"}, []string{"System", "Light", "Dark"}, "Theme")
 			a.Settings.ThemeMode = domain.ThemeMode(themeMode)
 			if themeSelect.Changed() {
 				_ = a.persist()
 			}
 
-			ui.Text(c, "Connection").FontSize(13).Bold()
+			ui.Text(c, a.T("Connection")).FontSize(13).Bold()
 			a.settingSwitch(c, "Verify SSH host keys", &a.Settings.VerifyHostKeys)
 			a.settingSwitch(c, "Reconnect SSH after network drops", &a.Settings.SSHAutoReconnect)
 			a.settingSwitch(c, "Confirm multi-line paste", &a.Settings.ConfirmMultiline)
 			a.settingSwitch(c, "Restore sessions on launch", &a.Settings.RestoreSessions)
 
-			ui.Text(c, "Sync").FontSize(13).Bold()
-			ui.Text(c, "Sync metadata through a private GitHub Gist. Credentials stay on this device.").FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(c, a.T("Sync")).FontSize(13).Bold()
+			ui.Text(c, a.T("Sync metadata through a private GitHub Gist. Credentials stay on this device.")).FontSize(11).TextColor(c.Theme().TextMuted)
 			ui.Column(c).Children(func() {
-				ui.Text(c, "GitHub token").FontSize(12).TextColor(c.Theme().TextMuted)
-				if ui.TextInput(c, &a.Settings.SyncToken).Label("GitHub token").Password().Changed() {
+				ui.Text(c, a.T("GitHub token")).FontSize(12).TextColor(c.Theme().TextMuted)
+				if ui.TextInput(c, &a.Settings.SyncToken).Label(a.T("GitHub token")).Password().Changed() {
 					_ = a.persist()
 				}
 			})
@@ -438,20 +447,20 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			a.settingSwitch(c, "Sync automatically", &a.Settings.AutoSync)
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				minutes := float64(a.Settings.SyncMinutes)
-				ui.Textf(c, "Interval: %.0f min", minutes)
-				if ui.Stepper(c, &minutes, 1, 1440, 5).Label("Sync interval").Changed() {
+				ui.Textf(c, a.T("Interval: %.0f min"), minutes)
+				if ui.Stepper(c, &minutes, 1, 1440, 5).Label(a.T("Sync interval")).Changed() {
 					a.Settings.SyncMinutes = int(minutes)
 					_ = a.persist()
 				}
 			})
 			ui.Row(c).Gap(8).Children(func() {
-				if ui.PrimaryButton(c, "Sync now").Disabled(a.syncing).Clicked() {
+				if ui.PrimaryButton(c, a.T("Sync now")).Disabled(a.syncing).Clicked() {
 					a.SyncNow()
 				}
-				if ui.Button(c, "Upload").Disabled(a.syncing).Clicked() {
+				if ui.Button(c, a.T("Upload")).Disabled(a.syncing).Clicked() {
 					a.SyncUpload()
 				}
-				if ui.Button(c, "Download").Disabled(a.syncing).Clicked() {
+				if ui.Button(c, a.T("Download")).Disabled(a.syncing).Clicked() {
 					a.SyncDownload()
 				}
 			})
@@ -464,61 +473,61 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			}
 			revisions := a.SyncRevisions()
 			if len(revisions) > 0 {
-				ui.Text(c, "Recent sync revisions").FontSize(11).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T("Recent sync revisions")).FontSize(11).TextColor(c.Theme().TextMuted)
 				for i, revision := range revisions {
 					if i >= 3 {
 						break
 					}
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, revision.Time.Local().Format("2006-01-02 15:04:05")).FontSize(11).Grow(1)
-						if ui.Button(c, "Restore").Clicked() {
+						if ui.Button(c, a.T("Restore")).Clicked() {
 							a.RestoreSyncRevision(revision.Name)
 						}
 					})
 				}
 			}
 
-			ui.Text(c, "AI Agent").FontSize(13).Bold()
-			ui.Text(c, "Any OpenAI-compatible chat completions endpoint works.").FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(c, a.T("AI Agent")).FontSize(13).Bold()
+			ui.Text(c, a.T("Any OpenAI-compatible chat completions endpoint works.")).FontSize(11).TextColor(c.Theme().TextMuted)
 			ui.Column(c).Children(func() {
-				ui.Text(c, "API base URL").FontSize(12).TextColor(c.Theme().TextMuted)
-				if ui.TextInput(c, &a.Settings.AIBaseURL).Label("API base URL").Placeholder("https://api.openai.com/v1").Changed() {
+				ui.Text(c, a.T("API base URL")).FontSize(12).TextColor(c.Theme().TextMuted)
+				if ui.TextInput(c, &a.Settings.AIBaseURL).Label(a.T("API base URL")).Placeholder("https://api.openai.com/v1").Changed() {
 					_ = a.persist()
 				}
 			})
 			ui.Column(c).Children(func() {
-				ui.Text(c, "Model").FontSize(12).TextColor(c.Theme().TextMuted)
-				if ui.TextInput(c, &a.Settings.AIModel).Label("AI model").Placeholder("gpt-4.1-mini").Changed() {
+				ui.Text(c, a.T("Model")).FontSize(12).TextColor(c.Theme().TextMuted)
+				if ui.TextInput(c, &a.Settings.AIModel).Label(a.T("AI model")).Placeholder("gpt-4.1-mini").Changed() {
 					_ = a.persist()
 				}
 			})
 			ui.Column(c).Children(func() {
-				ui.Text(c, "API key").FontSize(12).TextColor(c.Theme().TextMuted)
-				if ui.TextInput(c, &a.Settings.AIAPIKey).Label("AI API key").Password().Changed() {
+				ui.Text(c, a.T("API key")).FontSize(12).TextColor(c.Theme().TextMuted)
+				if ui.TextInput(c, &a.Settings.AIAPIKey).Label(a.T("AI API key")).Password().Changed() {
 					_ = a.persist()
 				}
 			})
 			a.settingSwitch(c, "Ask before AI sends terminal input", &a.Settings.AIWriteApproval)
 
-			ui.Text(c, "Terminal").FontSize(13).Bold()
+			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
 			size := float64(a.Settings.TerminalFontSize)
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Textf(c, "Font size: %.0f", size)
-				if ui.Stepper(c, &size, 8, 32, 1).Label("Terminal font size").Changed() {
+				ui.Textf(c, a.T("Font size: %.0f"), size)
+				if ui.Stepper(c, &size, 8, 32, 1).Label(a.T("Terminal font size")).Changed() {
 					a.Settings.TerminalFontSize = float32(size)
 					_ = a.persist()
 				}
 			})
 			a.Settings.TerminalFontSize = float32(size)
 
-			ui.Text(c, "Updates").FontSize(13).Bold()
-			ui.Textf(c, "Version %s. Installed builds verify signed updates.", a.AppVersion()).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(c, a.T("Updates")).FontSize(13).Bold()
+			ui.Text(c, a.T("Version %s. Installed builds verify signed updates.", a.AppVersion())).FontSize(11).TextColor(c.Theme().TextMuted)
 			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, "Check for updates").Clicked() {
+				if ui.Button(c, a.T("Check for updates")).Clicked() {
 					a.CheckForUpdates()
 				}
 				if a.UpdateAvailable() {
-					if ui.PrimaryButton(c, "Install and restart").Clicked() {
+					if ui.PrimaryButton(c, a.T("Install and restart")).Clicked() {
 						a.InstallUpdate()
 					}
 				}
@@ -528,7 +537,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			}
 
 			if a.saveErr != nil {
-				ui.Text(c, a.saveErr.Error()).TextColor(c.Theme().Danger)
+				ui.Text(c, a.T(a.saveErr.Error())).TextColor(c.Theme().Danger)
 			}
 		})
 	})
@@ -536,10 +545,10 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 
 func (a *App) settingSwitch(c *ui.Context, label string, value *bool) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		if ui.Switch(c, value).Label(label).Changed() {
+		if ui.Switch(c, value).Label(a.T(label)).Changed() {
 			_ = a.persist()
 		}
-		ui.Text(c, label)
+		ui.Text(c, a.T(label))
 	})
 }
 
@@ -551,16 +560,16 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
 			})
 			ui.Column(c).Children(func() {
 				ui.Text(c, "Netcatty").Bold()
-				ui.Text(c, "SSH workspace").FontSize(11).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted)
 			})
 		})
 
 		ui.Row(c).Padding(0, 12, 12, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-			ui.TextInput(c, &a.Query).Placeholder("Search hosts").Label("Search hosts").OnChange(func() {
+			ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).OnChange(func() {
 				a.Selected = ""
 			})
-			if ui.ButtonBase(c).Label("Add host").Tooltip("Add host").Size(28, 28).Radius(6).Children(func() {
+			if ui.ButtonBase(c).Label(a.T("Add host")).Tooltip(a.T("Add host")).Size(28, 28).Radius(6).Children(func() {
 				ui.Icon(c, iconPlus).FontSize(13)
 			}).Clicked() {
 				a.BeginNewHost()
@@ -569,18 +578,18 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
 
 		selected := string(a.Section)
 		ui.Sidebar(c, &selected, func() {
-			ui.SidebarSection(c, "Vault", nil, func() {
-				ui.SidebarItem(c, string(SectionHosts), iconHosts, "Hosts").Children(func() {
+			ui.SidebarSection(c, a.T("Vault"), nil, func() {
+				ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts")).Children(func() {
 					ui.Badge(c, fmt.Sprint(len(a.Hosts)))
 				})
-				ui.SidebarItem(c, string(SectionKeychain), iconKeychain, "Keychain")
-				ui.SidebarItem(c, string(SectionSnippets), iconSnippets, "Snippets")
-				ui.SidebarItem(c, string(SectionPorts), iconPorts, "Port Forwarding")
-				ui.SidebarItem(c, string(SectionKnownHosts), iconKnownHosts, "Known Hosts")
+				ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
+				ui.SidebarItem(c, string(SectionSnippets), iconSnippets, a.T("Snippets"))
+				ui.SidebarItem(c, string(SectionPorts), iconPorts, a.T("Port Forwarding"))
+				ui.SidebarItem(c, string(SectionKnownHosts), iconKnownHosts, a.T("Known Hosts"))
 			})
-			ui.SidebarSection(c, "Application", nil, func() {
-				ui.SidebarItem(c, string(SectionPlugins), iconPlug, "Plugins")
-				ui.SidebarItem(c, string(SectionSettings), iconSettings, "Settings")
+			ui.SidebarSection(c, a.T("Application"), nil, func() {
+				ui.SidebarItem(c, string(SectionPlugins), iconPlug, a.T("Plugins"))
+				ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
 			})
 		}).Changed()
 		if selected != string(a.Section) {
@@ -606,11 +615,11 @@ func (a *App) hostList(c *ui.Context) {
 		if len(hosts) == 0 {
 			ui.Column(c).Fill().Center().Padding(24).Children(func() {
 				if len(a.Hosts) == 0 {
-					ui.Text(c, "No saved hosts").Bold()
-					ui.Text(c, "Add a host to get started.").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("No saved hosts")).Bold()
+					ui.Text(c, a.T("Add a host to get started.")).FontSize(12).TextColor(c.Theme().TextMuted)
 				} else {
-					ui.Text(c, "No hosts found").Bold()
-					ui.Text(c, "Try another name or group.").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("No hosts found")).Bold()
+					ui.Text(c, a.T("Try another name or group.")).FontSize(12).TextColor(c.Theme().TextMuted)
 				}
 			})
 			return
@@ -639,14 +648,14 @@ func (a *App) hostRow(c *ui.Context, host domain.Host) {
 		})
 	})
 	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item("Open").Chosen() {
+		if m.Item(a.T("Open")).Chosen() {
 			a.OpenHost(host)
 		}
-		if m.Item("Edit").Chosen() {
+		if m.Item(a.T("Edit")).Chosen() {
 			a.EditHost(host.ID)
 		}
 		m.Separator()
-		if m.Item("Delete").Chosen() {
+		if m.Item(a.T("Delete")).Chosen() {
 			a.DeleteHost(host.ID)
 		}
 	})
@@ -663,15 +672,15 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 	}
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		ui.Row(c).Padding(14, 18).Gap(8).Children(func() {
-			ui.Text(c, title).FontSize(20).Bold()
+			ui.Text(c, a.T(title)).FontSize(20).Bold()
 			ui.Spacer(c)
-			if ui.Button(c, "Cancel").Clicked() {
+			if ui.Button(c, a.T("Cancel")).Clicked() {
 				a.CancelHostEditor()
 			}
-			if ui.Button(c, "Test connection").Disabled(a.hostTesting || a.hostDraft.Hostname == "" || a.hostDraft.Protocol == domain.ProtocolLocal).Clicked() {
+			if ui.Button(c, a.T("Test connection")).Disabled(a.hostTesting || a.hostDraft.Hostname == "" || a.hostDraft.Protocol == domain.ProtocolLocal).Clicked() {
 				a.TestHostDraft()
 			}
-			if ui.PrimaryButton(c, "Save").Clicked() {
+			if ui.PrimaryButton(c, a.T("Save")).Clicked() {
 				if err := a.SaveHostEditor(); err != nil {
 					a.saveErr = err
 				}
@@ -685,9 +694,9 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 				a.field(c, "Username", &a.hostDraft.Username, "root")
 				ui.Row(c).Gap(12).Children(func() {
 					ui.Column(c).Width(150).Children(func() {
-						ui.Text(c, "Port").FontSize(12).TextColor(c.Theme().TextMuted)
+						ui.Text(c, a.T("Port")).FontSize(12).TextColor(c.Theme().TextMuted)
 						port := fmt.Sprint(a.hostDraft.Port)
-						if ui.TextInput(c, &port).Label("Port").Changed() {
+						if ui.TextInput(c, &port).Label(a.T("Port")).Changed() {
 							if n, err := strconv.Atoi(strings.TrimSpace(port)); err == nil {
 								a.hostDraft.Port = n
 							}
@@ -697,9 +706,10 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 						a.field(c, "Group", &a.hostDraft.Group, "Production")
 					})
 				})
-				ui.Text(c, "Protocol").FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T("Protocol")).FontSize(12).TextColor(c.Theme().TextMuted)
 				protocol := string(a.hostDraft.Protocol)
-				if ui.Select(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"}).Changed() {
+				if a.selectValue(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"},
+					[]string{"SSH", "Local terminal", "Telnet", "Serial", "Mosh", "ET"}, "Protocol").Changed() {
 					if protocol == "telnet" && a.hostDraft.Port == 22 {
 						a.hostDraft.Port = 23
 					}
@@ -707,9 +717,9 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 				a.hostDraft.Protocol = domain.Protocol(protocol)
 				if a.hostDraft.Protocol == domain.ProtocolET {
 					ui.Column(c).Width(150).Children(func() {
-						ui.Text(c, "ET port").FontSize(12).TextColor(c.Theme().TextMuted)
+						ui.Text(c, a.T("ET port")).FontSize(12).TextColor(c.Theme().TextMuted)
 						etPort := fmt.Sprint(a.hostDraft.ETPort)
-						if ui.TextInput(c, &etPort).Label("ET port").Changed() {
+						if ui.TextInput(c, &etPort).Label(a.T("ET port")).Changed() {
 							if n, err := strconv.Atoi(strings.TrimSpace(etPort)); err == nil {
 								a.hostDraft.ETPort = n
 							}
@@ -717,58 +727,58 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 					})
 				}
 				if a.hostDraft.Protocol == domain.ProtocolMosh || a.hostDraft.Protocol == domain.ProtocolET {
-					ui.Text(c, "Uses the installed system client and its authentication settings. Test connection checks client availability.").FontSize(11).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("Uses the installed system client and its authentication settings. Test connection checks client availability.")).FontSize(11).TextColor(c.Theme().TextMuted)
 				}
 				if a.hostDraft.Protocol == domain.ProtocolSerial {
 					ui.Row(c).Gap(12).Children(func() {
 						ui.Column(c).Grow(1).Children(func() {
-							ui.Text(c, "Baud rate").FontSize(12).TextColor(c.Theme().TextMuted)
+							ui.Text(c, a.T("Baud rate")).FontSize(12).TextColor(c.Theme().TextMuted)
 							baud := fmt.Sprint(a.hostDraft.BaudRate)
-							if ui.TextInput(c, &baud).Label("Baud rate").Changed() {
+							if ui.TextInput(c, &baud).Label(a.T("Baud rate")).Changed() {
 								if n, err := strconv.Atoi(strings.TrimSpace(baud)); err == nil {
 									a.hostDraft.BaudRate = n
 								}
 							}
 						})
 						ui.Column(c).Width(110).Children(func() {
-							ui.Text(c, "Data bits").FontSize(12).TextColor(c.Theme().TextMuted)
+							ui.Text(c, a.T("Data bits")).FontSize(12).TextColor(c.Theme().TextMuted)
 							bits := fmt.Sprint(a.hostDraft.DataBits)
 							ui.Select(c, &bits, []string{"5", "6", "7", "8"})
 							a.hostDraft.DataBits, _ = strconv.Atoi(bits)
 						})
 						ui.Column(c).Width(110).Children(func() {
-							ui.Text(c, "Stop bits").FontSize(12).TextColor(c.Theme().TextMuted)
+							ui.Text(c, a.T("Stop bits")).FontSize(12).TextColor(c.Theme().TextMuted)
 							stop := fmt.Sprint(a.hostDraft.StopBits)
 							ui.Select(c, &stop, []string{"1", "2"})
 							a.hostDraft.StopBits, _ = strconv.Atoi(stop)
 						})
 						ui.Column(c).Width(120).Children(func() {
-							ui.Text(c, "Parity").FontSize(12).TextColor(c.Theme().TextMuted)
-							ui.Select(c, &a.hostDraft.Parity, []string{"none", "odd", "even", "mark", "space"})
+							ui.Text(c, a.T("Parity")).FontSize(12).TextColor(c.Theme().TextMuted)
+							a.selectValue(c, &a.hostDraft.Parity, []string{"none", "odd", "even", "mark", "space"}, []string{"None", "Odd", "Even", "Mark", "Space"}, "Parity")
 						})
 					})
 				}
 				ui.Column(c).Children(func() {
-					ui.Text(c, "Keychain identity").FontSize(12).TextColor(c.Theme().TextMuted)
-					options := []string{"none"}
+					ui.Text(c, a.T("Keychain identity")).FontSize(12).TextColor(c.Theme().TextMuted)
+					options := []string{a.T("None")}
 					for _, key := range a.Keys {
 						options = append(options, key.DisplayName())
 					}
-					display := "none"
+					display := a.T("None")
 					for _, key := range a.Keys {
 						if key.ID == a.hostDraft.IdentityFileID {
 							display = key.DisplayName()
 							break
 						}
 					}
-					if display == "none" {
+					if display == a.T("None") {
 						a.hostDraft.IdentityFileID = ""
 					}
 					selected := display
-					ui.Select(c, &selected, options).Label("Keychain identity")
+					ui.Select(c, &selected, options).Label(a.T("Keychain identity"))
 					if selected != display {
 						identity := ""
-						if selected != "none" {
+						if selected != a.T("None") {
 							for _, key := range a.Keys {
 								if key.DisplayName() == selected {
 									identity = key.ID
@@ -785,28 +795,28 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 					}
 				})
 				ui.Column(c).Children(func() {
-					ui.Text(c, "Password").FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &a.hostDraft.Password).Label("Password").Password()
+					ui.Text(c, a.T("Password")).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextInput(c, &a.hostDraft.Password).Label(a.T("Password")).Password()
 				})
 				ui.Column(c).Children(func() {
-					ui.Text(c, "Private key").FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextArea(c, &a.hostDraft.PrivateKey).Label("Private key").Lines(4, 10).Font("monospace")
+					ui.Text(c, a.T("Private key")).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextArea(c, &a.hostDraft.PrivateKey).Label(a.T("Private key")).Lines(4, 10).Font("monospace")
 				})
 				ui.Column(c).Children(func() {
-					ui.Text(c, "Key passphrase").FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &a.hostDraft.Passphrase).Label("Key passphrase").Password()
+					ui.Text(c, a.T("Key passphrase")).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextInput(c, &a.hostDraft.Passphrase).Label(a.T("Key passphrase")).Password()
 				})
 				if a.saveErr != nil {
-					ui.Text(c, a.saveErr.Error()).TextColor(c.Theme().Danger)
+					ui.Text(c, a.T(a.saveErr.Error())).TextColor(c.Theme().Danger)
 				}
-				if a.hostTestStatus != "" {
+				if !a.hostTestStatus.Empty() {
 					color := c.Theme().TextMuted
-					if strings.HasPrefix(a.hostTestStatus, "Connected") {
+					if !a.hostTesting && !a.hostTestFailed {
 						color = c.Theme().Success
 					} else if !a.hostTesting {
 						color = c.Theme().Danger
 					}
-					ui.Text(c, a.hostTestStatus).FontSize(12).TextColor(color).Selectable()
+					ui.Text(c, a.hostTestStatus.Text(a.Locale())).FontSize(12).TextColor(color).Selectable()
 				}
 			})
 		})
@@ -815,13 +825,13 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 
 func (a *App) field(c *ui.Context, label string, value *string, placeholder string) {
 	ui.Column(c).Children(func() {
-		ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.TextInput(c, value).Label(label).Placeholder(placeholder)
+		ui.Text(c, a.T(label)).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.TextInput(c, value).Label(a.T(label)).Placeholder(a.T(placeholder))
 	})
 }
 
 func (a *App) sessionTabs(c *ui.Context) {
-	ui.ScrollHorizontal(c.Key("session-tabs")).Label("Terminal tabs").Grow(1).FillHeight().
+	ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Terminal tabs")).Grow(1).FillHeight().
 		Scrollbars(false).Children(func() {
 		ui.Row(c).Gap(2).Padding(6).AlignItems(ui.Center).Children(func() {
 			activeRoot := a.Active
@@ -846,7 +856,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, iconTerminal).FontSize(13).TextColor(c.Theme().TextMuted)
 						ui.Text(c, session.Title).SingleLine().MaxWidth(180)
-						if ui.ButtonBase(c).Label("Close "+session.Title).Tooltip("Close").Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
+						if ui.ButtonBase(c).Label(a.T("Close %s", session.Title)).Tooltip(a.T("Close")).Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
 							ui.Icon(c, iconClose).FontSize(11)
 						}).Clicked() {
 							a.CloseSession(session.ID)
@@ -854,14 +864,14 @@ func (a *App) sessionTabs(c *ui.Context) {
 					})
 				})
 				tab.ContextMenu(func(m *ui.Menu) {
-					if m.Item("Split right").Chosen() {
+					if m.Item(a.T("Split right")).Chosen() {
 						a.SplitSession(session.ID, domain.SplitVertical)
 					}
-					if m.Item("Split down").Chosen() {
+					if m.Item(a.T("Split down")).Chosen() {
 						a.SplitSession(session.ID, domain.SplitHorizontal)
 					}
 					m.Separator()
-					if m.Item("Close tab").Chosen() {
+					if m.Item(a.T("Close tab")).Chosen() {
 						a.CloseSession(session.ID)
 					}
 				})
@@ -875,7 +885,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 }
 
 func (a *App) newTerminalButton(c *ui.Context) {
-	if ui.ButtonBase(c).Label("New local terminal").Tooltip("New local terminal").Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2).Children(func() {
+	if ui.ButtonBase(c).Label(a.T("New local terminal")).Tooltip(a.T("New local terminal")).Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2).Children(func() {
 		ui.Icon(c, iconPlus).FontSize(14)
 	}).Clicked() {
 		a.OpenLocalTerminal()
@@ -887,9 +897,9 @@ func (a *App) emptyWorkSurface(c *ui.Context, colors theme.Palette) {
 		ui.Box(c).Size(64, 64).Radius(18).Background(c.Theme().Surface).Children(func() {
 			ui.Icon(c, iconTerminal).FontSize(28).TextColor(c.Theme().Accent)
 		})
-		ui.Text(c, "Open a host to begin").FontSize(22).Bold()
-		ui.Text(c, "Native sessions and SFTP will appear here.").TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
-		if ui.PrimaryButton(c, "New Local Terminal").Clicked() {
+		ui.Text(c, a.T("Open a host to begin")).FontSize(22).Bold()
+		ui.Text(c, a.T("Native sessions and SFTP will appear here.")).TextColor(c.Theme().TextMuted).TextAlign(ui.Center)
+		if ui.PrimaryButton(c, a.T("New Local Terminal")).Clicked() {
 			a.OpenLocalTerminal()
 		}
 	})
@@ -937,16 +947,16 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		ui.Row(c).Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, session.Title).Bold()
-			ui.Badge(c, session.StatusLabel())
+			ui.Badge(c, a.sessionStatusLabel(session))
 			ui.Spacer(c)
 			if compact {
-				if ui.ButtonBase(c).Label("Split "+session.Title+" right").Padding(2, 6).Radius(4).Children(func() {
-					ui.Text(c, "Split →").FontSize(10)
+				if ui.ButtonBase(c).Label(a.T("Split %s right", session.Title)).Padding(2, 6).Radius(4).Children(func() {
+					ui.Text(c, a.T("Split →")).FontSize(10)
 				}).Clicked() {
 					a.SplitSession(session.ID, domain.SplitVertical)
 				}
-				if ui.ButtonBase(c).Label("Split "+session.Title+" down").Padding(2, 6).Radius(4).Children(func() {
-					ui.Text(c, "Split ↓").FontSize(10)
+				if ui.ButtonBase(c).Label(a.T("Split %s down", session.Title)).Padding(2, 6).Radius(4).Children(func() {
+					ui.Text(c, a.T("Split ↓")).FontSize(10)
 				}).Clicked() {
 					a.SplitSession(session.ID, domain.SplitHorizontal)
 				}
@@ -963,10 +973,10 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			ui.Column(c).Fill().Center().Children(func() {
 				ui.Icon(c, iconTerminal).FontSize(24).TextColor(c.Theme().TextMuted)
 				if session.Error != "" {
-					ui.Text(c, "Connection failed").Bold()
-					ui.Text(c, session.Error).TextColor(c.Theme().Danger).TextAlign(ui.Center).MaxWidth(560)
+					ui.Text(c, a.T("Connection failed")).Bold()
+					ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).TextAlign(ui.Center).MaxWidth(560)
 				} else {
-					ui.Text(c, "Connecting...").TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("Connecting...")).TextColor(c.Theme().TextMuted)
 				}
 			})
 			return
@@ -993,34 +1003,34 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 				}
 			}
 			chosen := len(parts) - 1
-			crumb := ui.Breadcrumbs(c, parts, &chosen).Label("Remote path").Grow(1)
+			crumb := ui.Breadcrumbs(c, parts, &chosen).Label(a.T("Remote path")).Grow(1)
 			if crumb.Changed() {
 				a.loadSFTP(breadcrumbPath(parts, chosen))
 			}
-			if ui.Button(c, "Refresh").Clicked() {
+			if ui.Button(c, a.T("Refresh")).Clicked() {
 				a.SFTPRefresh()
 			}
-			if ui.Button(c, "Upload").Clicked() {
+			if ui.Button(c, a.T("Upload")).Clicked() {
 				a.SFTPUpload()
 			}
-			if ui.Button(c, "Folder").Clicked() {
+			if ui.Button(c, a.T("Folder")).Clicked() {
 				a.SFTPUploadFolder()
 			}
-			if ui.Button(c, "Up").Clicked() {
+			if ui.Button(c, a.T("Up")).Clicked() {
 				a.SFTPUp()
 			}
-			if ui.Button(c, "Close").Clicked() {
+			if ui.Button(c, a.T("Close")).Clicked() {
 				a.CloseSFTP()
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
 		ui.Row(c).Padding(4, 14).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Textf(c, "%d entries", len(a.sftpEntries)).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(c, a.T("%d entries", len(a.sftpEntries))).FontSize(11).TextColor(c.Theme().TextMuted)
 			if a.sftpNotice != "" {
 				ui.Text(c, a.sftpNotice).FontSize(11).TextColor(c.Theme().Success)
 			}
 			if a.sftpError != "" {
-				ui.Text(c, a.sftpError).FontSize(11).TextColor(c.Theme().Danger).SingleLine()
+				ui.Text(c, a.T(a.sftpError)).FontSize(11).TextColor(c.Theme().Danger).SingleLine()
 			}
 			ui.Spacer(c)
 			if a.sftpSelected != "" {
@@ -1030,14 +1040,14 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 		ui.Divider(c).Background(c.Theme().Border)
 		if a.sftpLoading {
 			ui.Column(c).Fill().Center().Children(func() {
-				ui.Text(c, "Loading directory...").TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T("Loading directory...")).TextColor(c.Theme().TextMuted)
 			})
 			return
 		}
 		if a.sftpError != "" && len(a.sftpEntries) == 0 {
 			ui.Column(c).Fill().Center().Padding(24).Children(func() {
-				ui.Text(c, "SFTP failed").Bold()
-				ui.Text(c, a.sftpError).TextColor(c.Theme().Danger).TextAlign(ui.Center)
+				ui.Text(c, a.T("SFTP failed")).Bold()
+				ui.Text(c, a.T(a.sftpError)).TextColor(c.Theme().Danger).TextAlign(ui.Center)
 			})
 			return
 		}
@@ -1046,8 +1056,8 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 				ui.Column(c).WidthPercent(100).AlignItems(ui.Start).Justify(ui.Start).Gap(1).Children(func() {
 					if len(a.sftpEntries) == 0 {
 						ui.Column(c).FillWidth().Padding(32).Gap(6).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, "This directory is empty").Bold()
-							ui.Text(c, "Upload a file to get started.").FontSize(12).TextColor(c.Theme().TextMuted)
+							ui.Text(c, a.T("This directory is empty")).Bold()
+							ui.Text(c, a.T("Upload a file to get started.")).FontSize(12).TextColor(c.Theme().TextMuted)
 						})
 						return
 					}
@@ -1072,12 +1082,12 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 						})
 						row.ContextMenu(func(m *ui.Menu) {
 							if entry.Dir {
-								if m.Item("Download folder").Chosen() {
+								if m.Item(a.T("Download folder")).Chosen() {
 									a.sftpSelected = entry.Path
 									a.sftpSelectedDir = true
 									a.SFTPDownload()
 								}
-							} else if m.Item("Download").Chosen() {
+							} else if m.Item(a.T("Download")).Chosen() {
 								a.sftpSelected = entry.Path
 								a.sftpSelectedDir = false
 								a.SFTPDownload()
@@ -1093,14 +1103,14 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 			ui.Scroll(c).Grow(1).Padding(14).Children(func() {
 				if a.sftpSelected == "" {
 					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, "No file selected").Bold()
-						ui.Text(c, "Choose a file to preview it here.").FontSize(12).TextColor(c.Theme().TextMuted)
+						ui.Text(c, a.T("No file selected")).Bold()
+						ui.Text(c, a.T("Choose a file to preview it here.")).FontSize(12).TextColor(c.Theme().TextMuted)
 					})
 					return
 				}
 				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, path.Base(a.sftpSelected)).FontSize(12).Bold().SingleLine().Grow(1)
-					if ui.Button(c, "Download").Clicked() {
+					if ui.Button(c, a.T("Download")).Clicked() {
 						a.SFTPDownload()
 					}
 				})
@@ -1112,10 +1122,10 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 		if len(transfers) > 0 {
 			ui.Divider(c).Background(c.Theme().Border)
 			ui.Row(c).Padding(5, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Transfers").FontSize(11).Bold()
+				ui.Text(c, a.T("Transfers")).FontSize(11).Bold()
 				ui.Spacer(c)
-				if ui.ButtonBase(c).Label("Clear finished transfers").Padding(3, 8).Radius(5).Children(func() {
-					ui.Text(c, "Clear finished").FontSize(11)
+				if ui.ButtonBase(c).Label(a.T("Clear finished transfers")).Padding(3, 8).Radius(5).Children(func() {
+					ui.Text(c, a.T("Clear finished")).FontSize(11)
 				}).Clicked() {
 					a.ClearFinishedTransfers()
 				}
@@ -1131,16 +1141,16 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 							if transfer.Status == domain.TransferFailed && transfer.Error != "" {
 								status = "Failed"
 							}
-							ui.Text(c, status).FontSize(11).TextColor(transferColor(c, transfer.Status)).Width(58)
+							ui.Text(c, a.T(status)).FontSize(11).TextColor(transferColor(c, transfer.Status)).Width(58)
 							if transfer.Active() {
-								if ui.ButtonBase(c).Label("Cancel "+transfer.Label()).Size(22, 22).Radius(4).Children(func() {
+								if ui.ButtonBase(c).Label(a.T("Cancel %s", transfer.Label())).Size(22, 22).Radius(4).Children(func() {
 									ui.Icon(c, iconClose).FontSize(10)
 								}).Clicked() {
 									a.CancelTransfer(transfer.ID)
 								}
 							} else if transfer.Retryable() {
-								if ui.ButtonBase(c).Label("Retry "+transfer.Label()).Size(26, 22).Radius(4).Children(func() {
-									ui.Text(c, "Retry").FontSize(10)
+								if ui.ButtonBase(c).Label(a.T("Retry %s", transfer.Label())).Size(26, 22).Radius(4).Children(func() {
+									ui.Text(c, a.T("Retry")).FontSize(10)
 								}).Clicked() {
 									a.RetryTransfer(transfer.ID)
 								}
@@ -1198,16 +1208,16 @@ func formatBytes(size int64) string {
 
 func (a *App) statusBar(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Height(26).Padding(0, 10).Background(colors.Status).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "Native preview").FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Text(c, a.T("Native preview")).FontSize(11).TextColor(c.Theme().TextMuted)
 		ui.Spacer(c)
 		if session, ok := a.activeSession(); ok {
-			if ui.ButtonBase(c).Label("Split right").Padding(2, 6).Radius(4).Children(func() {
-				ui.Text(c, "Split →").FontSize(11)
+			if ui.ButtonBase(c).Label(a.T("Split right")).Padding(2, 6).Radius(4).Children(func() {
+				ui.Text(c, a.T("Split →")).FontSize(11)
 			}).Clicked() {
 				a.SplitSession(session.ID, domain.SplitVertical)
 			}
-			if ui.ButtonBase(c).Label("Split down").Padding(2, 6).Radius(4).Children(func() {
-				ui.Text(c, "Split ↓").FontSize(11)
+			if ui.ButtonBase(c).Label(a.T("Split down")).Padding(2, 6).Radius(4).Children(func() {
+				ui.Text(c, a.T("Split ↓")).FontSize(11)
 			}).Clicked() {
 				a.SplitSession(session.ID, domain.SplitHorizontal)
 			}
@@ -1215,8 +1225,8 @@ func (a *App) statusBar(c *ui.Context, colors theme.Palette) {
 			if a.MonitorOpen() {
 				labelMonitor = "Hide monitor"
 			}
-			if ui.ButtonBase(c).Label(labelMonitor).Padding(2, 6).Radius(4).Children(func() {
-				ui.Text(c, labelMonitor).FontSize(11)
+			if ui.ButtonBase(c).Label(a.T(labelMonitor)).Padding(2, 6).Radius(4).Children(func() {
+				ui.Text(c, a.T(labelMonitor)).FontSize(11)
 			}).Clicked() {
 				a.ToggleMonitor()
 			}
@@ -1225,35 +1235,35 @@ func (a *App) statusBar(c *ui.Context, colors theme.Palette) {
 		if a.AIOpen() {
 			label = "Hide AI"
 		}
-		if ui.ButtonBase(c).Label(label).Padding(2, 6).Radius(4).Children(func() {
-			ui.Text(c, label).FontSize(11)
+		if ui.ButtonBase(c).Label(a.T(label)).Padding(2, 6).Radius(4).Children(func() {
+			ui.Text(c, a.T(label)).FontSize(11)
 		}).Clicked() {
 			a.ToggleAI()
 		}
 		if a.saveErr != nil {
-			ui.Text(c, "State not saved").FontSize(11).TextColor(c.Theme().Danger).Tooltip(a.saveErr.Error())
+			ui.Text(c, a.T("State not saved")).FontSize(11).TextColor(c.Theme().Danger).Tooltip(a.saveErr.Error())
 		}
-		if a.notice != "" {
-			ui.Text(c, a.notice).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+		if !a.notice.Empty() {
+			ui.Text(c, a.notice.Text(a.Locale())).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 		}
 		ui.Spacer(c)
-		ui.Textf(c, "%d hosts", len(a.VisibleHosts())).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Text(c, a.T("%d hosts", len(a.VisibleHosts()))).FontSize(11).TextColor(c.Theme().TextMuted)
 	})
 }
 
 func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
 	ui.Column(c).Width(360).Background(colors.PanelRaised).Children(func() {
 		ui.Row(c).Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "AI Agent").Bold()
+			ui.Text(c, a.T("AI Agent")).Bold()
 			ui.Spacer(c)
-			if ui.ButtonBase(c).Label("Clear AI conversation").Size(24, 24).Radius(5).Children(func() {
-				ui.Text(c, "Clear").FontSize(10)
+			if ui.ButtonBase(c).Label(a.T("Clear AI conversation")).Size(24, 24).Radius(5).Children(func() {
+				ui.Text(c, a.T("Clear")).FontSize(10)
 			}).Clicked() {
 				a.aiMu.Lock()
 				a.aiMessages = nil
 				a.aiMu.Unlock()
 			}
-			if ui.ButtonBase(c).Label("Close AI").Size(24, 24).Radius(5).Children(func() {
+			if ui.ButtonBase(c).Label(a.T("Close AI")).Size(24, 24).Radius(5).Children(func() {
 				ui.Icon(c, iconClose).FontSize(11)
 			}).Clicked() {
 				a.ToggleAI()
@@ -1264,7 +1274,7 @@ func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
 			ui.Column(c).Gap(8).Children(func() {
 				messages := a.AIMessages()
 				if len(messages) == 0 {
-					ui.Text(c, "Ask about the open host, terminal output or SFTP files.").FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("Ask about the open host, terminal output or SFTP files.")).FontSize(12).TextColor(c.Theme().TextMuted)
 				}
 				for _, message := range messages {
 					switch message.Role {
@@ -1275,12 +1285,12 @@ func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
 					case "assistant":
 						if strings.TrimSpace(message.Content) != "" {
 							ui.Column(c).FillWidth().Children(func() {
-								ui.Text(c, "Agent").FontSize(10).Bold().TextColor(c.Theme().Accent)
+								ui.Text(c, a.T("Agent")).FontSize(10).Bold().TextColor(c.Theme().Accent)
 								ui.Text(c, message.Content).FontSize(12).Selectable()
 							})
 						}
 						for _, call := range message.ToolCalls {
-							ui.Text(c, "tool: "+call.Function.Name).FontSize(10).TextColor(c.Theme().TextMuted)
+							ui.Text(c, a.T("tool: %s", call.Function.Name)).FontSize(10).TextColor(c.Theme().TextMuted)
 						}
 					case "tool":
 						content := message.Content
@@ -1294,18 +1304,18 @@ func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
 		})
 		ui.Divider(c).Background(c.Theme().Border)
 		ui.Column(c).Padding(10).Gap(6).Children(func() {
-			ui.TextArea(c, &a.aiPrompt).Label("AI prompt").Lines(2, 5).Placeholder("Ask the agent...")
+			ui.TextArea(c, &a.aiPrompt).Label(a.T("AI prompt")).Lines(2, 5).Placeholder(a.T("Ask the agent..."))
 			ui.Row(c).Gap(6).Children(func() {
 				if a.AIRunning() {
-					if ui.Button(c, "Stop").Clicked() {
+					if ui.Button(c, a.T("Stop")).Clicked() {
 						a.StopAIAgent()
 					}
-				} else if ui.PrimaryButton(c, "Send").Clicked() {
+				} else if ui.PrimaryButton(c, a.T("Send")).Clicked() {
 					a.SendAIPrompt()
 				}
 				ui.Spacer(c)
 				if a.Settings.AIAPIKey == "" {
-					ui.Text(c, "Configure AI in Settings").FontSize(10).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("Configure AI in Settings")).FontSize(10).TextColor(c.Theme().TextMuted)
 				}
 			})
 		})
@@ -1315,9 +1325,9 @@ func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
 func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
 	ui.Column(c).Width(320).Background(colors.PanelRaised).Children(func() {
 		ui.Row(c).Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Monitor").Bold()
+			ui.Text(c, a.T("Monitor")).Bold()
 			ui.Spacer(c)
-			if ui.ButtonBase(c).Label("Close monitor").Size(24, 24).Radius(5).Children(func() {
+			if ui.ButtonBase(c).Label(a.T("Close monitor")).Size(24, 24).Radius(5).Children(func() {
 				ui.Icon(c, iconClose).FontSize(11)
 			}).Clicked() {
 				a.ToggleMonitor()
@@ -1328,12 +1338,16 @@ func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
 			ui.Column(c).Gap(12).Children(func() {
 				rows := a.MonitorRows(a.Active)
 				if len(rows) == 0 {
-					ui.Text(c, "Collecting metrics...").FontSize(11).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("Collecting metrics...")).FontSize(11).TextColor(c.Theme().TextMuted)
 				}
 				for _, row := range rows {
 					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						ui.Text(c, row.Title).FontSize(11).Bold().TextColor(c.Theme().Accent)
-						ui.Text(c, row.Text).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).Selectable()
+						ui.Text(c, a.T(row.Title)).FontSize(11).Bold().TextColor(c.Theme().Accent)
+						text := row.Text
+						if row.Notice {
+							text = a.T(text)
+						}
+						ui.Text(c, text).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).Selectable()
 					})
 				}
 			})

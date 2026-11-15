@@ -19,6 +19,7 @@ Node.js。`docs/archive/` 和 `docs/research/` 中的旧方案、Skills 和 HTML
 | 原生窗口、菜单、托盘、深链 | `main.go`、`internal/app/deeplink.go` | View/深链测试、窗口冒烟 |
 | 三平台统一的融合标题栏 | `internal/app/window.go`、`internal/app/view.go` | 固定启用、旧配置兼容、原生交互与预留区快照测试；见 [标题栏说明](title-bar.md) |
 | 主机、密钥、片段、设置和导入 | `internal/domain`、`internal/app`、`internal/store` | Domain/Store/View 测试 |
+| 英文和简体中文、系统语言匹配、即时切换和持久化 | `internal/i18n`、`internal/app/i18n.go`、`main.go` | 资源和格式一致性、配置兼容、原生切换、状态更新及中文快照；见 [国际化说明](i18n.md) |
 | SSH、本地终端、Telnet、Serial | `internal/transport`、`internal/app/app.go` | 本地协议服务器、模拟串口和终端测试 |
 | Mosh、ET | `internal/transport/external` | 命令构造与依赖缺失测试；需系统客户端 |
 | 分屏、比例调整和恢复 | `internal/domain/pane.go`、`internal/app/view.go` | 拖拽、键盘、比例持久化、旧布局兼容和损坏布局回退测试 |

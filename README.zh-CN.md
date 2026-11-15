@@ -29,6 +29,11 @@ Electron、React、Vite、xterm.js 和 HTML 界面已从应用运行架构中移
 - 令牌保护的本机 CLI、控制桥和 MCP stdio 适配
 - MyGo 安装包和更新清单、原子 JSON 存储、主机/密钥/片段/转发/设置管理
 - 明暗主题、无障碍支持和 `ui.NewTester` 原生界面测试
+- 英文与简体中文界面，支持跟随系统、即时切换和保存语言偏好
+
+在 **Settings → Language** 的下拉框中选择 **简体中文** 即可切换。
+中文界面入口为 **设置 → 语言**。实现与翻译维护见
+[原生界面国际化](docs/features/i18n.md)。
 
 Mosh/ET 需要在系统 PATH 中安装对应客户端。插件视图当前支持行、列、文本和按钮。
 插件安装与开发见 [WASM 插件指南](docs/features/wasm-plugins.md)。

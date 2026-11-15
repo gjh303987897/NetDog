@@ -23,6 +23,29 @@ func TestDefaultSettings(t *testing.T) {
 	}
 }
 
+func TestLanguageNormalization(t *testing.T) {
+	for input, want := range map[string]string{
+		"": LanguageSystem, "system": LanguageSystem, "unknown": LanguageSystem,
+		"en": LanguageEnglish, "en-US": LanguageEnglish, "EN_gb": LanguageEnglish,
+		"zh": LanguageChinese, "zh-CN": LanguageChinese, " zh_Hans ": LanguageChinese,
+		"zh-SG": LanguageChinese, "zh-Hans-CN": LanguageChinese,
+		"zh-TW": LanguageSystem, "zh-Hant": LanguageSystem,
+	} {
+		got := NormalizeSettings(Settings{Language: input})
+		if got.Language != want {
+			t.Errorf("language %q normalized to %q, want %q", input, got.Language, want)
+		}
+	}
+	var legacy Settings
+	if err := json.Unmarshal([]byte(`{"themeMode":"dark","terminalFontSize":16}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	legacy = NormalizeSettings(legacy)
+	if legacy.Language != LanguageSystem || legacy.ThemeMode != ThemeDark || legacy.TerminalFontSize != 16 {
+		t.Fatal("old settings lost values when adding language")
+	}
+}
+
 func TestSettingsIgnoreLegacyTitleBarMode(t *testing.T) {
 	for _, mode := range []string{"", "auto", "system", "integrated", "unknown"} {
 		t.Run(mode, func(t *testing.T) {

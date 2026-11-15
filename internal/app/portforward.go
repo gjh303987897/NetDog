@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/i18n"
 	sshTransport "netcatty/internal/transport/ssh"
 )
 
@@ -39,9 +40,9 @@ func (a *App) PortStatus(id string) string {
 	a.portMu.Lock()
 	defer a.portMu.Unlock()
 	if message := a.portErrors[id]; message != "" {
-		return message
+		return a.T(message)
 	}
-	return a.portStatus[id]
+	return a.portStatus[id].Text(a.Locale())
 }
 
 // PortFailed reports whether the forward's last start attempt failed.
@@ -89,7 +90,7 @@ func (a *App) StartPortForward(id string) {
 	}
 
 	a.portMu.Lock()
-	a.portStatus[id] = "Connecting..."
+	a.portStatus[id] = i18n.M("Connecting...")
 	delete(a.portErrors, id)
 	a.portMu.Unlock()
 	a.refresh()
@@ -115,7 +116,7 @@ func (a *App) StartPortForward(id string) {
 		runtime := &portRuntime{listener: listener, client: client}
 		a.portMu.Lock()
 		a.portRuns[id] = runtime
-		a.portStatus[id] = fmt.Sprintf("Listening on 127.0.0.1:%d", forward.LocalPort)
+		a.portStatus[id] = i18n.M("Listening on 127.0.0.1:%d", forward.LocalPort)
 		a.portMu.Unlock()
 		a.refresh()
 
@@ -125,7 +126,7 @@ func (a *App) StartPortForward(id string) {
 			stillCurrent := a.portRuns[id] == runtime
 			if stillCurrent {
 				delete(a.portRuns, id)
-				a.portStatus[id] = "Disconnected"
+				a.portStatus[id] = i18n.M("Disconnected")
 			}
 			a.portMu.Unlock()
 			_ = listener.Close()
@@ -151,7 +152,7 @@ func (a *App) StopPortForward(id string) {
 	delete(a.portRuns, id)
 	delete(a.portErrors, id)
 	if runtime != nil {
-		a.portStatus[id] = "Stopped"
+		a.portStatus[id] = i18n.M("Stopped")
 	}
 	a.portMu.Unlock()
 	if runtime != nil {
@@ -177,7 +178,7 @@ func (a *App) StopAllPortForwards() {
 func (a *App) setPortError(id string, err error) {
 	a.portMu.Lock()
 	a.portErrors[id] = err.Error()
-	a.portStatus[id] = ""
+	delete(a.portStatus, id)
 	a.portMu.Unlock()
 	a.refresh()
 }

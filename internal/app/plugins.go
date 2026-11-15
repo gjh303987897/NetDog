@@ -1,12 +1,12 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/egoist/mygo"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/i18n"
 	"netcatty/internal/plugins"
 )
 
@@ -23,11 +23,11 @@ func (a *App) ChoosePluginPackage() {
 	if a.Plugins == nil || a.pluginBusy {
 		return
 	}
-	a.pluginBusy, a.pluginError, a.pluginNotice = true, "", ""
+	a.pluginBusy, a.pluginError, a.pluginNotice = true, "", i18n.Message{}
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent: a.Window, Title: "Install WASM plugin",
-			Filters: []mygo.FileFilter{{Name: "Netcatty plugin package", Extensions: []string{"netcatty-plugin", "zip"}}},
+			Parent: a.Window, Title: a.T("Install WASM plugin"),
+			Filters: []mygo.FileFilter{{Name: a.T("Netcatty plugin package"), Extensions: []string{"netcatty-plugin", "zip"}}},
 		})
 		if err != nil || len(paths) == 0 {
 			a.update(func() { a.pluginBusy = false; a.pluginResult(err) })
@@ -58,7 +58,7 @@ func (a *App) InstallPluginPackage() {
 			if err == nil {
 				a.pluginCandidate, a.pluginInstallPath = nil, ""
 				a.pluginQuery, a.pluginFilter, a.pluginDetailsID = "", 0, p.ID
-				a.pluginNotice = p.DisplayName() + " installed. Review permissions, then enable and start it."
+				a.pluginNotice = i18n.M("%s installed. Review permissions, then enable and start it.", p.DisplayName())
 			}
 		})
 	}()
@@ -146,7 +146,7 @@ func (a *App) UninstallPlugin(id string) {
 				if a.pluginDetailsID == id {
 					a.pluginDetailsID = ""
 				}
-				a.pluginNotice = fmt.Sprintf("%s uninstalled. Its private data is retained for reinstallation.", id)
+				a.pluginNotice = i18n.M("%s uninstalled. Its private data is retained for reinstallation.", id)
 			}
 		})
 	}()

@@ -44,11 +44,17 @@ func TestWriteSnapshots(t *testing.T) {
 		bar      ui.TitleBar
 		tabs     int
 		width    int
+		height   int
+		language string
 	}{
 		{name: "shell-light.png"},
 		{name: "shell-dark.png", dark: true},
 		{name: "first-launch-light.png", empty: true},
 		{name: "first-launch-dark.png", empty: true, dark: true},
+		{name: "first-launch-zh-light.png", empty: true, language: domain.LanguageChinese},
+		{name: "first-launch-zh-dark.png", empty: true, dark: true, language: domain.LanguageChinese},
+		{name: "settings-zh-narrow.png", section: SectionSettings, language: domain.LanguageChinese, width: 860, height: 560},
+		{name: "plugins-zh-dark.png", section: SectionPlugins, language: domain.LanguageChinese, dark: true, wasm: true, list: true},
 		{name: "session-dark.png", dark: true, open: true},
 		{name: "settings-light.png", section: SectionSettings},
 		{name: "settings-with-terminal-light.png", section: SectionSettings, open: true},
@@ -82,6 +88,10 @@ func TestWriteSnapshots(t *testing.T) {
 		app := newTestApp()
 		if tc.empty {
 			app = New()
+		}
+		if tc.language != "" {
+			app.Settings.Language = tc.language
+			app.ApplyLanguage()
 		}
 		app.Dark = tc.dark
 		if tc.titleBar != "" {
@@ -218,7 +228,11 @@ func TestWriteSnapshots(t *testing.T) {
 		if width == 0 {
 			width = 1180
 		}
-		tt := ui.NewTesterWith(app.View, width, 760, ui.TesterOptions{Dark: tc.dark})
+		height := tc.height
+		if height == 0 {
+			height = 760
+		}
+		tt := ui.NewTesterWith(app.View, width, height, ui.TesterOptions{Dark: tc.dark})
 		tt.SetTitleBar(tc.bar)
 		tt.Frame()
 		tt.Frame()

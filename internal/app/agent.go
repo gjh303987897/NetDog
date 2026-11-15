@@ -134,9 +134,9 @@ func (a *App) runAgentTurn(stop chan struct{}) {
 		if err != nil {
 			a.finishAIMessage(ai.Message{})
 			if ctx.Err() != nil {
-				a.appendAIMessage(ai.Message{Role: "assistant", Content: "Stopped."})
+				a.appendAIMessage(ai.Message{Role: "assistant", Content: a.T("Stopped.")})
 			} else {
-				a.appendAIMessage(ai.Message{Role: "assistant", Content: "Error: " + err.Error()})
+				a.appendAIMessage(ai.Message{Role: "assistant", Content: a.T("Error: %s", err.Error())})
 			}
 			return
 		}
@@ -149,7 +149,7 @@ func (a *App) runAgentTurn(stop chan struct{}) {
 			a.appendAIMessage(ai.Message{Role: "tool", ToolCallID: call.ID, Content: result})
 		}
 	}
-	a.appendAIMessage(ai.Message{Role: "assistant", Content: "Stopped after the tool round limit."})
+	a.appendAIMessage(ai.Message{Role: "assistant", Content: a.T("Stopped after the tool round limit.")})
 }
 
 func (a *App) agentMessages() []ai.Message {
@@ -256,9 +256,9 @@ func (a *App) executeAgentTool(call ai.ToolCall) string {
 			result, err := mygo.Dialog.Message(mygo.MessageOptions{
 				Parent:  a.Window,
 				Type:    mygo.MessageQuestion,
-				Title:   "AI wants to send terminal input",
+				Title:   a.T("AI wants to send terminal input"),
 				Message: text,
-				Buttons: []string{"Send", "Cancel"},
+				Buttons: []string{a.T("Send"), a.T("Cancel")},
 			})
 			if err != nil || result.Button != 0 {
 				return "canceled by user"
