@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -13,82 +14,67 @@ import (
 
 func TestWindowTitleBarOptions(t *testing.T) {
 	for _, platform := range []string{"linux", "darwin", "windows"} {
-		for _, mode := range []domain.TitleBarMode{domain.TitleBarAuto, domain.TitleBarSystem, domain.TitleBarIntegrated} {
-			t.Run(platform+"/"+string(mode), func(t *testing.T) {
-				app := New()
-				app.Settings.TitleBarMode = mode
-				opts := app.WindowOptions(platform)
-				want := mygo.TitleBarDefault
-				integrated := mode == domain.TitleBarIntegrated || (mode == domain.TitleBarAuto && platform != "linux")
-				if integrated {
-					want = mygo.TitleBarHidden
-					if platform == "darwin" {
-						want = mygo.TitleBarHiddenInset
-					}
-				}
-				if opts.TitleBarStyle != want || opts.Frameless || opts.HideWindowButtons {
-					t.Fatalf("style=%q frameless=%v hideButtons=%v", opts.TitleBarStyle, opts.Frameless, opts.HideWindowButtons)
-				}
-				if integrated && opts.TitleBarHeight != integratedTitleBarHeight {
-					t.Fatalf("title bar height = %d", opts.TitleBarHeight)
-				}
-				if opts.Content == nil || app.integratedTitleBar() != integrated || app.titleBarRestartNeeded() {
-					t.Fatal("startup window and view modes disagree")
-				}
-			})
-		}
+		t.Run(platform, func(t *testing.T) {
+			app := New()
+			opts := app.WindowOptions(platform)
+			want := mygo.TitleBarHidden
+			if platform == "darwin" {
+				want = mygo.TitleBarHiddenInset
+			}
+			if opts.TitleBarStyle != want || opts.Frameless || opts.HideWindowButtons {
+				t.Fatalf("style=%q frameless=%v hideButtons=%v", opts.TitleBarStyle, opts.Frameless, opts.HideWindowButtons)
+			}
+			if opts.TitleBarHeight != integratedTitleBarHeight || opts.Content == nil {
+				t.Fatal("custom title bar configuration is missing")
+			}
+			tt := ui.NewTester(app.View, 1180, 760)
+			if _, ok := tt.Find("Window title bar"); !ok {
+				t.Fatal("custom title bar is missing from the default shell")
+			}
+		})
 	}
 }
 
-func TestTitleBarSettingAppliesAfterRestart(t *testing.T) {
+func TestLegacyTitleBarPreferenceCannotRestoreSystemTitleBar(t *testing.T) {
 	for _, platform := range []string{"linux", "darwin", "windows"} {
-		t.Run(platform, func(t *testing.T) {
-			app := New()
-			app.WindowOptions(platform)
-			s, err := store.Open(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			app.store = s
-			wasIntegrated := app.integratedTitleBar()
-			tt := ui.NewTester(app.View, 1180, 760)
-			if err := tt.Click("Settings"); err != nil {
-				t.Fatal(err)
-			}
-			target := "Integrated"
-			wantMode := domain.TitleBarIntegrated
-			if wasIntegrated {
-				target, wantMode = "System", domain.TitleBarSystem
-			}
-			if err := tt.Click("Title bar style"); err != nil {
-				t.Fatal(err)
-			}
-			if err := tt.Click(target); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			if app.Settings.TitleBarMode != wantMode || !app.titleBarRestartNeeded() {
-				t.Fatalf("setting=%s pending=%v", app.Settings.TitleBarMode, app.titleBarRestartNeeded())
-			}
-			if app.integratedTitleBar() != wasIntegrated || !tt.HasText("Restart Netcatty to apply the title bar style.") {
-				t.Fatal("settings changed active decorations or omitted the restart hint")
-			}
-			loaded, found, err := s.Load()
-			if err != nil || !found || loaded.Settings.TitleBarMode != wantMode {
-				t.Fatalf("preference was not saved: found=%v err=%v mode=%s", found, err, loaded.Settings.TitleBarMode)
-			}
-			restarted := New()
-			restarted.Settings = loaded.Settings
-			restarted.WindowOptions(platform)
-			if restarted.integratedTitleBar() == wasIntegrated || restarted.titleBarRestartNeeded() {
-				t.Fatal("saved style did not take effect on the next window")
-			}
-			// Auto and its equivalent explicit style need no restart.
-			app.Settings.TitleBarMode = app.activeTitleBar
-			if app.titleBarRestartNeeded() {
-				t.Fatal("equivalent mode requires a restart")
-			}
-		})
+		for _, mode := range []string{"", "auto", "system", "integrated", "unknown"} {
+			t.Run(platform+"/"+mode, func(t *testing.T) {
+				s, err := store.Open(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				legacy := `{"version":3,"settings":{"titleBarMode":"` + mode + `","themeMode":"dark"}}`
+				if err := os.WriteFile(s.Path(), []byte(legacy), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				loaded, found, err := s.Load()
+				if err != nil || !found {
+					t.Fatalf("legacy vault: found=%v err=%v", found, err)
+				}
+				app := New()
+				app.Settings = loaded.Settings
+				opts := app.WindowOptions(platform)
+				if opts.TitleBarStyle != mygo.TitleBarHidden && opts.TitleBarStyle != mygo.TitleBarHiddenInset {
+					t.Fatal("legacy preference restored the system title bar")
+				}
+				if err := app.AttachStore(s); err != nil {
+					t.Fatal(err)
+				}
+				tt := ui.NewTester(app.View, 1180, 760)
+				if err := tt.Click("Settings"); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := tt.Find("Window title bar"); !ok {
+					t.Fatal("custom title bar disappeared after loading settings")
+				}
+				if _, ok := tt.Find("Title bar style"); ok || tt.HasText("Restart Netcatty to apply the title bar style.") {
+					t.Fatal("settings still offer a title bar style choice")
+				}
+				if !tt.HasText("Application behavior is stored in the native vault file.") || app.Settings.ThemeMode != domain.ThemeDark {
+					t.Fatal("other settings were not preserved")
+				}
+			})
+		}
 	}
 }
 
@@ -107,7 +93,6 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := New()
-			app.Settings.TitleBarMode = domain.TitleBarIntegrated
 			app.WindowOptions("linux")
 			app.Sessions = []domain.Session{
 				{ID: "a", Title: "First terminal", Status: domain.SessionConnecting},
@@ -134,7 +119,7 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 			if err := tt.Click("Settings"); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText("Title bar") {
+			if !tt.HasText("Application behavior is stored in the native vault file.") {
 				t.Fatal("management page is hidden by the terminal")
 			}
 			if err := tt.Click("Second terminal"); err != nil {
@@ -171,7 +156,6 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 
 func TestIntegratedTitleBarOverflow(t *testing.T) {
 	app := New()
-	app.Settings.TitleBarMode = domain.TitleBarIntegrated
 	app.WindowOptions("windows")
 	for i := range 20 {
 		app.Sessions = append(app.Sessions, domain.Session{

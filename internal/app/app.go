@@ -59,7 +59,6 @@ type App struct {
 	Ports           []domain.PortForward
 
 	windowPlatform     string
-	activeTitleBar     domain.TitleBarMode
 	windowButtonsTheme mygo.ThemeSource
 	revealedTab        string
 
@@ -148,7 +147,6 @@ func New() *App {
 		Section:        SectionHosts,
 		Settings:       domain.DefaultSettings(),
 		windowPlatform: runtime.GOOS,
-		activeTitleBar: domain.ResolveTitleBar(domain.TitleBarAuto, runtime.GOOS),
 		Keys: []domain.SSHKey{
 			{ID: "key-deploy", Label: "Deploy key", PublicKey: "ssh-ed25519 ... deploy@netcatty"},
 		},

@@ -29,9 +29,7 @@ func (a *App) shell(c *ui.Context) {
 	a.syncWindowButtonsTheme(dark)
 
 	ui.Column(c).Fill().Children(func() {
-		if a.integratedTitleBar() {
-			a.integratedHeader(c, colors)
-		}
+		a.integratedHeader(c, colors)
 		a.workspace(c, colors)
 	})
 }
@@ -41,9 +39,6 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 		a.sidebar(c, colors)
 		ui.Divider(c).Background(colors.SidebarLine)
 		ui.Column(c).Grow(1).Children(func() {
-			if !a.integratedTitleBar() {
-				a.workTabs(c, colors)
-			}
 			ui.Box(c).Grow(1).Children(func() {
 				ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 					ui.Box(c).Grow(1).Children(func() {
@@ -424,34 +419,6 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			if themeSelect.Changed() {
 				_ = a.persist()
 			}
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, "Title bar").FontSize(12).TextColor(c.Theme().TextMuted)
-				titleBar := "Auto"
-				switch a.Settings.TitleBarMode {
-				case domain.TitleBarSystem:
-					titleBar = "System"
-				case domain.TitleBarIntegrated:
-					titleBar = "Integrated"
-				}
-				if ui.Select(c, &titleBar, []string{"Auto", "System", "Integrated"}).Label("Title bar style").Changed() {
-					switch titleBar {
-					case "System":
-						a.Settings.TitleBarMode = domain.TitleBarSystem
-					case "Integrated":
-						a.Settings.TitleBarMode = domain.TitleBarIntegrated
-					default:
-						a.Settings.TitleBarMode = domain.TitleBarAuto
-					}
-					_ = a.persist()
-				}
-				ui.Text(c, "Auto: integrated on macOS and Windows; system on Linux.").
-					FontSize(11).TextColor(c.Theme().TextMuted)
-				ui.Text(c, "Integrated places terminal tabs in the title bar and keeps the native window buttons.").
-					FontSize(11).TextColor(c.Theme().TextMuted)
-				if a.titleBarRestartNeeded() {
-					ui.Text(c, "Restart Netcatty to apply the title bar style.").FontSize(11).TextColor(c.Theme().Accent)
-				}
-			})
 
 			ui.Text(c, "Connection").FontSize(13).Bold()
 			a.settingSwitch(c, "Verify SSH host keys", &a.Settings.VerifyHostKeys)
@@ -846,14 +813,6 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 		ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted)
 		ui.TextInput(c, value).Label(label).Placeholder(placeholder)
 	})
-}
-
-func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
-	ui.Row(c).Height(42).Background(colors.PanelRaised).AlignItems(ui.Center).Children(func() {
-		a.sessionTabs(c)
-		a.newTerminalButton(c)
-	})
-	ui.Divider(c).Background(c.Theme().Border)
 }
 
 func (a *App) sessionTabs(c *ui.Context) {

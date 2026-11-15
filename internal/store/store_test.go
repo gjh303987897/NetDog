@@ -76,30 +76,35 @@ func TestMissingFile(t *testing.T) {
 	}
 }
 
-func TestTitleBarPreference(t *testing.T) {
+func TestRetiredTitleBarPreference(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []domain.TitleBarMode{domain.TitleBarAuto, domain.TitleBarSystem, domain.TitleBarIntegrated} {
-		settings := domain.DefaultSettings()
-		settings.TitleBarMode = mode
-		if err := s.Save(State{Settings: settings}); err != nil {
+	// Existing vaults load without a schema bump. Old title bar preferences
+	// are ignored and disappear on save while other settings/data survive.
+	for _, mode := range []string{"", "auto", "system", "integrated", "future-mode"} {
+		legacy := `{"version":3,"hosts":[{"id":"one","label":"One","hostname":"one.example.net"}],"settings":{"titleBarMode":"` + mode + `","themeMode":"dark","terminalFontSize":16,"verifyHostKeys":true}}`
+		if err := os.WriteFile(s.Path(), []byte(legacy), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		loaded, found, err := s.Load()
-		if err != nil || !found || loaded.Settings.TitleBarMode != mode {
-			t.Fatalf("mode=%s loaded=%+v found=%v err=%v", mode, loaded.Settings, found, err)
-		}
-	}
-	// Version 3 is still valid; a new optional field needs no vault migration.
-	for _, settings := range []string{`{}`, `{"titleBarMode":"future-mode"}`} {
-		if err := os.WriteFile(s.Path(), []byte(`{"version":3,"settings":`+settings+`}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		loaded, found, err := s.Load()
-		if err != nil || !found || loaded.Settings.TitleBarMode != domain.TitleBarAuto {
+		if err != nil || !found || loaded.Settings.ThemeMode != domain.ThemeDark || loaded.Settings.TerminalFontSize != 16 || !loaded.Settings.VerifyHostKeys || len(loaded.Hosts) != 1 {
 			t.Fatalf("legacy loaded=%+v found=%v err=%v", loaded.Settings, found, err)
+		}
+		if err := s.Save(loaded); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(s.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "titleBarMode") {
+			t.Fatal("retired title bar preference was saved again")
+		}
+		reloaded, _, err := s.Load()
+		if err != nil || reloaded.Settings != loaded.Settings || len(reloaded.Hosts) != 1 || reloaded.Hosts[0].Label != "One" {
+			t.Fatalf("vault did not survive removal of the retired preference: %v", err)
 		}
 	}
 }

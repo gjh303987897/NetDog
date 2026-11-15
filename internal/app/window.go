@@ -4,48 +4,34 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
 	"netcatty/internal/theme"
 )
 
 const integratedTitleBarHeight = 44
 
-// WindowOptions captures the startup preference before the window is created.
-// Later settings changes take effect on the next launch so that native window
-// decorations and the content layout always use the same mode.
+// WindowOptions uses the application's title bar on every desktop platform.
+// Keep the native controls and frame so OS window management stays available.
 func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 	a.windowPlatform = platform
-	a.activeTitleBar = domain.ResolveTitleBar(a.Settings.TitleBarMode, platform)
 	opts := mygo.WindowOptions{
-		Title:         "Netcatty",
-		Width:         1180,
-		Height:        760,
-		MinWidth:      860,
-		MinHeight:     560,
-		StateKey:      "main",
-		Content:       ui.View(a.View),
-		TitleBarStyle: mygo.TitleBarDefault,
+		Title:          "Netcatty",
+		Width:          1180,
+		Height:         760,
+		MinWidth:       860,
+		MinHeight:      560,
+		StateKey:       "main",
+		Content:        ui.View(a.View),
+		TitleBarStyle:  mygo.TitleBarHidden,
+		TitleBarHeight: integratedTitleBarHeight,
 	}
-	if a.integratedTitleBar() {
-		opts.TitleBarStyle = mygo.TitleBarHidden
-		if platform == "darwin" {
-			opts.TitleBarStyle = mygo.TitleBarHiddenInset
-		}
-		opts.TitleBarHeight = integratedTitleBarHeight
+	if platform == "darwin" {
+		opts.TitleBarStyle = mygo.TitleBarHiddenInset
 	}
 	return opts
 }
 
-func (a *App) integratedTitleBar() bool {
-	return a.activeTitleBar == domain.TitleBarIntegrated
-}
-
-func (a *App) titleBarRestartNeeded() bool {
-	return domain.ResolveTitleBar(a.Settings.TitleBarMode, a.windowPlatform) != a.activeTitleBar
-}
-
 func (a *App) syncWindowButtonsTheme(dark bool) {
-	if a.Window == nil || !a.integratedTitleBar() || a.windowPlatform != "windows" {
+	if a.Window == nil || a.windowPlatform != "windows" {
 		return
 	}
 	source := mygo.ThemeLight
