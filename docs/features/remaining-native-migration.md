@@ -1,6 +1,6 @@
 # 原生迁移状态与发布验收
 
-更新日期：2026-11-14
+更新日期：2026-11-15
 
 ## 技术栈状态
 
@@ -25,7 +25,7 @@ Node.js。`docs/archive/` 和 `docs/research/` 中的旧方案、Skills 和 HTML
 | 凭据加密和旧密文迁移 | `internal/store/secrets.go`、`legacy*.go` | 加密存储、导入和迁移测试 |
 | Gist 同步、三方合并、历史恢复 | `internal/app/sync*.go`、`internal/sync` | 客户端、合并和历史存储测试 |
 | AI 流式输出和终端写入审批 | `internal/ai`、`internal/app/agent.go` | SSE 解析与工具测试；真实对话需端到端验收 |
-| 进程插件和原生树视图 | `internal/plugins`、`internal/app/pluginview.go` | 进程契约、视图校验和事件测试 |
+| WASM 安装包、授权、独立存储和原生面板；本地进程插件兼容 | `internal/plugins`、`internal/store/plugins.go`、`internal/app/plugins.go`、`sdk/plugin` | 真实 WASM/Go 示例、存储恢复、超时中断、权限拒绝、包校验及原生安装授权交互测试 |
 | SSH 监控 | `internal/app/monitor.go` | 原生视图快照；真实远端采样需验收 |
 | CLI、本机令牌桥和 MCP stdio | `internal/cli`、`internal/app/bridge.go`、`internal/mcp` | 本地接口与适配测试 |
 | 安装包、更新和签名配置 | `mygo.json`、`internal/app/update.go` | MyGo 打包、Linux 包依赖检查与窗口冒烟 |
@@ -54,7 +54,8 @@ Node.js。`docs/archive/` 和 `docs/research/` 中的旧方案、Skills 和 HTML
 原生技术栈迁移完成不代表旧版每项功能都已逐项达到相同体验。
 
 - Mosh/ET 需要 PATH 中的系统客户端，其认证和连接能力由对应客户端提供。
-- 插件 UI 当前支持 column、row、text 和 button；复杂资源和权限协议仍需扩展。
+- 插件 UI 当前支持 column、row、text 和 button；首版 WASM 只开放原生 UI 和
+  独立存储，无在线商店、发布者签名或自动更新。见 [WASM 插件指南](wasm-plugins.md)。
 - 真实 SSH 主机、串口设备、弱网重连、SFTP 大文件和中断恢复需环境集成测试。
 - AI 的审批、取消和工具多轮调用需真实服务与桌面交互验收。
 - macOS Developer ID、公证及 Windows 签名需要发布方的证书和凭据。
@@ -89,3 +90,17 @@ go run ./cmd/netcatty-maint package
 - DEB 依赖为 GTK 和 Ayatana，不包含 WebKitGTK；RPM/PKGBUILD 也声明托盘依赖。
 - 解包后的 amd64 应用在 Xvfb/DBus 中通过窗口启动检查；提供 Ayatana 库后，
   托盘初始化没有缺库降级。该检查不等同于真实桌面托盘交互或干净机安装验收。
+
+## WASM 插件验证记录（2026-11-15）
+
+- Extism Go SDK v1.7.1 / wazero v1.12.0 接入后，全量测试、竞态、vet、
+  格式、原生架构和 `git diff --check` 通过；`npm run build` 通过。
+- 真实编译 Go WASM 示例，覆盖安装、授权、原生面板、按钮事件、独立存储、
+  停止重启恢复和并发调用；验证 WASM trap/超时、启动取消和直接 HTTP 拒绝。
+- 包校验覆盖路径穿越、符号链接、大小写重复、包大小/数量、API 版本、
+  运行时、校验和及安装预览变更；原生安装、授权和卸载通过 `ui.NewTester`。
+- Linux/macOS/Windows 的 amd64/arm64 六目标均通过无 WebView 编译。
+- Linux amd64 的 DEB、RPM、tar.gz 和更新清单打包通过；打包后的应用使用
+  临时用户目录，在 Xvfb/DBus 中运行 8 秒，无启动崩溃。
+- 可安装计数器示例由 `cmd/netcatty-plugin` 生成。插件开发和当前分发、
+  沙箱及移动端限制见 [WASM 插件指南](wasm-plugins.md)。

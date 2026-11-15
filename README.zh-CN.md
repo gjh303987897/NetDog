@@ -23,7 +23,7 @@ Electron、React、Vite、xterm.js 和 HTML 界面已从应用运行架构中移
 - AES-GCM 凭据加密、旧版 `enc:v1` 密文迁移和 Vault 导入
 - 私有 GitHub Gist 同步、三方合并、保留本地凭据和历史恢复
 - OpenAI 兼容 AI 助手，支持流式输出、终端写入审批、主机/终端/SFTP 工具
-- 进程插件、宿主渲染的原生树视图和 JSON-RPC 事件
+- 可安装的 WASM 沙箱插件、显式权限、插件独立存储和原生面板，兼容受信任的本地进程插件
 - SSH 负载、内存、磁盘和进程监控面板
 - `netcatty://` 深链、托盘和签名更新
 - 令牌保护的本机 CLI、控制桥和 MCP stdio 适配
@@ -31,6 +31,7 @@ Electron、React、Vite、xterm.js 和 HTML 界面已从应用运行架构中移
 - 明暗主题、无障碍支持和 `ui.NewTester` 原生界面测试
 
 Mosh/ET 需要在系统 PATH 中安装对应客户端。插件视图当前支持行、列、文本和按钮。
+插件安装与开发见 [WASM 插件指南](docs/features/wasm-plugins.md)。
 真实平台签名、干净机安装和更新回滚仍需发布环境验证；参见
 [迁移状态与发布验收](docs/features/remaining-native-migration.md)。
 

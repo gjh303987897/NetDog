@@ -35,7 +35,9 @@ func (a *App) shell(c *ui.Context) {
 			ui.Box(c).Grow(1).Children(func() {
 				ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 					ui.Box(c).Grow(1).Children(func() {
-						if a.sftpOpen {
+						if a.Section == SectionPlugins {
+							a.pluginsPage(c, colors)
+						} else if a.sftpOpen {
 							a.sftpView(c, colors)
 						} else if a.hostEditor {
 							a.hostEditorView(c, colors)
@@ -244,80 +246,6 @@ func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 					if known.Matches(a.Query) {
 						a.vaultRow(c, known.Address(), known.KeyType, "Delete "+known.Address(), func() { a.DeleteKnownHost(known.ID) })
 					}
-				}
-			})
-		})
-	})
-}
-
-func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		a.pageHeader(c, "Plugins", "Process plugins with a JSON-RPC contract.", "Reload", func() {
-			if a.Plugins != nil {
-				_ = a.Plugins.Reload()
-			}
-			a.refresh()
-		})
-		if a.Plugins == nil {
-			ui.Column(c).Fill().Center().Children(func() {
-				ui.Text(c, "Plugin runtime is not attached").TextColor(c.Theme().TextMuted)
-			})
-			return
-		}
-		plugins := a.Plugins.List()
-		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
-			ui.Column(c).Gap(4).Children(func() {
-				if len(plugins) == 0 {
-					ui.Column(c).FillWidth().Padding(32).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "No plugins installed").Bold()
-						ui.Text(c, "Add a folder with plugin.json under the user plugin directory.").FontSize(12).TextColor(c.Theme().TextMuted)
-					})
-					return
-				}
-				for _, plugin := range plugins {
-					plugin := plugin
-					ui.Column(c).FillWidth().Padding(12).Gap(6).Radius(6).Background(c.Theme().Surface).Children(func() {
-						ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-							ui.Column(c).Grow(1).Children(func() {
-								ui.Text(c, plugin.DisplayName()).Bold().SingleLine()
-								detail := plugin.Description
-								if plugin.Version != "" {
-									detail = "v" + plugin.Version + " · " + detail
-								}
-								ui.Text(c, detail).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
-							})
-							ui.Text(c, a.Plugins.State(plugin.ID)).FontSize(11).TextColor(c.Theme().TextMuted)
-							enabled := plugin.Enabled
-							if ui.Switch(c, &enabled).Label("Enable " + plugin.DisplayName()).Changed() {
-								_ = a.Plugins.SetEnabled(plugin.ID, enabled)
-							}
-							if a.Plugins.State(plugin.ID) == "running" {
-								if ui.Button(c, "Stop").Clicked() {
-									a.Plugins.Stop(plugin.ID)
-									a.refresh()
-								}
-								if ui.Button(c, "View").Clicked() {
-									a.RefreshPluginView(plugin.ID)
-								}
-							} else if ui.Button(c, "Start").Disabled(!plugin.Enabled).Clicked() {
-								go func() {
-									_ = a.Plugins.Start(plugin.ID)
-									a.refresh()
-								}()
-							}
-						})
-						for _, line := range a.Plugins.Logs(plugin.ID) {
-							ui.Text(c, line).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).SingleLine()
-						}
-						if view := a.PluginView(plugin.ID); view != nil {
-							ui.Divider(c).Background(c.Theme().Border)
-							if view.Error != "" {
-								ui.Text(c, view.Error).FontSize(11).TextColor(c.Theme().Danger)
-							} else {
-								a.pluginViewNode(c, plugin.ID, view.Root, 0)
-							}
-						}
-					})
 				}
 			})
 		})
@@ -895,7 +823,7 @@ func (a *App) workTabs(c *ui.Context, colors theme.Palette) {
 				if session.RootID != "" {
 					continue
 				}
-				selected := activeRoot == session.ID
+				selected := activeRoot == session.ID && a.Section != SectionPlugins
 				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Padding(6, 9).Radius(6).FocusRingOffset(-2)
 				if selected {
 					tab.Background(c.Theme().Surface).Border(1, c.Theme().Border)

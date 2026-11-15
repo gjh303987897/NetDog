@@ -32,7 +32,8 @@ terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
 - private GitHub Gist sync with three-way merge, local credential preservation and revision restore
 - OpenAI-compatible AI agent with terminal, host and SFTP tools
 - streaming AI responses with terminal-write approval
-- host-rendered plugin tree views with JSON-RPC events
+- installable sandboxed WASM plugins, explicit permissions, private storage and
+  host-rendered native panels; trusted local process plugins remain compatible
 - SSH monitoring panel for load, memory, disk and processes
 - `netcatty://` deep links, tray integration and signed updates
 - token-protected local CLI for live hosts, terminals and SFTP
@@ -43,6 +44,8 @@ terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
 - host create/edit/delete plus keychain, snippets, known hosts, forwards and settings
 - light and dark Netcatty themes
 - accessibility and view tests through `ui.NewTester`
+
+See the [WASM plugin guide](docs/features/wasm-plugins.md) for installation and development.
 
 Mosh/ET require system clients. Plugin views currently support rows, columns,
 text and buttons. Platform signing, clean-machine installation and update

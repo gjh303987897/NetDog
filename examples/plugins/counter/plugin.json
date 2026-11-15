@@ -1,0 +1,11 @@
+{
+  "id": "org.netcatty.counter",
+  "name": "WASM Counter",
+  "version": "1.0.0",
+  "author": "Netcatty",
+  "description": "A native panel with a persistent counter, written in Go and executed as WASM.",
+  "runtime": "wasm",
+  "apiVersion": 1,
+  "entrypoint": "plugin.wasm",
+  "permissions": ["ui", "storage"]
+}

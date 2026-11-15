@@ -31,6 +31,10 @@ func TestWriteSnapshots(t *testing.T) {
 		transfer bool
 		ai       bool
 		plugins  bool
+		wasm     bool
+		preview  bool
+		list     bool
+		filtered bool
 		split    bool
 		monitor  bool
 	}{
@@ -46,6 +50,12 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "sftp-transfers-dark.png", dark: true, sftp: true, transfer: true},
 		{name: "ai-panel-dark.png", dark: true, ai: true},
 		{name: "plugins-dark.png", dark: true, section: SectionPlugins, plugins: true},
+		{name: "plugins-wasm-dark.png", dark: true, section: SectionPlugins, wasm: true},
+		{name: "plugin-install-light.png", section: SectionPlugins, wasm: true, preview: true},
+		{name: "plugins-list-dark.png", dark: true, section: SectionPlugins, wasm: true, list: true},
+		{name: "plugins-list-light.png", section: SectionPlugins, wasm: true, list: true},
+		{name: "plugins-empty-light.png", section: SectionPlugins},
+		{name: "plugins-filtered-dark.png", dark: true, section: SectionPlugins, wasm: true, list: true, filtered: true},
 		{name: "split-dark.png", dark: true, split: true},
 		{name: "monitor-dark.png", dark: true, monitor: true},
 	} {
@@ -103,10 +113,53 @@ func TestWriteSnapshots(t *testing.T) {
 			_ = os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(`{"id":"sample","name":"Sample plugin","version":"1.0.0","description":"Adds a sample command","command":"run.sh","enabled":true}`), 0o644)
 			manager, _ := plugins.Open(root)
 			app.SetPlugins(manager)
+			app.pluginDetailsID = "sample"
 			app.pluginViews["sample"] = &pluginView{Root: &pluginNode{Type: "column", Children: []*pluginNode{
 				{Type: "text", Text: "Plugin status: ready"},
 				{Type: "button", Text: "Ping", Event: "ping"},
 			}}}
+		}
+		if tc.wasm {
+			root := t.TempDir()
+			if tc.list {
+				appLocalPlugin(t, root)
+			}
+			manager, err := plugins.Open(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			app.SetPlugins(manager)
+			filename, p := appPluginPackage(t)
+			if tc.preview {
+				app.pluginCandidate, app.pluginInstallPath = &p, filename
+			} else {
+				if _, err := manager.Install(filename); err != nil {
+					t.Fatal(err)
+				}
+				if err := manager.SetGrants(p.ID, p.Permissions); err != nil {
+					t.Fatal(err)
+				}
+				if err := manager.SetEnabled(p.ID, !tc.list); err != nil {
+					t.Fatal(err)
+				}
+				if !tc.list {
+					app.pluginDetailsID = p.ID
+				}
+				app.pluginViews[p.ID] = &pluginView{Root: &pluginNode{Type: "column", Children: []*pluginNode{
+					{Type: "text", Text: "WASM counter: 2"},
+					{Type: "button", Text: "Increment counter", Event: "increment"},
+				}}}
+			}
+		}
+		if tc.section == SectionPlugins && app.Plugins == nil {
+			manager, err := plugins.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			app.SetPlugins(manager)
+		}
+		if tc.filtered {
+			app.pluginQuery = "missing plugin"
 		}
 		if tc.split {
 			app.OpenLocalTerminal()

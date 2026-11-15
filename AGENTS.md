@@ -14,7 +14,10 @@ xterm.js or HTML shell.
 - `internal/transport/telnet`, `serial`, `external`: Telnet, serial and Mosh/ET.
 - `internal/ai`: OpenAI-compatible chat client.
 - `internal/sync`: GitHub Gist transport.
-- `internal/plugins`: process plugin runtime.
+- `internal/plugins`: sandboxed Extism/WASM runtime, package installation and
+  trusted local process plugin compatibility.
+- `sdk/plugin`, `examples/plugins`, `cmd/netcatty-plugin`: Go WASM guest SDK,
+  example and package builder.
 - `internal/cli`: token-protected live control client.
 - `internal/mcp`: MCP stdio adapter over the native control bridge.
 - `internal/maintenance`, `cmd/netcatty-maint`: repository checks and Go CI helpers.
@@ -36,6 +39,10 @@ View code may read domain models, but transport and persistence stay outside it.
 - Cache theme identities; rebuilding a `ui.Theme` every frame forces terminals to
   reapply colors.
 - Release terminals on tab close and window close.
+- Plugin views use the host's declarative native UI protocol. Community packages
+  must use WASM; never execute a downloaded manifest's process command.
+- WASM plugin grants are host-owned. Installation never enables or grants
+  permissions; do not expose vault credentials, directories or network by default.
 
 ## Persistence
 

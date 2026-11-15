@@ -49,6 +49,38 @@ done
 	if manager.State("echo") != "stopped" {
 		t.Fatalf("state = %q", manager.State("echo"))
 	}
+	if err := manager.Start("echo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetEnabled("echo", false); err != nil {
+		t.Fatal(err)
+	}
+	if manager.State("echo") != "stopped" || manager.List()[0].Enabled {
+		t.Fatal("disable did not stop the running process")
+	}
+	if _, err := manager.Call("echo", "ping", nil, time.Second); err == nil {
+		t.Fatal("disabled process accepted a call")
+	}
+	if err := manager.SetEnabled("echo", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Start("echo"); err != nil {
+		t.Fatal(err)
+	}
+	manager.mu.Lock()
+	process := manager.running["echo"].engine.(*processRuntime)
+	manager.mu.Unlock()
+	if err := manager.Uninstall("echo"); err != nil {
+		t.Fatal(err)
+	}
+	if len(manager.List()) != 0 || manager.State("echo") != "stopped" {
+		t.Fatal("uninstall did not remove and stop the running process")
+	}
+	select {
+	case <-process.done:
+	default:
+		t.Fatal("uninstall returned before the executable was released")
+	}
 }
 
 func TestReloadSkipsInvalidManifest(t *testing.T) {

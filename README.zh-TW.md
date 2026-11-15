@@ -23,7 +23,7 @@ Electron、React、Vite、xterm.js 與 HTML 介面已從應用程式執行架構
 - AES-GCM 憑證加密、舊版 `enc:v1` 密文遷移與 Vault 匯入
 - 私有 GitHub Gist 同步、三方合併、保留本機憑證與歷史還原
 - OpenAI 相容 AI 助理，支援串流輸出、終端寫入核准、主機/終端/SFTP 工具
-- 程序外掛、宿主繪製的原生樹狀檢視與 JSON-RPC 事件
+- 可安裝的 WASM 沙箱外掛、明確授權、外掛獨立儲存與原生面板，並相容受信任的本機程序外掛
 - SSH 負載、記憶體、磁碟與程序監控面板
 - `netcatty://` 深層連結、系統匣與簽章更新
 - 權杖保護的本機 CLI、控制橋接與 MCP stdio 配接
@@ -31,6 +31,7 @@ Electron、React、Vite、xterm.js 與 HTML 介面已從應用程式執行架構
 - 明暗主題、無障礙支援與 `ui.NewTester` 原生介面測試
 
 Mosh/ET 需要在系統 PATH 中安裝對應用戶端。外掛檢視目前支援列、欄、文字與按鈕。
+安裝與開發方式請參閱 [WASM 外掛指南](docs/features/wasm-plugins.md)。
 平台簽章、乾淨系統安裝與更新復原仍需發行環境驗證；請參閱
 [遷移狀態與發行驗收](docs/features/remaining-native-migration.md)。
 

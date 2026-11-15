@@ -47,7 +47,11 @@ func (a *App) RefreshPluginView(id string) {
 				view.Root = &root
 			}
 		}
-		a.update(func() { a.pluginViews[id] = view })
+		a.update(func() {
+			if a.Plugins.State(id) == "running" {
+				a.pluginViews[id] = view
+			}
+		})
 	}()
 }
 

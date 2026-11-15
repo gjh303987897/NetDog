@@ -124,6 +124,16 @@ type App struct {
 	monitorStop     map[string]chan struct{}
 	pluginViews     map[string]*pluginView
 	bridge          *bridge
+
+	pluginCandidate   *domain.Plugin
+	pluginInstallPath string
+	pluginBusy        bool
+	pluginError       string
+	pluginNotice      string
+	pluginRemoveID    string
+	pluginQuery       string
+	pluginFilter      int
+	pluginDetailsID   string
 }
 
 // New returns a shell seeded with representative vault data.
@@ -193,6 +203,7 @@ func (a *App) OpenHost(host domain.Host) {
 	})
 	a.Sessions = append(a.Sessions, session)
 	a.Active = id
+	a.Section = SectionHosts
 	a.startHostSession(id, host)
 	a.persist()
 }
@@ -570,6 +581,7 @@ func (a *App) CloseAll() {
 
 // BeginNewHost opens an empty host editor.
 func (a *App) BeginNewHost() {
+	a.Section = SectionHosts
 	a.hostDraft = domain.Host{Protocol: domain.ProtocolSSH, Port: 22}
 	a.editingHost = ""
 	a.hostEditor = true
@@ -584,6 +596,7 @@ func (a *App) EditHost(id string) {
 			continue
 		}
 		a.hostDraft = host
+		a.Section = SectionHosts
 		a.editingHost = id
 		a.hostEditor = true
 		a.hostTestStatus = ""
@@ -1163,6 +1176,7 @@ func (a *App) setSFTPError(err error) {
 func (a *App) SelectSession(id string) {
 	previous := a.Active
 	a.Active = id
+	a.Section = SectionHosts
 	if a.MonitorOpen() {
 		if previous != "" {
 			a.stopMonitor(previous)
@@ -1295,7 +1309,7 @@ func (a *App) SetKnownHostsPath(path string) {
 	a.knownHostsPath = path
 }
 
-// SetPlugins attaches the process plugin runtime.
+// SetPlugins attaches the WASM and trusted process plugin runtime.
 func (a *App) SetPlugins(manager *plugins.Manager) {
 	a.Plugins = manager
 }

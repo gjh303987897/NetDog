@@ -1,121 +1,130 @@
 package plugins
 
 import (
-	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/store"
 )
 
-const manifestName = "plugin.json"
+const (
+	manifestName    = "plugin.json"
+	maxMessageBytes = 1 << 20
+	maxCallDuration = 5 * time.Second
+)
 
-// Manager loads and runs process plugins from one directory.
+type executable interface {
+	call(context.Context, string, map[string]any) (json.RawMessage, error)
+	close()
+}
+
+type instance struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	engine executable
+	ready  chan struct{}
+}
+
+// Manager owns plugin lifetimes, grants and installation. Community packages
+// only use WASM; process plugins remain a trusted local compatibility interface.
 type Manager struct {
 	root string
-
-	mu      sync.Mutex
-	loaded  map[string]domain.Plugin
-	paths   map[string]string
-	running map[string]*runtime
-	states  map[string]string
-	logs    map[string][]string
+	// Mutations are serialized independently of calls and UI reads.
+	ops      sync.Mutex
+	mu       sync.Mutex
+	cleanups sync.WaitGroup
+	loaded   map[string]domain.Plugin
+	paths    map[string]string
+	running  map[string]*instance
+	states   map[string]string
+	logs     map[string][]string
+	prefs    store.PluginState
 }
 
-type runtime struct {
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	nextID  int64
-	pending map[int64]chan response
-	mu      sync.Mutex
-}
-
-type request struct {
-	Type   string         `json:"type"`
-	ID     int64          `json:"id"`
-	Method string         `json:"method"`
-	Params map[string]any `json:"params,omitempty"`
-}
-
-type response struct {
-	Type   string          `json:"type"`
-	ID     int64           `json:"id"`
-	Result json.RawMessage `json:"result,omitempty"`
-	Error  string          `json:"error,omitempty"`
-}
-
-// Open creates a plugin manager.
 func Open(root string) (*Manager, error) {
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
-	m := &Manager{
-		root:    root,
-		loaded:  map[string]domain.Plugin{},
-		paths:   map[string]string{},
-		running: map[string]*runtime{},
-		states:  map[string]string{},
-		logs:    map[string][]string{},
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
 	}
+	prefs, err := store.LoadPluginState(root)
+	if err != nil {
+		return nil, err
+	}
+	m := &Manager{root: root, loaded: map[string]domain.Plugin{}, paths: map[string]string{},
+		running: map[string]*instance{}, states: map[string]string{}, logs: map[string][]string{}, prefs: prefs}
 	if err := m.Reload(); err != nil {
 		return nil, err
 	}
 	return m, nil
 }
 
-// Reload reads manifests from disk.
 func (m *Manager) Reload() error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.ops.Lock()
+	defer m.ops.Unlock()
+	return m.reload()
+}
+
+func (m *Manager) reload() error {
 	entries, err := os.ReadDir(m.root)
 	if err != nil {
 		return err
 	}
-	loaded := map[string]domain.Plugin{}
-	paths := map[string]string{}
+	loaded, paths := map[string]domain.Plugin{}, map[string]string{}
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || entry.Name()[0] == '.' {
 			continue
 		}
-		path := filepath.Join(m.root, entry.Name(), manifestName)
-		data, err := os.ReadFile(path)
+		data, err := readPrivateFile(filepath.Join(m.root, entry.Name()), manifestName, 64<<10)
 		if err != nil {
 			continue
 		}
 		var plugin domain.Plugin
-		if err := json.Unmarshal(data, &plugin); err != nil || plugin.ID == "" || plugin.Command == "" {
+		if err := json.Unmarshal(data, &plugin); err != nil || plugin.Validate() != nil {
 			continue
 		}
-		loaded[plugin.ID] = plugin
-		paths[plugin.ID] = filepath.Dir(path)
+		if _, duplicate := loaded[plugin.ID]; duplicate {
+			return fmt.Errorf("duplicate installed plugin ID %q", plugin.ID)
+		}
+		if prefs, ok := m.prefs.Plugins[plugin.ID]; ok {
+			plugin.Enabled = prefs.Enabled
+		} else if plugin.RuntimeKind() == domain.PluginRuntimeWASM {
+			plugin.Enabled = false
+		}
+		loaded[plugin.ID], paths[plugin.ID] = plugin, filepath.Join(m.root, entry.Name())
 	}
-	m.loaded = loaded
-	m.paths = paths
+	// Reload stops old instances so changed manifests cannot bypass new grants
+	// or keep running after the corresponding installation disappeared.
+	m.stopAll()
+	m.mu.Lock()
+	m.loaded, m.paths = loaded, paths
+	m.mu.Unlock()
 	return nil
 }
 
-// List returns plugins sorted by name.
 func (m *Manager) List() []domain.Plugin {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]domain.Plugin, 0, len(m.loaded))
-	for _, plugin := range m.loaded {
-		out = append(out, plugin)
+	for _, p := range m.loaded {
+		p.Permissions, p.Args = slices.Clone(p.Permissions), slices.Clone(p.Args)
+		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].DisplayName() < out[j].DisplayName() })
 	return out
 }
 
-// State returns a plugin's runtime state.
 func (m *Manager) State(id string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -125,194 +134,249 @@ func (m *Manager) State(id string) string {
 	return "stopped"
 }
 
-// Logs returns recent plugin stderr lines.
 func (m *Manager) Logs(id string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return append([]string(nil), m.logs[id]...)
+	return slices.Clone(m.logs[id])
 }
 
-// SetEnabled persists the enabled flag.
-func (m *Manager) SetEnabled(id string, enabled bool) error {
+func (m *Manager) Grants(id string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	plugin, ok := m.loaded[id]
+	return slices.Clone(m.prefs.Plugins[id].Grants)
+}
+
+func (m *Manager) SetEnabled(id string, enabled bool) error {
+	m.ops.Lock()
+	defer m.ops.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.loaded[id]
 	if !ok {
 		return fmt.Errorf("plugin %q is not installed", id)
 	}
-	plugin.Enabled = enabled
-	data, err := json.MarshalIndent(plugin, "", "  ")
-	if err != nil {
+	prefs := m.prefs.Plugins[id]
+	prefs.Enabled = enabled
+	if err := m.savePreferences(id, prefs); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(m.paths[id], manifestName), data, 0o644); err != nil {
-		return err
+	p.Enabled = enabled
+	m.loaded[id] = p
+	if !enabled {
+		m.stopLocked(id)
 	}
-	m.loaded[id] = plugin
 	return nil
 }
 
-// Start launches a plugin.
-func (m *Manager) Start(id string) error {
+// SetGrants records explicit user approval. A permission change stops the old
+// instance immediately; a new instance receives only the new grant snapshot.
+func (m *Manager) SetGrants(id string, grants []string) error {
+	m.ops.Lock()
+	defer m.ops.Unlock()
 	m.mu.Lock()
-	plugin, ok := m.loaded[id]
-	if !ok {
+	defer m.mu.Unlock()
+	p, ok := m.loaded[id]
+	if !ok || p.RuntimeKind() != domain.PluginRuntimeWASM {
+		return fmt.Errorf("WASM plugin %q is not installed", id)
+	}
+	for _, grant := range grants {
+		if !slices.Contains(p.Permissions, grant) {
+			return fmt.Errorf("permission %q was not requested by this plugin", grant)
+		}
+	}
+	prefs := m.prefs.Plugins[id]
+	prefs.Grants = slices.Clone(grants)
+	if err := m.savePreferences(id, prefs); err != nil {
+		return err
+	}
+	m.stopLocked(id)
+	return nil
+}
+
+// Caller holds m.mu and m.ops.
+func (m *Manager) savePreferences(id string, prefs store.PluginPreferences) error {
+	next := store.PluginState{Version: 1, Plugins: make(map[string]store.PluginPreferences)}
+	for key, value := range m.prefs.Plugins {
+		next.Plugins[key] = value
+	}
+	next.Plugins[id] = prefs
+	if err := store.SavePluginState(m.root, next); err != nil {
+		return err
+	}
+	m.prefs = next
+	return nil
+}
+
+func (m *Manager) Start(id string) error {
+	m.ops.Lock()
+	defer m.ops.Unlock()
+	m.mu.Lock()
+	p, ok := m.loaded[id]
+	if !ok || !p.Enabled {
 		m.mu.Unlock()
-		return fmt.Errorf("plugin %q is not installed", id)
+		return fmt.Errorf("plugin %q is not installed or is disabled", id)
 	}
 	if m.running[id] != nil {
 		m.mu.Unlock()
 		return nil
 	}
+	grants := slices.Clone(m.prefs.Plugins[id].Grants)
+	for _, permission := range p.Permissions {
+		if !slices.Contains(grants, permission) {
+			m.mu.Unlock()
+			return fmt.Errorf("permission %q needs approval", permission)
+		}
+	}
 	dir := m.paths[id]
-	command := plugin.Command
-	if !filepath.IsAbs(command) && !strings.ContainsRune(command, filepath.Separator) {
-		command = filepath.Join(dir, command)
-	}
-	cmd := exec.Command(command, plugin.Args...)
-	cmd.Dir = dir
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		m.mu.Unlock()
-		return err
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		m.mu.Unlock()
-		return err
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		m.mu.Unlock()
-		return err
-	}
-	if err := cmd.Start(); err != nil {
-		m.mu.Unlock()
-		return err
-	}
-	run := &runtime{cmd: cmd, stdin: stdin, pending: map[int64]chan response{}}
-	m.running[id] = run
-	m.states[id] = "running"
-	m.logs[id] = nil
+	ctx, cancel := context.WithCancel(context.Background())
+	run := &instance{ctx: ctx, cancel: cancel, ready: make(chan struct{})}
+	m.running[id], m.states[id], m.logs[id] = run, "starting", nil
 	m.mu.Unlock()
 
-	go m.readStdout(id, run, stdout)
-	go m.readStderr(id, stderr)
-	go func() {
-		_ = cmd.Wait()
-		m.mu.Lock()
+	var engine executable
+	var err error
+	startCtx, startCancel := context.WithTimeout(ctx, 10*time.Second)
+	defer startCancel()
+	if p.RuntimeKind() == domain.PluginRuntimeWASM {
+		var wasm *wasmRuntime
+		wasm, err = newWASM(startCtx, p, dir, m.root, grants, func(line string) { m.appendLog(id, line) })
+		if err == nil {
+			engine = wasm
+		}
+	} else {
+		var process *processRuntime
+		process, err = newProcess(p, dir, func(line string) { m.appendLog(id, line) })
+		if err == nil {
+			engine = process
+		}
+	}
+	m.mu.Lock()
+	run.engine = engine
+	close(run.ready)
+	if err != nil || ctx.Err() != nil || m.running[id] != run {
 		if m.running[id] == run {
 			delete(m.running, id)
-			m.states[id] = "stopped"
+			m.states[id] = "error"
 		}
 		m.mu.Unlock()
-		run.failPending("plugin exited")
-	}()
+		cancel()
+		if engine != nil {
+			engine.close()
+		}
+		if err == nil {
+			err = fmt.Errorf("plugin stopped during startup")
+		}
+		m.appendLog(id, err.Error())
+		return err
+	}
+	m.states[id] = "running"
+	m.mu.Unlock()
+	if process, ok := engine.(*processRuntime); ok {
+		go func() {
+			<-process.done
+			m.mu.Lock()
+			if m.running[id] == run {
+				delete(m.running, id)
+				m.states[id] = "stopped"
+			}
+			m.mu.Unlock()
+			cancel()
+		}()
+	}
 	return nil
 }
 
-// Stop terminates a plugin.
-func (m *Manager) Stop(id string) {
-	m.mu.Lock()
+// Caller holds m.mu. Cleanup waits for startup/calls outside that lock.
+func (m *Manager) stopLocked(id string) {
 	run := m.running[id]
 	delete(m.running, id)
 	m.states[id] = "stopped"
-	m.mu.Unlock()
 	if run != nil {
-		_ = run.cmd.Process.Kill()
-		run.failPending("plugin stopped")
+		run.cancel()
+		m.cleanups.Add(1)
+		go func() {
+			defer m.cleanups.Done()
+			<-run.ready
+			if run.engine != nil {
+				run.engine.close()
+			}
+		}()
 	}
 }
 
-// StopAll terminates every running plugin.
-func (m *Manager) StopAll() {
+func (m *Manager) Stop(id string) {
 	m.mu.Lock()
-	ids := make([]string, 0, len(m.running))
+	defer m.mu.Unlock()
+	m.stopLocked(id)
+}
+
+func (m *Manager) stopAll() {
+	m.mu.Lock()
 	for id := range m.running {
-		ids = append(ids, id)
+		m.stopLocked(id)
 	}
 	m.mu.Unlock()
-	for _, id := range ids {
-		m.Stop(id)
-	}
+	m.cleanups.Wait()
 }
 
-// Call sends a JSON-RPC request and waits for its response.
+func (m *Manager) StopAll() {
+	// Cancel startup before waiting for the mutation lock it currently owns.
+	m.mu.Lock()
+	for id := range m.running {
+		m.stopLocked(id)
+	}
+	m.mu.Unlock()
+	m.ops.Lock()
+	defer m.ops.Unlock()
+	m.stopAll()
+}
+
 func (m *Manager) Call(id, method string, params map[string]any, timeout time.Duration) (json.RawMessage, error) {
 	m.mu.Lock()
-	run := m.running[id]
+	run, p := m.running[id], m.loaded[id]
 	m.mu.Unlock()
 	if run == nil {
 		return nil, fmt.Errorf("plugin %q is not running", id)
 	}
-	return run.call(method, params, timeout)
-}
-
-func (r *runtime) call(method string, params map[string]any, timeout time.Duration) (json.RawMessage, error) {
-	r.mu.Lock()
-	r.nextID++
-	id := r.nextID
-	ch := make(chan response, 1)
-	r.pending[id] = ch
-	r.mu.Unlock()
-	defer func() {
-		r.mu.Lock()
-		delete(r.pending, id)
-		r.mu.Unlock()
-	}()
-	data, err := json.Marshal(request{Type: "request", ID: id, Method: method, Params: params})
-	if err != nil {
-		return nil, err
+	if p.RuntimeKind() == domain.PluginRuntimeWASM && (method == "view.get" || method == "view.event") &&
+		!slices.Contains(p.Permissions, domain.PluginPermissionUI) {
+		return nil, fmt.Errorf("plugin did not request the ui permission")
 	}
-	if _, err := r.stdin.Write(append(data, '\n')); err != nil {
-		return nil, err
+	if timeout <= 0 || timeout > maxCallDuration {
+		timeout = maxCallDuration
 	}
+	ctx, cancel := context.WithTimeout(run.ctx, timeout)
+	defer cancel()
 	select {
-	case reply := <-ch:
-		if reply.Error != "" {
-			return nil, errors.New(reply.Error)
-		}
-		return reply.Result, nil
-	case <-time.After(timeout):
-		return nil, fmt.Errorf("plugin call %q timed out", method)
+	case <-run.ready:
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
+	if run.engine == nil || ctx.Err() != nil {
+		return nil, fmt.Errorf("plugin is stopped")
+	}
+	out, err := run.engine.call(ctx, method, params)
+	var fatal *runtimeError
+	if errors.As(err, &fatal) {
+		m.mu.Lock()
+		if m.running[id] == run {
+			m.stopLocked(id)
+			m.states[id] = "error"
+		}
+		m.mu.Unlock()
+		m.appendLog(id, err.Error())
+	}
+	return out, err
 }
 
-func (r *runtime) failPending(reason string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for id, ch := range r.pending {
-		ch <- response{ID: id, Error: reason}
-		delete(r.pending, id)
-	}
-}
+type runtimeError struct{ error }
 
-func (m *Manager) readStdout(id string, run *runtime, reader io.Reader) {
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, 64<<10), 2<<20)
-	for scanner.Scan() {
-		var reply response
-		if err := json.Unmarshal(scanner.Bytes(), &reply); err != nil {
-			m.appendLog(id, "invalid response: "+scanner.Text())
-			continue
-		}
-		run.mu.Lock()
-		ch := run.pending[reply.ID]
-		run.mu.Unlock()
-		if ch != nil {
-			ch <- reply
-		}
-	}
-}
-
-func (m *Manager) readStderr(id string, reader io.Reader) {
-	scanner := bufio.NewScanner(reader)
-	for scanner.Scan() {
-		m.appendLog(id, scanner.Text())
-	}
-}
+func (e *runtimeError) Unwrap() error { return e.error }
 
 func (m *Manager) appendLog(id, line string) {
+	if len(line) > 4096 {
+		line = line[:4096]
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.logs[id] = append(m.logs[id], line)
