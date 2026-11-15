@@ -75,6 +75,16 @@ go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist
 更新私钥 `mygo-update.key` 不得入库，CI 使用 `MYGO_UPDATER_PRIVATE_KEY`。
 平台签名和发布检查见 [release-signing.md](docs/features/release-signing.md)。
 
+在 Linux 本地一次交叉编译 Windows/macOS 的 x86_64、ARM64 包，以及两种架构的
+Linux AppImage、Flatpak：
+
+```sh
+go run ./cmd/netcatty-build
+```
+
+产物写入 `dist/cross/<版本>/`，附带 SHA-256 校验清单。Linux 打包工具安装、
+版本与目标选择见 [本地交叉编译指南](docs/features/local-cross-build.md)。
+
 ## 验证
 
 ```sh

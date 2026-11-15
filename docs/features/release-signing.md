@@ -1,5 +1,9 @@
 # 发布、签名与更新
 
+本地交叉编译 Windows/macOS 便携包及 Linux AppImage/Flatpak 使用
+`go run ./cmd/netcatty-build`，参见 [本地交叉编译](local-cross-build.md)。
+该入口禁用自更新与发布签名；以下流程用于正式签名和更新发布。
+
 ## 更新签名
 
 更新归档使用 Ed25519 私钥签名，公钥在 `mygo.json` 的

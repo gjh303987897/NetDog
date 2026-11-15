@@ -104,6 +104,17 @@ calling `mygo build`. It accepts MyGo options, for example
 `MYGO_UPDATER_PRIVATE_KEY` in CI. See
 [`release-signing.md`](docs/features/release-signing.md) for release verification.
 
+Cross-compile local Windows/macOS packages for x86_64 and ARM64, plus Linux
+AppImage and Flatpak packages for both architectures, from a Linux host:
+
+```sh
+go run ./cmd/netcatty-build
+```
+
+Artifacts and SHA-256 checksums are written to `dist/cross/<version>/`.
+See the [local cross-build guide](docs/features/local-cross-build.md) for
+packaging tools, target selection and platform limitations.
+
 ## Test
 
 ```sh

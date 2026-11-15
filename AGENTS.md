@@ -21,6 +21,8 @@ xterm.js or HTML shell.
 - `internal/cli`: token-protected live control client.
 - `internal/mcp`: MCP stdio adapter over the native control bridge.
 - `internal/maintenance`, `cmd/netcatty-maint`: repository checks and Go CI helpers.
+- `internal/release`, `cmd/netcatty-build`: local cross-compilation, portable
+  archives, AppImage and Flatpak packaging.
 - `internal/theme/`: Netcatty design tokens over MyGo's accessible theme.
 - `main.go`: process lifecycle, window, menus and state attachment.
 
