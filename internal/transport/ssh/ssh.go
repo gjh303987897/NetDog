@@ -39,7 +39,12 @@ func Dial(ctx context.Context, host domain.Host, knownHostsPath string, verify b
 
 // DialWithApproval opens a PTY shell and asks approve about unknown host keys.
 func DialWithApproval(ctx context.Context, host domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover) (*Conn, error) {
-	client, err := DialClientWithApproval(ctx, host, knownHostsPath, verify, approve)
+	return DialRouteWithApproval(ctx, []domain.Host{host}, knownHostsPath, verify, approve)
+}
+
+// DialRouteWithApproval opens a terminal through a resolved SSH route.
+func DialRouteWithApproval(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover) (*Conn, error) {
+	client, err := DialClientRouteWithApproval(ctx, route, knownHostsPath, verify, approve)
 	if err != nil {
 		return nil, err
 	}
@@ -85,36 +90,7 @@ func DialClient(ctx context.Context, host domain.Host, knownHostsPath string, ve
 // DialClientWithApproval opens an authenticated client and asks approve
 // about unknown host keys.
 func DialClientWithApproval(ctx context.Context, host domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover) (*ssh.Client, error) {
-	if host.Hostname == "" {
-		return nil, errors.New("hostname is required")
-	}
-	auth, err := authMethods(host)
-	if err != nil {
-		return nil, err
-	}
-	hostKey, err := hostKeyCallback(knownHostsPath, verify, approve)
-	if err != nil {
-		return nil, err
-	}
-	config := &ssh.ClientConfig{
-		User:            host.Username,
-		Auth:            auth,
-		HostKeyCallback: hostKey,
-		Timeout:         connectTimeout,
-	}
-	address := net.JoinHostPort(host.Hostname, fmt.Sprint(host.Port))
-	dialer := net.Dialer{Timeout: connectTimeout}
-	raw, err := dialer.DialContext(ctx, "tcp", address)
-	if err != nil {
-		return nil, fmt.Errorf("dial %s: %w", address, err)
-	}
-	clientConn, channels, requests, err := ssh.NewClientConn(raw, address, config)
-	if err != nil {
-		raw.Close()
-		return nil, fmt.Errorf("ssh handshake: %w", err)
-	}
-	client := ssh.NewClient(clientConn, channels, requests)
-	return client, nil
+	return DialClientRouteWithApproval(ctx, []domain.Host{host}, knownHostsPath, verify, approve)
 }
 
 // Read reads remote terminal output.
@@ -167,8 +143,9 @@ func (c *Conn) Close() error {
 	return err
 }
 
-func authMethods(host domain.Host) ([]ssh.AuthMethod, error) {
+func authMethods(host domain.Host) ([]ssh.AuthMethod, func(), error) {
 	var methods []ssh.AuthMethod
+	release := func() {}
 	if host.Password != "" {
 		methods = append(methods, ssh.Password(host.Password))
 	}
@@ -181,7 +158,7 @@ func authMethods(host domain.Host) ([]ssh.AuthMethod, error) {
 			signer, err = ssh.ParsePrivateKey([]byte(host.PrivateKey))
 		}
 		if err != nil {
-			return nil, fmt.Errorf("private key: %w", err)
+			return nil, release, fmt.Errorf("private key: %w", err)
 		}
 		methods = append(methods, ssh.PublicKeys(signer))
 	}
@@ -189,12 +166,13 @@ func authMethods(host domain.Host) ([]ssh.AuthMethod, error) {
 		if conn, err := net.Dial("unix", socket); err == nil {
 			client := agent.NewClient(conn)
 			methods = append(methods, ssh.PublicKeysCallback(client.Signers))
+			release = func() { _ = conn.Close() }
 		}
 	}
 	if len(methods) == 0 {
-		return nil, errors.New("host has no password, private key or SSH agent")
+		return nil, release, errors.New("host has no password, private key or SSH agent")
 	}
-	return methods, nil
+	return methods, release, nil
 }
 
 func hostKeyCallback(path string, verify bool, approve HostKeyApprover) (ssh.HostKeyCallback, error) {

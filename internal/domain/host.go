@@ -32,6 +32,7 @@ type Host struct {
 	AuthMethod     string   `json:"authMethod,omitempty"`
 	IdentityFileID string   `json:"identityFileId,omitempty"`
 	ProxyProfileID string   `json:"proxyProfileId,omitempty"`
+	JumpHostID     string   `json:"jumpHostId,omitempty"`
 	// Password may be an undecryptable enc:v1 placeholder imported from an
 	// older vault. Preserve it until legacy credential migration succeeds.
 	Password   string `json:"password,omitempty"`
@@ -51,6 +52,7 @@ func NormalizeHost(host Host) Host {
 	host.Hostname = strings.TrimSpace(host.Hostname)
 	host.Username = strings.TrimSpace(host.Username)
 	host.Group = strings.TrimSpace(host.Group)
+	host.JumpHostID = strings.TrimSpace(host.JumpHostID)
 
 	if host.Protocol == "" {
 		host.Protocol = ProtocolSSH

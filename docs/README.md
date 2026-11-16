@@ -11,6 +11,7 @@ application metadata; there is no Node/npm build step or Electron runtime.
 - [Native UI architecture](features/native-ui-migration.md)
 - [Implemented capabilities and release validation](features/remaining-native-migration.md)
 - [First launch, imports and legacy demo cleanup](features/first-launch.md)
+- [SSH jump hosts and multi-hop connections](features/ssh-jump-hosts.md)
 - [Custom title bar and platform differences](features/title-bar.md)
 - [English and Simplified Chinese localization](features/i18n.md)
 - [WASM plugin installation, permissions and guest SDK](features/wasm-plugins.md)

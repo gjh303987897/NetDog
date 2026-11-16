@@ -1,6 +1,6 @@
 # 原生迁移状态与发布验收
 
-更新日期：2026-11-15
+更新日期：2026-11-16
 
 ## 技术栈状态
 
@@ -26,6 +26,7 @@ Node.js、npm 和前端构建不属于当前工具链。
 | 主机、密钥、片段、设置和导入 | `internal/domain`、`internal/app`、`internal/store` | Domain/Store/View 测试 |
 | 英文和简体中文、系统语言匹配、即时切换和持久化 | `internal/i18n`、`internal/app/i18n.go`、`main.go` | 资源和格式一致性、配置兼容、原生切换、状态更新及中文快照；见 [国际化说明](i18n.md) |
 | SSH、本地终端、Telnet、Serial | `internal/transport`、`internal/app/app.go` | 本地协议服务器、模拟串口和终端测试 |
+| SSH 跳板机与多级跳转 | `internal/domain/ssh_route.go`、`internal/transport/ssh/route.go`、`internal/app/ssh_route.go` | 路由与存储、原生编辑交互、真实本地 SSH 单/多级握手、SFTP、转发和清理测试；见 [跳板机说明](ssh-jump-hosts.md) |
 | Mosh、ET | `internal/transport/external` | 命令构造与依赖缺失测试；需系统客户端 |
 | 分屏、比例调整和恢复 | `internal/domain/pane.go`、`internal/app/view.go` | 拖拽、键盘、比例持久化、旧布局兼容和损坏布局回退测试 |
 | SFTP、传输队列、目录传输和转发 | `internal/transport/sftp`、`internal/app/transfers.go`、`portforward.go` | 内存 SFTP 服务器与本地 SSH 转发测试 |

@@ -30,6 +30,7 @@ func TestWriteSnapshots(t *testing.T) {
 		section   Section
 		sftp      bool
 		editor    bool
+		jumpHost  bool
 		keyEdit   bool
 		portEdit  bool
 		transfer  bool
@@ -74,6 +75,7 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "sftp-dark.png", dark: true, sftp: true},
 		{name: "ports-dark.png", dark: true, section: SectionPorts},
 		{name: "host-editor-light.png", editor: true},
+		{name: "host-editor-jump-zh-dark.png", editor: true, jumpHost: true, dark: true, language: domain.LanguageChinese},
 		{name: "key-editor-dark.png", dark: true, section: SectionKeychain, keyEdit: true},
 		{name: "port-editor-dark.png", dark: true, section: SectionPorts, portEdit: true},
 		{name: "sftp-transfers-dark.png", dark: true, sftp: true, transfer: true},
@@ -126,6 +128,12 @@ func TestWriteSnapshots(t *testing.T) {
 			app.hostDraft.Hostname = "edge-01.example.net"
 			app.hostDraft.Username = "ops"
 			app.hostDraft.Group = "Production"
+			if tc.jumpHost {
+				app.hostDraft.Label = "Home device"
+				app.hostDraft.Hostname = "127.0.0.1"
+				app.hostDraft.Port = 2222
+				app.hostDraft.JumpHostID = "edge-1"
+			}
 		}
 		if tc.keyEdit {
 			app.BeginNewKey()

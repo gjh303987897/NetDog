@@ -84,8 +84,13 @@ func (a *App) StartPortForward(id string) {
 			break
 		}
 	}
-	if host.Hostname == "" || host.Protocol == domain.ProtocolLocal {
+	if host.Hostname == "" || !hasSSHService(host) {
 		a.setPortError(id, fmt.Errorf("forward needs a saved SSH host"))
+		return
+	}
+	route, err := a.sshRoute(host)
+	if err != nil {
+		a.setPortError(id, err)
 		return
 	}
 
@@ -102,7 +107,7 @@ func (a *App) StartPortForward(id string) {
 		knownHosts := a.knownHostsPath
 		verify := a.Settings.VerifyHostKeys
 		a.stateMu.Unlock()
-		client, err := sshTransport.DialClientWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
+		client, err := sshTransport.DialClientRouteWithApproval(ctx, route, knownHosts, verify, a.approveHostKey)
 		if err != nil {
 			a.setPortError(id, err)
 			return

@@ -39,7 +39,12 @@ func Dial(ctx context.Context, host domain.Host, knownHostsPath string, verify b
 
 // DialWithApproval opens SFTP and asks approve about unknown host keys.
 func DialWithApproval(ctx context.Context, host domain.Host, knownHostsPath string, verify bool, approve sshtransport.HostKeyApprover) (*Client, error) {
-	sshClient, err := sshtransport.DialClientWithApproval(ctx, host, knownHostsPath, verify, approve)
+	return DialRouteWithApproval(ctx, []domain.Host{host}, knownHostsPath, verify, approve)
+}
+
+// DialRouteWithApproval opens SFTP through a resolved SSH jump route.
+func DialRouteWithApproval(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve sshtransport.HostKeyApprover) (*Client, error) {
+	sshClient, err := sshtransport.DialClientRouteWithApproval(ctx, route, knownHostsPath, verify, approve)
 	if err != nil {
 		return nil, err
 	}

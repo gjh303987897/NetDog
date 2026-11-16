@@ -1,0 +1,192 @@
+// Package sshtest provides real loopback SSH servers for integration tests.
+// Forwarding is restricted to an explicit map; no external commands are run.
+package sshtest
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"fmt"
+	"io"
+	"net"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
+
+	"netcatty/internal/domain"
+)
+
+type Server struct {
+	Host       domain.Host
+	Forwarded  chan string
+	Active     atomic.Int32
+	Key        ssh.PublicKey
+	Disconnect func()
+}
+
+// Start accepts a distinct username/password and only the given forwarding
+// destinations. Unknown destinations are rejected, including public addresses.
+func Start(t testing.TB, id string, routes map[string]string) *Server {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{
+		Host: domain.NormalizeHost(domain.Host{
+			ID: id, Label: id, Hostname: "127.0.0.1",
+			Port:     listener.Addr().(*net.TCPAddr).Port,
+			Username: id + "-user", Password: id + "-password",
+		}),
+		Forwarded: make(chan string, 32), Key: signer.PublicKey(),
+	}
+	config := &ssh.ServerConfig{PasswordCallback: func(c ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
+		if c.User() != id+"-user" || string(password) != id+"-password" {
+			return nil, fmt.Errorf("authentication failed")
+		}
+		return nil, nil
+	}}
+	config.AddHostKey(signer)
+	ctx, cancel := context.WithCancel(context.Background())
+	var connections sync.Map
+	s.Disconnect = func() {
+		connections.Range(func(key, _ any) bool {
+			_ = key.(net.Conn).Close()
+			return true
+		})
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			raw, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			connections.Store(raw, true)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer raw.Close()
+				defer connections.Delete(raw)
+				s.Active.Add(1)
+				defer s.Active.Add(-1)
+				stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+				defer stop()
+				conn, channels, requests, err := ssh.NewServerConn(raw, config)
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				go ssh.DiscardRequests(requests)
+				for ch := range channels {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						s.serveChannel(ctx, ch, routes)
+					}()
+				}
+			}()
+		}
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = listener.Close()
+		s.Disconnect()
+		wg.Wait()
+	})
+	return s
+}
+
+func (s *Server) serveChannel(ctx context.Context, ch ssh.NewChannel, routes map[string]string) {
+	switch ch.ChannelType() {
+	case "direct-tcpip":
+		var request struct {
+			Host       string
+			Port       uint32
+			Origin     string
+			OriginPort uint32
+		}
+		if err := ssh.Unmarshal(ch.ExtraData(), &request); err != nil {
+			_ = ch.Reject(ssh.ConnectionFailed, "bad payload")
+			return
+		}
+		address := net.JoinHostPort(request.Host, fmt.Sprint(request.Port))
+		destination, ok := routes[address]
+		if !ok {
+			_ = ch.Reject(ssh.Prohibited, "forwarding denied")
+			return
+		}
+		remote, err := (&net.Dialer{}).DialContext(ctx, "tcp", destination)
+		if err != nil {
+			_ = ch.Reject(ssh.ConnectionFailed, "destination unavailable")
+			return
+		}
+		defer remote.Close()
+		channel, requests, err := ch.Accept()
+		if err != nil {
+			return
+		}
+		defer channel.Close()
+		s.Forwarded <- address
+		go ssh.DiscardRequests(requests)
+		done := make(chan struct{})
+		go func() {
+			_, _ = io.Copy(remote, channel)
+			_ = remote.Close()
+			close(done)
+		}()
+		_, _ = io.Copy(channel, remote)
+		_ = channel.Close()
+		_ = remote.Close()
+		<-done
+	case "session":
+		channel, requests, err := ch.Accept()
+		if err != nil {
+			return
+		}
+		defer channel.Close()
+		for req := range requests {
+			switch req.Type {
+			case "pty-req", "window-change":
+				_ = req.Reply(true, nil)
+			case "shell":
+				_ = req.Reply(true, nil)
+				_, _ = io.Copy(channel, channel)
+				return
+			case "exec":
+				_ = req.Reply(true, nil)
+				_, _ = io.WriteString(channel, "exec:"+s.Host.ID+"\n")
+				_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+				return
+			case "subsystem":
+				var payload struct{ Name string }
+				if ssh.Unmarshal(req.Payload, &payload) != nil || payload.Name != "sftp" {
+					_ = req.Reply(false, nil)
+					continue
+				}
+				_ = req.Reply(true, nil)
+				server := sftp.NewRequestServer(channel, sftp.InMemHandler())
+				defer server.Close()
+				_ = server.Serve()
+				return
+			default:
+				_ = req.Reply(false, nil)
+			}
+		}
+	default:
+		_ = ch.Reject(ssh.UnknownChannelType, "unsupported")
+	}
+}

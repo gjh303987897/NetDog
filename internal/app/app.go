@@ -210,6 +210,10 @@ func (a *App) newSessionID() string {
 }
 
 func (a *App) startHostSession(id string, host domain.Host) {
+	if host.JumpHostID != "" && host.Protocol != domain.ProtocolSSH {
+		a.setSessionError(id, domain.ErrJumpHostProtocol.Error())
+		return
+	}
 	switch host.Protocol {
 	case domain.ProtocolLocal:
 		a.createLocalTerminal(id)
@@ -222,7 +226,12 @@ func (a *App) startHostSession(id string, host domain.Host) {
 	case domain.ProtocolET:
 		go a.openExternalSession(id, host, domain.ProtocolET)
 	case domain.ProtocolSSH:
-		go a.openRemoteSession(id, host)
+		route, err := a.sshRoute(host)
+		if err != nil {
+			a.setSessionError(id, err.Error())
+			return
+		}
+		go a.openRemoteSession(id, route)
 	default:
 		a.setSessionError(id, a.T("Unsupported protocol: %s", host.Protocol))
 	}
@@ -329,14 +338,14 @@ func (a *App) createLocalTerminal(id string) {
 	a.terminals[id] = term
 }
 
-func (a *App) openRemoteSession(id string, host domain.Host) {
+func (a *App) openRemoteSession(id string, route []domain.Host) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	a.stateMu.Lock()
 	knownHosts := a.knownHostsPath
 	verify := a.Settings.VerifyHostKeys
 	a.stateMu.Unlock()
-	conn, err := sshTransport.DialWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
+	conn, err := sshTransport.DialRouteWithApproval(ctx, route, knownHosts, verify, a.approveHostKey)
 	if err != nil {
 		a.update(func() {
 			a.setSessionError(id, err.Error())
@@ -617,6 +626,9 @@ func (a *App) SaveHostEditor() error {
 	if host.ID == "" {
 		host.ID = fmt.Sprintf("host-%d-%d", time.Now().UnixMilli(), a.nextSession.Add(1))
 	}
+	if err := a.validateHostRoute(host); err != nil {
+		return err
+	}
 	if a.editingHost == "" {
 		a.Hosts = append(a.Hosts, host)
 	} else {
@@ -643,6 +655,16 @@ func (a *App) SaveHostEditor() error {
 // TestHostDraft checks the host editor credentials without opening a terminal.
 func (a *App) TestHostDraft() {
 	host := a.resolveHostCredentials(domain.NormalizeHost(a.hostDraft))
+	var route []domain.Host
+	if host.Protocol == domain.ProtocolSSH || host.JumpHostID != "" {
+		var err error
+		route, err = a.sshRoute(host)
+		if err != nil {
+			a.hostTestStatus = i18n.M(err.Error())
+			a.hostTestFailed = true
+			return
+		}
+	}
 	knownHosts, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
 	a.hostTesting = true
 	a.hostTestStatus = i18n.M("Connecting...")
@@ -650,7 +672,7 @@ func (a *App) TestHostDraft() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		status, err := a.testHostConnection(ctx, host, knownHosts, verify)
+		status, err := a.testHostConnection(ctx, host, knownHosts, verify, route...)
 		a.update(func() {
 			a.hostTesting = false
 			if err != nil {
@@ -663,10 +685,13 @@ func (a *App) TestHostDraft() {
 	}()
 }
 
-func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHosts string, verify bool) (i18n.Message, error) {
+func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHosts string, verify bool, route ...domain.Host) (i18n.Message, error) {
 	switch host.Protocol {
 	case domain.ProtocolSSH:
-		client, err := sshTransport.DialClientWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
+		if len(route) == 0 {
+			route = []domain.Host{host}
+		}
+		client, err := sshTransport.DialClientRouteWithApproval(ctx, route, knownHosts, verify, a.approveHostKey)
 		if err != nil {
 			return i18n.Message{}, err
 		}
@@ -724,6 +749,12 @@ func (a *App) resolveHostCredentials(host domain.Host) domain.Host {
 
 // DeleteHost removes a saved host.
 func (a *App) DeleteHost(id string) {
+	for _, host := range a.Hosts {
+		if host.JumpHostID == id && id != "" {
+			a.notice = i18n.M("This host is used as a jump host. Update dependent hosts before deleting it.")
+			return
+		}
+	}
 	for i := range a.Hosts {
 		if a.Hosts[i].ID != id {
 			continue
@@ -958,13 +989,17 @@ func (a *App) OpenSFTP(hostID string) {
 			break
 		}
 	}
-	if !found || host.Protocol == domain.ProtocolLocal {
+	if !found || !hasSSHService(host) {
 		return
 	}
 	a.Section = SectionHosts
-	host = a.resolveHostCredentials(host)
 	a.CloseSFTP()
 	a.sftpOpen = true
+	route, err := a.sshRoute(host)
+	if err != nil {
+		a.sftpError = err.Error()
+		return
+	}
 	a.sftpLoading = true
 	a.sftpError = ""
 	a.sftpPreview = ""
@@ -979,7 +1014,7 @@ func (a *App) OpenSFTP(hostID string) {
 		knownHosts := a.knownHostsPath
 		verify := a.Settings.VerifyHostKeys
 		a.stateMu.Unlock()
-		client, err := sftptransport.DialWithApproval(ctx, host, knownHosts, verify, a.approveHostKey)
+		client, err := sftptransport.DialRouteWithApproval(ctx, route, knownHosts, verify, a.approveHostKey)
 		if err != nil {
 			a.update(func() {
 				a.sftpLoading = false

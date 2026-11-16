@@ -356,7 +356,7 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 					options := make([]string, 0, len(a.Hosts))
 					display := ""
 					for _, host := range a.Hosts {
-						if host.Protocol != domain.ProtocolLocal {
+						if hasSSHService(host) {
 							options = append(options, host.Label)
 							if host.ID == a.portDraft.HostID {
 								display = host.Label
@@ -710,11 +710,17 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 				protocol := string(a.hostDraft.Protocol)
 				if a.selectValue(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"},
 					[]string{"SSH", "Local terminal", "Telnet", "Serial", "Mosh", "ET"}, "Protocol").Changed() {
+					if protocol != "ssh" {
+						a.hostDraft.JumpHostID = ""
+					}
 					if protocol == "telnet" && a.hostDraft.Port == 22 {
 						a.hostDraft.Port = 23
 					}
 				}
 				a.hostDraft.Protocol = domain.Protocol(protocol)
+				if a.hostDraft.Protocol == domain.ProtocolSSH {
+					a.jumpHostSelector(c)
+				}
 				if a.hostDraft.Protocol == domain.ProtocolET {
 					ui.Column(c).Width(150).Children(func() {
 						ui.Text(c, a.T("ET port")).FontSize(12).TextColor(c.Theme().TextMuted)
