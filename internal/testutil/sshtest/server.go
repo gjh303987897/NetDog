@@ -26,11 +26,18 @@ type Server struct {
 	Key        ssh.PublicKey
 	Disconnect func()
 	files      sftp.Handlers
+	exec       func(context.Context, string) (string, uint32)
 }
 
 // Start accepts a distinct username/password and only the given forwarding
 // destinations. Unknown destinations are rejected, including public addresses.
 func Start(t testing.TB, id string, routes map[string]string) *Server {
+	return StartWithExec(t, id, routes, nil)
+}
+
+// StartWithExec supplies deterministic command replies without launching any
+// external command. The handler is installed before the server starts.
+func StartWithExec(t testing.TB, id string, routes map[string]string, execute func(context.Context, string) (string, uint32)) *Server {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -51,6 +58,7 @@ func Start(t testing.TB, id string, routes map[string]string) *Server {
 			Username: id + "-user", Password: id + "-password",
 		}),
 		Forwarded: make(chan string, 32), Key: signer.PublicKey(), files: sftp.InMemHandler(),
+		exec: execute,
 	}
 	config := &ssh.ServerConfig{PasswordCallback: func(c ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 		if c.User() != id+"-user" || string(password) != id+"-password" {
@@ -168,9 +176,18 @@ func (s *Server) serveChannel(ctx context.Context, ch ssh.NewChannel, routes map
 				_, _ = io.Copy(channel, channel)
 				return
 			case "exec":
+				var payload struct{ Command string }
+				if ssh.Unmarshal(req.Payload, &payload) != nil {
+					_ = req.Reply(false, nil)
+					continue
+				}
 				_ = req.Reply(true, nil)
-				_, _ = io.WriteString(channel, "exec:"+s.Host.ID+"\n")
-				_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+				output, code := "exec:"+s.Host.ID+"\n", uint32(0)
+				if s.exec != nil {
+					output, code = s.exec(ctx, payload.Command)
+				}
+				_, _ = io.WriteString(channel, output)
+				_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{code}))
 				return
 			case "subsystem":
 				var payload struct{ Name string }

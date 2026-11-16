@@ -2,123 +2,121 @@ package app
 
 import (
 	"context"
-	"strings"
+	"runtime"
 	"time"
 
+	"netcatty/internal/domain"
+	"netcatty/internal/monitor"
 	sshTransport "netcatty/internal/transport/ssh"
 )
 
-type monitorRow struct {
-	Title  string
-	Text   string
-	Notice bool
+type monitorState struct {
+	Snapshot domain.SystemSnapshot
+	Error    string
+	Notice   string
 }
 
-var monitorCommands = []struct {
-	Title   string
-	Command string
-}{
-	{"Load", "cat /proc/loadavg 2>/dev/null || uptime"},
-	{"Memory", "free -m 2>/dev/null || vm_stat"},
-	{"Disk", "df -P / 2>/dev/null | tail -1"},
-	{"Processes", "ps -eo pid,pcpu,pmem,comm --sort=-pcpu 2>/dev/null | head -6 || ps -Ao pid,pcpu,pmem,comm | head -6"},
+type monitorRun struct {
+	id     string
+	conn   *sshTransport.Conn
+	cancel context.CancelFunc
 }
 
-// MonitorOpen reports whether the monitor panel is visible.
 func (a *App) MonitorOpen() bool {
-	a.monitorMu.Lock()
-	defer a.monitorMu.Unlock()
-	return a.monitorOpen
+	return a.monitorOpen // Called on the state/UI thread.
 }
 
-// ToggleMonitor shows or hides the monitor and starts sampling.
 func (a *App) ToggleMonitor() {
-	a.monitorMu.Lock()
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
 	a.monitorOpen = !a.monitorOpen
-	open := a.monitorOpen
-	a.monitorMu.Unlock()
-	if open {
-		a.StartMonitor(a.Active)
-	} else {
-		a.stopMonitor(a.Active)
-	}
+	a.reconcileMonitor()
 	a.refresh()
 }
 
-// MonitorRows returns the latest snapshot for a session.
-func (a *App) MonitorRows(id string) []monitorRow {
-	a.monitorMu.Lock()
-	defer a.monitorMu.Unlock()
-	return append([]monitorRow(nil), a.monitorData[id]...)
+func (a *App) monitorVisible() bool {
+	return a.monitorOpen && a.Section == SectionHosts && !a.sftpOpen &&
+		!a.hostEditor && len(a.Sessions) > 0
 }
 
-// StartMonitor samples an SSH session until it closes or is stopped.
-func (a *App) StartMonitor(id string) {
-	if id == "" {
+// reconcileMonitor runs under the application state lock. It also catches tab
+// changes, split-pane focus, async connection readiness and navigation away.
+func (a *App) reconcileMonitor() {
+	session, exists := a.session(a.Active)
+	if !a.monitorVisible() || !exists {
+		a.stopMonitor("")
 		return
 	}
-	a.monitorMu.Lock()
-	if existing := a.monitorStop[id]; existing != nil {
-		close(existing)
+	conn := a.sessionConns[session.ID]
+	if run := a.monitorRun; run != nil &&
+		(run.id != session.ID || run.conn != conn || session.Status != domain.SessionConnected) {
+		a.stopMonitor("")
 	}
-	stop := make(chan struct{})
-	a.monitorStop[id] = stop
-	a.monitorMu.Unlock()
-	a.stateMu.Lock()
-	conn := a.sessionConns[id]
-	a.stateMu.Unlock()
-	if conn == nil {
-		a.monitorMu.Lock()
-		a.monitorData[id] = []monitorRow{{Title: "Monitor", Text: "SSH session is not ready.", Notice: true}}
-		a.monitorMu.Unlock()
-		a.refresh()
+	if a.monitorRun != nil {
 		return
 	}
-	go func() {
-		defer func() {
-			a.monitorMu.Lock()
-			if a.monitorStop[id] == stop {
-				delete(a.monitorStop, id)
-			}
-			a.monitorMu.Unlock()
-		}()
-		for {
-			a.collectMonitor(conn, id)
-			select {
-			case <-stop:
-				return
-			case <-time.After(3 * time.Second):
-			}
+	switch {
+	case session.Status == domain.SessionClosed:
+		a.monitorData[session.ID] = monitorState{Notice: "Terminal session is closed."}
+		return
+	case session.Status != domain.SessionConnected:
+		a.monitorData[session.ID] = monitorState{Notice: "Waiting for the terminal connection…"}
+		return
+	case !session.Local && conn == nil:
+		a.monitorData[session.ID] = monitorState{Notice: "Monitoring requires a local or SSH session."}
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	run := &monitorRun{id: session.ID, conn: conn, cancel: cancel}
+	a.monitorRun = run
+	a.monitorData[session.ID] = monitorState{}
+	execute, platform := monitor.LocalExec, runtime.GOOS
+	if !session.Local {
+		platform = "" // Detect the final SSH target, never the desktop or jump.
+		execute = func(ctx context.Context, command string) ([]byte, error) {
+			return conn.ExecLimited(ctx, command, monitor.MaxOutput)
 		}
-	}()
+	}
+	go a.sampleMonitor(ctx, run, monitor.New(execute, platform))
+}
+
+func (a *App) sampleMonitor(ctx context.Context, run *monitorRun, collector *monitor.Collector) {
+	for {
+		call, cancel := context.WithTimeout(ctx, 10*time.Second)
+		snapshot, err := collector.Sample(call)
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		a.update(func() {
+			if a.monitorRun != run || ctx.Err() != nil {
+				return
+			}
+			state := a.monitorData[run.id]
+			if err != nil {
+				state.Error = err.Error()
+			} else {
+				state.Snapshot, state.Error, state.Notice = snapshot, "", ""
+			}
+			a.monitorData[run.id] = state
+		})
+		delay := 3 * time.Second
+		if err != nil {
+			delay = 10 * time.Second
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
 }
 
 func (a *App) stopMonitor(id string) {
-	a.monitorMu.Lock()
-	if stop := a.monitorStop[id]; stop != nil {
-		close(stop)
-		delete(a.monitorStop, id)
+	if run := a.monitorRun; run != nil && (id == "" || run.id == id) {
+		run.cancel()
+		a.monitorRun = nil
 	}
-	a.monitorMu.Unlock()
-}
-
-func (a *App) collectMonitor(conn *sshTransport.Conn, id string) {
-	rows := make([]monitorRow, 0, len(monitorCommands))
-	for _, item := range monitorCommands {
-		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-		output, err := conn.Exec(ctx, item.Command)
-		cancel()
-		text := strings.TrimSpace(string(output))
-		if err != nil && text == "" {
-			text = err.Error()
-		}
-		if len(text) > 4000 {
-			text = text[:4000] + "…"
-		}
-		rows = append(rows, monitorRow{Title: item.Title, Text: text})
-	}
-	a.monitorMu.Lock()
-	a.monitorData[id] = rows
-	a.monitorMu.Unlock()
-	a.refresh()
 }

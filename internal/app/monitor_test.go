@@ -1,0 +1,202 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"image/png"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/testutil/sshtest"
+	sshTransport "netcatty/internal/transport/ssh"
+)
+
+func metric(n float64) *float64 { return &n }
+
+func monitorFixture() domain.SystemSnapshot {
+	return domain.SystemSnapshot{
+		Platform: "linux", Hostname: "production.internal", At: time.Date(2026, 11, 16, 10, 20, 30, 0, time.UTC),
+		CPU: metric(28.5), Memory: domain.SystemMemory{Total: 16 << 30, Available: 10 << 30},
+		GPUs:    []domain.SystemGPU{{Name: "NVIDIA RTX 4090", Utilization: metric(42), MemoryUsed: 4 << 30, MemoryTotal: 24 << 30, Temperature: metric(58)}},
+		Disks:   []domain.SystemDisk{{Name: "/dev/nvme0n1p1", Mount: "/", Total: 500 << 30, Used: 180 << 30}},
+		Network: []domain.SystemNetwork{{Name: "eth0", Received: 4 << 30, Sent: 1 << 30, Download: metric(1234567), Upload: metric(45678)}},
+		DiskIO:  []domain.SystemDiskIO{{Name: "nvme0n1", ReadRate: metric(4212345), WriteRate: metric(1356789)}},
+	}
+}
+
+func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
+	a := New()
+	a.Sessions = []domain.Session{{ID: "one", Title: "Production", Status: domain.SessionConnected}}
+	a.Active = "one"
+	term := extensionTerminal(t, a, "one")
+	term.Feed([]byte("ops@production:~$ "))
+	a.monitorOpen = true
+	a.monitorRun = &monitorRun{id: "one", cancel: func() {}}
+	a.monitorData["one"] = monitorState{Snapshot: monitorFixture()}
+	t.Cleanup(a.CloseAll)
+	tt := ui.NewTester(a.View, 1320, 820)
+	tt.Frame()
+	for _, text := range []string{"System monitor", "CPU", "GPU", "Memory", "Storage", "Network"} {
+		if !tt.HasText(text) {
+			t.Fatalf("missing metric %q", text)
+		}
+	}
+	monitorRect, ok := tt.Find("System metrics")
+	if !ok {
+		t.Fatal("metrics scroll view missing")
+	}
+	terminalRect, ok := tt.Find("SFTP")
+	if !ok || terminalRect.X <= monitorRect.X {
+		t.Fatal("monitor is not left of the terminal")
+	}
+	if divider, ok := tt.Find("Divider"); ok {
+		x, y := divider.X+divider.W/2, divider.Y+divider.H/2
+		tt.Press(x, y)
+		tt.Move(x-80, y)
+		tt.Release(x-80, y)
+		if a.monitorPercent >= 49 {
+			t.Fatalf("monitor divider did not resize: %v", a.monitorPercent)
+		}
+	} else {
+		t.Fatal("monitor divider is missing")
+	}
+	tt.Scroll(monitorRect.X+20, monitorRect.Y+100, 0, 10000)
+	if !tt.HasText("Disk I/O") {
+		t.Fatal("lower metric cards missing")
+	}
+	if err := tt.Click("Close monitor"); err != nil {
+		t.Fatal(err)
+	}
+	if a.monitorOpen || a.monitorRun != nil || a.terminals["one"] != term {
+		t.Fatal("closing monitor affected terminal or kept worker")
+	}
+	a.Section = SectionSettings
+	a.monitorOpen = true
+	tt.Frame()
+	if tt.HasText("System monitor") || a.monitorRun != nil {
+		t.Fatal("monitor overlaps settings or keeps sampling hidden panel")
+	}
+}
+
+func TestMonitorLocalLifecycleAndUnsupportedTransports(t *testing.T) {
+	a := New()
+	t.Cleanup(a.CloseAll)
+	a.Sessions = []domain.Session{
+		{ID: "local", Title: "Local", Local: true, Status: domain.SessionConnected},
+		{ID: "telnet", Title: "Device", Status: domain.SessionConnected},
+	}
+	a.Active = "local"
+	a.ToggleMonitor()
+	waitTerminalExtension(t, a, func() bool { return !a.monitorData["local"].Snapshot.At.IsZero() || a.monitorData["local"].Error != "" })
+	a.stateMu.Lock()
+	state := a.monitorData["local"]
+	a.stateMu.Unlock()
+	if state.Error != "" || state.Snapshot.Hostname == "" || state.Snapshot.Memory.Total == 0 {
+		t.Fatalf("local sampling failed: %+v", state)
+	}
+	a.SelectSession("telnet")
+	if a.monitorRun != nil || a.monitorData["telnet"].Notice != "Monitoring requires a local or SSH session." {
+		t.Fatal("non-SSH session fell back to local monitoring")
+	}
+	a.SelectSession("local")
+	if a.monitorRun == nil {
+		t.Fatal("returning to local session did not restart sampling")
+	}
+	a.ToggleMonitor()
+	if a.monitorRun != nil {
+		t.Fatal("hide did not cancel monitoring")
+	}
+}
+
+func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
+	var commands atomic.Int32
+	final := sshtest.StartWithExec(t, "target", nil, func(_ context.Context, command string) (string, uint32) {
+		commands.Add(1)
+		if command == "uname -s" {
+			return "Linux\n", 0
+		}
+		if strings.Contains(command, "__NETCATTY_CPU__") {
+			return "__NETCATTY_HOST__\nprivate-target\n__NETCATTY_CPU__\ncpu 100 0 0 900 0 0 0 0\n__NETCATTY_MEM__\nMemTotal: 16384 kB\nMemAvailable: 8192 kB\n__NETCATTY_END__\n", 0
+		}
+		return "unexpected command", 1
+	})
+	jump := sshtest.StartWithExec(t, "jump", map[string]string{
+		"target.internal:22": net.JoinHostPort(final.Host.Hostname, fmt.Sprint(final.Host.Port)),
+	}, func(context.Context, string) (string, uint32) {
+		t.Error("monitor command executed on jump host")
+		return "", 1
+	})
+	host := final.Host
+	host.Hostname, host.Port, host.JumpHostID = "target.internal", 22, jump.Host.ID
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := sshTransport.DialRouteWithApproval(ctx, []domain.Host{jump.Host, host}, filepath.Join(t.TempDir(), "known_hosts"), true, func(string, string, string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	a := New()
+	t.Cleanup(a.CloseAll)
+	a.Sessions = []domain.Session{{ID: "remote", Title: "Private target", Status: domain.SessionConnected}}
+	a.Active = "remote"
+	a.sessionConns["remote"] = conn
+	a.ToggleMonitor()
+	waitTerminalExtension(t, a, func() bool { return !a.monitorData["remote"].Snapshot.At.IsZero() })
+	a.stateMu.Lock()
+	s := a.monitorData["remote"].Snapshot
+	a.stateMu.Unlock()
+	if s.Hostname != "private-target" || s.Platform != "linux" || commands.Load() < 2 {
+		t.Fatalf("wrong target metrics: %+v", s)
+	}
+	a.ToggleMonitor()
+	if _, err := conn.Write([]byte("terminal still alive")); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, len("terminal still alive"))
+	if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "terminal still alive" {
+		t.Fatalf("monitor cancellation closed PTY: %q %v", buf, err)
+	}
+}
+
+func TestWriteSystemMonitorSnapshots(t *testing.T) {
+	for _, tc := range []struct {
+		name, language string
+		width, height  int
+	}{
+		{"monitor-zh-narrow.png", domain.LanguageChinese, 1000, 680},
+		{"monitor-light.png", domain.LanguageEnglish, 1320, 820},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := New()
+			a.Settings.Language = tc.language
+			a.ApplyLanguage()
+			a.Sessions = []domain.Session{{ID: "demo", Title: "Production", Status: domain.SessionConnected}}
+			a.Active = "demo"
+			a.monitorOpen = true
+			a.monitorRun = &monitorRun{id: "demo", cancel: func() {}}
+			a.monitorData["demo"] = monitorState{Snapshot: monitorFixture()}
+			extensionTerminal(t, a, "demo").Feed([]byte("ops@production:~$ "))
+			t.Cleanup(a.CloseAll)
+			tt := ui.NewTester(a.View, tc.width, tc.height)
+			tt.Frame()
+			tt.Frame()
+			file, err := os.Create(filepath.Join("testdata", tc.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			if err := png.Encode(file, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

@@ -223,12 +223,12 @@ func TestWriteSnapshots(t *testing.T) {
 		}
 		if tc.monitor {
 			app.monitorOpen = true
-			app.monitorData[""] = []monitorRow{
-				{Title: "Load", Text: "0.24 0.18 0.12 1/214"},
-				{Title: "Memory", Text: "total 16384 used 4096 free 12288"},
-				{Title: "Disk", Text: "/dev/sda1 40G 12G 28G 30% /"},
-				{Title: "Processes", Text: "PID CPU MEM COMMAND\n812 2.1 1.3 node"},
-			}
+			app.Sessions = []domain.Session{{ID: "monitor-demo", Title: "Production server", Status: domain.SessionConnected}}
+			app.Active = "monitor-demo"
+			app.monitorRun = &monitorRun{id: "monitor-demo", cancel: func() {}}
+			app.monitorData["monitor-demo"] = monitorState{Snapshot: monitorFixture()}
+			extensionTerminal(t, app, "monitor-demo").Feed([]byte("ops@production:~$ "))
+			t.Cleanup(app.CloseAll)
 		}
 		if tc.open {
 			app.OpenLocalTerminal()

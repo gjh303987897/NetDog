@@ -129,10 +129,10 @@ type App struct {
 	updateMu        sync.Mutex
 	updateStatus    i18n.Message
 	pendingUpdate   *mygo.Update
-	monitorMu       sync.Mutex
 	monitorOpen     bool
-	monitorData     map[string][]monitorRow
-	monitorStop     map[string]chan struct{}
+	monitorPercent  float32
+	monitorData     map[string]monitorState
+	monitorRun      *monitorRun
 	pluginViews     map[string]*pluginView
 	bridge          *bridge
 
@@ -163,8 +163,8 @@ func New() *App {
 		portErrors:         make(map[string]string),
 		transferStop:       make(chan struct{}),
 		transferWake:       make(chan struct{}, 1),
-		monitorData:        make(map[string][]monitorRow),
-		monitorStop:        make(map[string]chan struct{}),
+		monitorPercent:     50,
+		monitorData:        make(map[string]monitorState),
 		pluginViews:        make(map[string]*pluginView),
 		terminalExtensions: make(map[string]*terminalExtension),
 	}
@@ -549,6 +549,7 @@ func (a *App) CloseSession(id string) {
 func (a *App) closeTerminal(id string) {
 	a.closeTerminalExtensions(id)
 	a.stopMonitor(id)
+	delete(a.monitorData, id)
 	delete(a.sessionConns, id)
 	if term := a.terminals[id]; term != nil {
 		delete(a.terminals, id)
@@ -571,6 +572,7 @@ func (a *App) CloseAll() {
 		a.stateMu.Lock()
 		defer a.stateMu.Unlock()
 	}
+	a.stopMonitor("")
 	a.CloseSFTP()
 	a.StopAllPortForwards()
 	a.StopAutoSync()
@@ -591,6 +593,7 @@ func (a *App) CloseAll() {
 	a.Active = ""
 	a.focusedTerminal = ""
 	a.splitTrees = make(map[string]*domain.Pane)
+	a.monitorData = make(map[string]monitorState)
 }
 
 // BeginNewHost opens an empty host editor.
@@ -1221,15 +1224,11 @@ func (a *App) setSFTPError(err error) {
 
 // SelectSession changes the active terminal tab.
 func (a *App) SelectSession(id string) {
-	previous := a.Active
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
 	a.Active = id
 	a.Section = SectionHosts
-	if a.MonitorOpen() {
-		if previous != "" {
-			a.stopMonitor(previous)
-		}
-		a.StartMonitor(id)
-	}
+	a.reconcileMonitor()
 }
 
 func (a *App) session(id string) (domain.Session, bool) {
@@ -1439,5 +1438,6 @@ func (a *App) View(c *ui.Context) {
 	}()
 	language := domain.NormalizeLanguage(a.Settings.Language)
 	a.language.Store(&language)
+	a.reconcileMonitor()
 	a.shell(c)
 }

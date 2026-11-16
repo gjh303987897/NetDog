@@ -15,6 +15,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [Implemented capabilities and release validation](features/remaining-native-migration.md)
 - [First launch, imports and legacy demo cleanup](features/first-launch.md)
 - [SSH jump hosts and multi-hop connections](features/ssh-jump-hosts.md)
+- [Native system monitoring across local and SSH targets](features/system-monitor.md)
 - [Custom title bar and platform differences](features/title-bar.md)
 - [English and Simplified Chinese localization](features/i18n.md)
 - [WASM plugin installation, permissions and guest SDK](features/wasm-plugins.md)

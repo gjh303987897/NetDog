@@ -18,6 +18,9 @@ not a dependency on the old runtime; preserve them when editing persistence.
 - `internal/transport/ssh`: SSH client, host-key verification and PTY sessions.
 - `internal/transport/sftp`: SFTP listing and transfers.
 - `internal/transport/telnet`, `serial`, `external`: Telnet, serial and Mosh/ET.
+- `internal/monitor/`: read-only system sampling for local and final SSH targets,
+  with Linux, macOS and Windows adapters. Monitoring is a native app capability,
+  not a plugin; reuse the SSH transport and never sample a jump host by mistake.
 - `internal/ai`: OpenAI-compatible chat client.
 - `internal/sync`: GitHub Gist transport.
 - `internal/plugins`: WASM-only Extism runtime, package installation and grants.

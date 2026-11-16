@@ -53,21 +53,16 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 						} else if len(a.Sessions) == 0 {
 							a.emptyWorkSurface(c, colors)
 						} else {
-							rootID := a.Active
-							if active, ok := a.session(rootID); ok && active.RootID != "" {
-								rootID = active.RootID
-							}
-							if root := a.splitTrees[rootID]; root != nil {
-								a.paneView(c, root, colors)
+							if a.monitorVisible() {
+								ui.SplitPercent(c.Key("system-monitor-split"), &a.monitorPercent,
+									func() { a.monitorPanel(c, colors) },
+									func() { a.terminalWorkspace(c, colors) },
+								).Fill().SplitReset(50)
 							} else {
-								a.activeTerminal(c, colors)
+								a.terminalWorkspace(c, colors)
 							}
 						}
 					})
-					if a.MonitorOpen() {
-						ui.Divider(c).Background(c.Theme().Border)
-						a.monitorPanel(c, colors)
-					}
 					if a.AIOpen() {
 						ui.Divider(c).Background(c.Theme().Border)
 						a.aiPanel(c, colors)
@@ -79,6 +74,18 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 			a.statusBar(c, colors)
 		})
 	})
+}
+
+func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette) {
+	rootID := a.Active
+	if active, ok := a.session(rootID); ok && active.RootID != "" {
+		rootID = active.RootID
+	}
+	if root := a.splitTrees[rootID]; root != nil {
+		a.paneView(c, root, colors)
+	} else {
+		a.activeTerminal(c, colors)
+	}
 }
 
 func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
@@ -1045,6 +1052,7 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 		if view.FocusWithin() && a.focusedTerminal != id {
 			a.focusedTerminal = id
 			a.Active = id
+			a.reconcileMonitor()
 		}
 		if autoFocus {
 			view.AutoFocus()
@@ -1376,39 +1384,6 @@ func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
 				ui.Spacer(c)
 				if a.Settings.AIAPIKey == "" {
 					ui.Text(c, a.T("Configure AI in Settings")).FontSize(10).TextColor(c.Theme().TextMuted)
-				}
-			})
-		})
-	})
-}
-
-func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
-	ui.Column(c).Width(320).Background(colors.PanelRaised).Children(func() {
-		ui.Row(c).Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.T("Monitor")).Bold()
-			ui.Spacer(c)
-			if ui.ButtonBase(c).Label(a.T("Close monitor")).Size(24, 24).Radius(5).Children(func() {
-				ui.Icon(c, iconClose).FontSize(11)
-			}).Clicked() {
-				a.ToggleMonitor()
-			}
-		})
-		ui.Divider(c).Background(c.Theme().Border)
-		ui.Scroll(c).Grow(1).Padding(10).Children(func() {
-			ui.Column(c).Gap(12).Children(func() {
-				rows := a.MonitorRows(a.Active)
-				if len(rows) == 0 {
-					ui.Text(c, a.T("Collecting metrics...")).FontSize(11).TextColor(c.Theme().TextMuted)
-				}
-				for _, row := range rows {
-					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						ui.Text(c, a.T(row.Title)).FontSize(11).Bold().TextColor(c.Theme().Accent)
-						text := row.Text
-						if row.Notice {
-							text = a.T(text)
-						}
-						ui.Text(c, text).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).Selectable()
-					})
 				}
 			})
 		})

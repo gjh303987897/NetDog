@@ -35,7 +35,7 @@ Node.js、npm 和前端构建不属于当前工具链。
 | AI 流式输出和终端写入审批 | `internal/ai`、`internal/app/agent.go` | SSE 解析与工具测试；真实对话需端到端验收 |
 | 仅支持 WASM 的插件运行时、安装包、授权、独立存储和原生面板 | `internal/plugins`、`internal/store/plugins.go`、`internal/app/plugins.go`、`sdk/plugin` | 真实 WASM/Go 示例、存储恢复、超时中断、权限拒绝、包校验及原生安装授权交互测试 |
 | 默认 FFmpeg 进度和终端内 Markdown WASM 插件 | `plugins/ffmpeg-log`、`plugins/markdown-preview`、`internal/pluginbuild`、`internal/plugins/builtin`、`internal/app/terminal_extensions.go` | 内嵌模块校验、真实 WASM 调用、生命周期持久化、终端日志/OSC、文件大小和编码、CLI 令牌桥、跳板机 SFTP 与原生快照测试；见 [默认插件说明](default-plugins.md) |
-| SSH 监控 | `internal/app/monitor.go` | 原生视图快照；真实远端采样需验收 |
+| 本地 / SSH 原生系统监控 | `internal/monitor`、`internal/domain/monitor.go`、`internal/app/monitor*.go` | 三平台解析、速率与基线、本地真实采集、真实 SSH 跳板路由、取消后 PTY 可用、原生开关与左右布局测试；GPU 驱动及 macOS / Windows 实机仍需验收，见 [监控说明](system-monitor.md) |
 | CLI、本机令牌桥和 MCP stdio | `internal/cli`、`internal/app/bridge.go`、`internal/mcp` | 本地接口与适配测试 |
 | 安装包、更新和签名配置 | `mygo.json`、`internal/app/update.go` | MyGo 打包、Linux 包依赖检查与窗口冒烟 |
 
