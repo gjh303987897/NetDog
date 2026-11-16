@@ -1,4 +1,4 @@
-package builtin
+package ffmpeglog
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"netcatty/sdk/plugin"
 )
 
 const normalLog = "ffmpeg version test\nInput #0, mov, from 'input.mp4':\n  Duration: 00:02:00.00, start: 0.000000, bitrate: 1000 kb/s\n" +
@@ -77,8 +79,8 @@ func TestFFmpegResetsOnNextInputAndRejectsNonFiniteStats(t *testing.T) {
 	}
 }
 
-func TestBuiltinModulesKeepSessionsSeparateAndBoundContent(t *testing.T) {
-	engine, _ := New(FFmpegID)
+func TestFFmpegKeepsSessionsSeparateAndBoundsContent(t *testing.T) {
+	engine := New()
 	one, err := engine.Call(context.Background(), "terminal.snapshot", map[string]any{"session": "one", "text": normalLog})
 	if err != nil || one == nil {
 		t.Fatal(err)
@@ -94,8 +96,40 @@ func TestBuiltinModulesKeepSessionsSeparateAndBoundContent(t *testing.T) {
 	if string(data) != "null" {
 		t.Fatal("closed session was retained")
 	}
-	md, _ := New(MarkdownID)
-	if _, err := md.Call(context.Background(), "document.preview", map[string]any{"text": strings.Repeat("x", MaxText+1)}); err == nil {
-		t.Fatal("unbounded document accepted")
+	if _, err := engine.Call(context.Background(), "terminal.snapshot",
+		map[string]any{"session": "one", "text": strings.Repeat("x", plugin.MaxText+1)}); err == nil {
+		t.Fatal("unbounded terminal snapshot accepted")
+	}
+}
+
+func TestFFmpegStatsWhitespace(t *testing.T) {
+	for _, line := range []string{
+		"frame=300 fps=30 q=23 size=1024kB time=00:00:30.00 bitrate=279.6kbits/s speed=2.00x",
+		"frame= 300 fps= 30 q= 23 size= 1024kB time= 00:00:30.00 bitrate= 279.6kbits/s speed= 2.00x",
+		"frame = 300\tfps =30\tq =23 size = 1024kB time =00:00:30.00 bitrate =279.6kbits/s speed =2.00x",
+	} {
+		var s FFmpegState
+		s.Observe(line)
+		if !s.Seen || s.Frame != "300" || s.FPS != "30" || s.Quality != "23" ||
+			s.Size != "1024kB" || s.Time != 30 || s.Bitrate != "279.6kbits/s" || s.Speed != 2 {
+			t.Fatalf("line=%q state=%+v", line, s)
+		}
+	}
+}
+
+func TestFFmpegLatestStatsPreservePartialReportsAndErrors(t *testing.T) {
+	full := "frame=400 fps=24 q=21 size=2048kB time=00:00:40.00 bitrate=300kbits/s speed=3x\n"
+	var s FFmpegState
+	s.Observe(normalLog + "Conversion failed!\n" + full)
+	if !s.Failed || s.Time != 40 || s.Size != "2048kB" || s.Frame != "400" {
+		t.Fatalf("latest complete report lost an error or metric: %+v", s)
+	}
+	s.Observe(normalLog + "frame=400 fps=24 time=00:00:40.00\n")
+	if s.Time != 40 || s.Frame != "400" || s.Size != "1024kB" || s.Quality != "23.0" || s.Failed {
+		t.Fatalf("partial report lost earlier fields: %+v", s)
+	}
+	s.Observe(normalLog + full + "out_time_us=45000000\nfps=20\nprogress=end\n")
+	if s.Time != 45 || s.FPS != "20" || !s.Done {
+		t.Fatalf("machine report after full stats was ignored: %+v", s)
 	}
 }

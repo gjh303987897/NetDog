@@ -139,10 +139,8 @@ func (a *App) pluginRow(c *ui.Context, p domain.Plugin) {
 				ui.Text(c, detail).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 			})
 			kind := "WASM"
-			if p.RuntimeKind() == domain.PluginRuntimeProcess {
-				kind = "Local process"
-			} else if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
-				kind = "Built-in"
+			if p.Bundled {
+				kind = "Bundled WASM"
 			}
 			ui.Badge(c, a.T(kind))
 			statusColor := c.Theme().TextMuted
@@ -209,7 +207,7 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 	ui.Column(c).FillWidth().Padding(14).Gap(8).Children(func() {
 		if p.Description != "" {
 			text := p.Description
-			if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
+			if p.Bundled {
 				text = a.T(text)
 			}
 			ui.Text(c, text).FontSize(12)
@@ -220,11 +218,17 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 				details += " · " + p.Author
 			}
 			ui.Text(c, details).FontSize(11).TextColor(c.Theme().TextMuted)
-			if len(p.Permissions) > 0 {
+			if p.Bundled {
+				ui.Text(c, a.T("Included with Netcatty. Enabled default WASM plugins start automatically with UI access only.")).FontSize(11).TextColor(c.Theme().TextMuted)
+			}
+			if !p.Bundled && len(p.Permissions) > 0 {
 				ui.Text(c, a.T("Permissions")).FontSize(12).Bold()
 			}
 			grants := a.Plugins.Grants(p.ID)
 			for _, permission := range p.Permissions {
+				if p.Bundled {
+					continue
+				}
 				allow := slices.Contains(grants, permission)
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					if ui.Switch(c, &allow).Label(a.T("Allow %s for %s", permission, p.DisplayName())).Disabled(starting || a.pluginBusy).Changed() {
@@ -236,17 +240,13 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 					})
 				})
 			}
-		} else if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
-			ui.Text(c, a.T("Included with Netcatty. Enabled built-in plugins start automatically.")).FontSize(11).TextColor(c.Theme().TextMuted)
-		} else {
-			ui.Text(c, a.T("Trusted local process · runs with your system account's permissions")).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if state == "running" || starting {
 				if ui.Button(c, a.T("Stop")).Label(a.T("Stop %s", p.DisplayName())).Disabled(a.pluginBusy).Clicked() {
 					a.StopPlugin(p.ID)
 				}
-				canView := p.RuntimeKind() == domain.PluginRuntimeProcess || p.RuntimeKind() == domain.PluginRuntimeBuiltin || slices.Contains(p.Permissions, domain.PluginPermissionUI)
+				canView := slices.Contains(p.Permissions, domain.PluginPermissionUI)
 				if canView && ui.Button(c, a.T("Refresh view")).Disabled(starting || a.pluginBusy).Clicked() {
 					a.RefreshPluginView(p.ID)
 				}

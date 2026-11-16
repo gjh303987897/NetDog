@@ -147,23 +147,37 @@ func TestPluginNativePreviewPermissionsAndUninstall(t *testing.T) {
 	}
 }
 
-func appLocalPlugin(t *testing.T, root string) {
+func appToolsPlugin(t *testing.T, root string) {
 	t.Helper()
-	dir := filepath.Join(root, "local")
+	dir := filepath.Join(root, "tools")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	manifest := []byte(`{"id":"local","name":"Local Tools","version":"1.0.0","description":"Trusted local tools","command":"plugin","enabled":true}`)
+	code := []byte{0, 'a', 's', 'm', 1, 0, 0, 0}
+	hash := sha256.Sum256(code)
+	p := domain.Plugin{ID: "tools", Name: "Example Tools", Version: "1.0.0", Description: "Example WASM tools", Runtime: "wasm", APIVersion: 1, Entrypoint: "plugin.wasm", SHA256: hex.EncodeToString(hash[:])}
+	manifest, _ := json.Marshal(p)
 	if err := os.WriteFile(filepath.Join(dir, "plugin.json"), manifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plugin.wasm"), code, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := plugins.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.StopAll()
+	if err := manager.SetEnabled(p.ID, true); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestPluginManagementSearchFiltersAndLocalDeletion(t *testing.T) {
+func TestPluginManagementSearchFiltersAndWASMDeletion(t *testing.T) {
 	app := New()
 	app.Query = "unrelated vault search"
 	root := t.TempDir()
-	appLocalPlugin(t, root)
+	appToolsPlugin(t, root)
 	manager, err := plugins.Open(root)
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +192,7 @@ func TestPluginManagementSearchFiltersAndLocalDeletion(t *testing.T) {
 	tt := ui.NewTester(app.View, 1180, 900)
 	assertNames := func(wasm, local bool) {
 		t.Helper()
-		if tt.HasText("UI Test Plugin") != wasm || tt.HasText("Local Tools") != local {
+		if tt.HasText("UI Test Plugin") != wasm || tt.HasText("Example Tools") != local {
 			t.Fatalf("unexpected visible plugins: %v", tt.Texts())
 		}
 	}
@@ -215,13 +229,13 @@ func TestPluginManagementSearchFiltersAndLocalDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNames(true, true)
-	if err := tt.Click("Details for Local Tools"); err != nil {
+	if err := tt.Click("Details for Example Tools"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Trusted local process") {
-		t.Fatal("local runtime details not shown")
+	if !tt.HasText("WASM · API v1") {
+		t.Fatal("WASM runtime details not shown")
 	}
-	if err := tt.Click("Delete Local Tools"); err != nil {
+	if err := tt.Click("Delete Example Tools"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Cancel delete"); err != nil {
@@ -230,7 +244,7 @@ func TestPluginManagementSearchFiltersAndLocalDeletion(t *testing.T) {
 	if len(manager.List()) != 2 || app.pluginRemoveID != "" {
 		t.Fatal("cancel deleted a plugin")
 	}
-	if err := tt.Click("Delete Local Tools"); err != nil {
+	if err := tt.Click("Delete Example Tools"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Confirm delete"); err != nil {
@@ -240,7 +254,7 @@ func TestPluginManagementSearchFiltersAndLocalDeletion(t *testing.T) {
 	tt.Frame()
 	assertNames(true, false)
 	if app.pluginError != "" || len(manager.List()) != 1 {
-		t.Fatalf("local plugin deletion failed: %s", app.pluginError)
+		t.Fatalf("WASM plugin deletion failed: %s", app.pluginError)
 	}
 }
 
@@ -301,7 +315,7 @@ func waitPluginUI(t *testing.T, app *App) {
 
 func TestWASMNativePanelButtonEndToEnd(t *testing.T) {
 	guest := filepath.Join(t.TempDir(), "counter.wasm")
-	cmd := exec.Command("go", "build", "-buildmode=c-shared", "-o", guest, "./examples/plugins/counter")
+	cmd := exec.Command("go", "build", "-buildmode=c-shared", "-o", guest, "./plugins/examples/counter")
 	cmd.Dir = "../.."
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "GOOS=") && !strings.HasPrefix(entry, "GOARCH=") &&

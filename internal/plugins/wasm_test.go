@@ -232,7 +232,7 @@ func TestWASMTimeoutAndStopInterruptExecution(t *testing.T) {
 			go func() { _, err := m.Call(p.ID, "view.get", nil, timeout); done <- err }()
 			if stop {
 				m.mu.Lock()
-				engine := m.running[p.ID].engine.(*wasmRuntime)
+				engine := m.running[p.ID].engine
 				m.mu.Unlock()
 				deadline := time.Now().Add(time.Second)
 				for len(engine.gate) == 0 && time.Now().Before(deadline) {
@@ -415,7 +415,7 @@ func TestWASMExtismHTTPDenied(t *testing.T) {
 func TestGoCounterPluginEndToEnd(t *testing.T) {
 	// Compile the shipped SDK and example with the same Go toolchain as the app.
 	outfile := filepath.Join(t.TempDir(), "counter.wasm")
-	cmd := exec.Command("go", "build", "-buildmode=c-shared", "-o", outfile, "./examples/plugins/counter")
+	cmd := exec.Command("go", "build", "-buildmode=c-shared", "-o", outfile, "./plugins/examples/counter")
 	cmd.Dir = "../.."
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "GOOS=") && !strings.HasPrefix(entry, "GOARCH=") &&

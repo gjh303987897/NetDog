@@ -20,10 +20,14 @@ not a dependency on the old runtime; preserve them when editing persistence.
 - `internal/transport/telnet`, `serial`, `external`: Telnet, serial and Mosh/ET.
 - `internal/ai`: OpenAI-compatible chat client.
 - `internal/sync`: GitHub Gist transport.
-- `internal/plugins`: sandboxed Extism/WASM runtime, package installation and
-  trusted local process plugin compatibility.
-- `sdk/plugin`, `examples/plugins`, `cmd/netcatty-plugin`: Go WASM guest SDK,
-  example and package builder.
+- `internal/plugins`: WASM-only Extism runtime, package installation and grants.
+  `internal/plugins/builtin` embeds the default WASM modules and manifests.
+- `plugins/`: plugin source code, one directory per plugin. The default plugins
+  in `ffmpeg-log/` and `markdown-preview/` compile to WASM through `guest/`;
+  `examples/` contains a community package example.
+- `internal/pluginbuild`: default WASM compilation and source freshness checks.
+- `sdk/plugin`, `cmd/netcatty-plugin`: shared native view protocol, Go WASM guest
+  SDK and package builder.
 - `internal/cli`: token-protected live control client.
 - `internal/mcp`: MCP stdio adapter over the native control bridge.
 - `internal/maintenance`, `cmd/netcatty-maint`: local repository checks and helpers.
@@ -48,14 +52,36 @@ View code may read domain models, but transport and persistence stay outside it.
 - Cache theme identities; rebuilding a `ui.Theme` every frame forces terminals to
   reapply colors.
 - Release terminals on tab close and window close.
-- Plugin views use the host's declarative native UI protocol. Community packages
-  must use WASM; never execute a downloaded manifest's process command.
-- WASM plugin grants are host-owned. Installation never enables or grants
-  permissions; do not expose vault credentials, directories or network by default.
 - Translate host-owned text through `App.T` / `internal/i18n` and update both
   catalogs. Preserve user text, remote output and plugin-provided content.
 - Use the fixed MyGo custom title bar and keep platform window-control placement
   and reserved areas intact; see `docs/features/title-bar.md`.
+
+## Plugin requirements
+
+All Netcatty plugins MUST execute as WASM. This is a permanent architecture
+requirement for existing and future plugins, including bundled defaults,
+first-party plugins, community packages and manually deployed local plugins.
+
+- Use the same sandboxed runtime and versioned native UI protocol for every
+  plugin. A plugin being bundled or trusted does not exempt it from WASM.
+- Do not add native plugin factories, Go dynamic plugins, shared-library plugin
+  loaders, process plugin runners or a native execution fallback. Never execute
+  a manifest's process command; legacy process manifests remain rejected.
+- Keep plugin sources under `plugins/`, one directory per plugin. Go plugin
+  implementations compile to WASM before distribution; application runtime code
+  must not import or call those implementations directly. Native unit tests may
+  test their pure logic.
+- Bundled plugins distribute precompiled WASM modules and manifests through
+  `go:embed`. Adding a default plugin requires a guest entry point, build-list and
+  catalog registration, generated assets and real WASM integration coverage.
+- Grants are host-owned. Community package installation never enables or grants
+  permissions. Bundled defaults auto-start under a fixed UI-only host policy,
+  respecting persisted disable/removal decisions. Do not expose vault
+  credentials, directories or network by default.
+
+See `docs/features/wasm-plugins.md` for the plugin contract and
+`plugins/README.md` for source layout and regeneration commands.
 
 ## Persistence
 
@@ -91,6 +117,10 @@ go build -tags mygo_nowebview -o netcatty-native .
 - `gofmt -l .` must produce no output; use `gofmt -w` on changed Go files.
 - Use `ui.NewTester` for interactions.
 - Snapshot outputs live in `internal/app/testdata/`.
+- After changing default plugin sources or the guest SDK, regenerate embedded
+  modules with `go run ./cmd/netcatty-plugin build-defaults`. Run
+  `go run ./cmd/netcatty-plugin build-defaults -check` to verify freshness.
+  Main application code must not import plugin implementations directly.
 - Domain and store tests are mandatory for state changes.
 - Install the MyGo CLI at the version pinned in `go.mod`, then package with
   `go run ./cmd/netcatty-maint package`. Keep `linux.webview: false` in

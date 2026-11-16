@@ -161,13 +161,15 @@ func TestWriteSnapshots(t *testing.T) {
 		}
 		if tc.plugins {
 			root := t.TempDir()
-			dir := filepath.Join(root, "sample")
-			_ = os.MkdirAll(dir, 0o755)
-			_ = os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(`{"id":"sample","name":"Sample plugin","version":"1.0.0","description":"Adds a sample command","command":"run.sh","enabled":true}`), 0o644)
-			manager, _ := plugins.Open(root)
+			appToolsPlugin(t, root)
+			manager, err := plugins.Open(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer manager.StopAll()
 			app.SetPlugins(manager)
-			app.pluginDetailsID = "sample"
-			app.pluginViews["sample"] = &pluginView{Root: &pluginNode{Type: "column", Children: []*pluginNode{
+			app.pluginDetailsID = "tools"
+			app.pluginViews["tools"] = &pluginView{Root: &pluginNode{Type: "column", Children: []*pluginNode{
 				{Type: "text", Text: "Plugin status: ready"},
 				{Type: "button", Text: "Ping", Event: "ping"},
 			}}}
@@ -175,7 +177,7 @@ func TestWriteSnapshots(t *testing.T) {
 		if tc.wasm {
 			root := t.TempDir()
 			if tc.list {
-				appLocalPlugin(t, root)
+				appToolsPlugin(t, root)
 			}
 			manager, err := plugins.Open(root)
 			if err != nil {

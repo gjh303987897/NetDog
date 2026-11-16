@@ -3,6 +3,7 @@ package main
 
 import (
 	"archive/zip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,9 +13,27 @@ import (
 	"path/filepath"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/pluginbuild"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "build-defaults" {
+		flags := flag.NewFlagSet("build-defaults", flag.ExitOnError)
+		root := flags.String("root", ".", "repository root")
+		check := flags.Bool("check", false, "check embedded modules without rebuilding")
+		_ = flags.Parse(os.Args[2:])
+		var err error
+		if *check {
+			err = pluginbuild.Check(*root)
+		} else {
+			err = pluginbuild.Build(context.Background(), *root, os.Stdout)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	manifest := flag.String("manifest", "plugin.json", "path to the source manifest")
 	wasm := flag.String("wasm", "plugin.wasm", "path to the compiled WASM module")
 	output := flag.String("out", "plugin.netcatty-plugin", "output package")

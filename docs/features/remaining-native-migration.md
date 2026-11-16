@@ -33,8 +33,8 @@ Node.js、npm 和前端构建不属于当前工具链。
 | 凭据加密和旧密文迁移 | `internal/store/secrets.go`、`legacy*.go` | 加密存储、导入和迁移测试 |
 | Gist 同步、三方合并、历史恢复 | `internal/app/sync*.go`、`internal/sync` | 客户端、合并和历史存储测试 |
 | AI 流式输出和终端写入审批 | `internal/ai`、`internal/app/agent.go` | SSE 解析与工具测试；真实对话需端到端验收 |
-| WASM 安装包、授权、独立存储和原生面板；本地进程插件兼容 | `internal/plugins`、`internal/store/plugins.go`、`internal/app/plugins.go`、`sdk/plugin` | 真实 WASM/Go 示例、存储恢复、超时中断、权限拒绝、包校验及原生安装授权交互测试 |
-| 默认 FFmpeg 进度和终端内 Markdown 插件 | `internal/plugins/builtin`、`internal/plugins/defaults.go`、`internal/app/terminal_extensions.go` | 生命周期持久化、终端日志/OSC、文件大小和编码、CLI 令牌桥、跳板机 SFTP 与原生快照测试；见 [默认插件说明](default-plugins.md) |
+| 仅支持 WASM 的插件运行时、安装包、授权、独立存储和原生面板 | `internal/plugins`、`internal/store/plugins.go`、`internal/app/plugins.go`、`sdk/plugin` | 真实 WASM/Go 示例、存储恢复、超时中断、权限拒绝、包校验及原生安装授权交互测试 |
+| 默认 FFmpeg 进度和终端内 Markdown WASM 插件 | `plugins/ffmpeg-log`、`plugins/markdown-preview`、`internal/pluginbuild`、`internal/plugins/builtin`、`internal/app/terminal_extensions.go` | 内嵌模块校验、真实 WASM 调用、生命周期持久化、终端日志/OSC、文件大小和编码、CLI 令牌桥、跳板机 SFTP 与原生快照测试；见 [默认插件说明](default-plugins.md) |
 | SSH 监控 | `internal/app/monitor.go` | 原生视图快照；真实远端采样需验收 |
 | CLI、本机令牌桥和 MCP stdio | `internal/cli`、`internal/app/bridge.go`、`internal/mcp` | 本地接口与适配测试 |
 | 安装包、更新和签名配置 | `mygo.json`、`internal/app/update.go` | MyGo 打包、Linux 包依赖检查与窗口冒烟 |
@@ -48,6 +48,9 @@ Node.js、npm 和前端构建不属于当前工具链。
 - `go run ./cmd/netcatty-maint check-native` 检查原生源码、MyGo 配置并拒绝
   Node 包配置、JS/TS 源码和 Node 工作流入口，检查工作流中的本地脚本路径。
   历史文档和生成产物不参与源码检查。Go 测试也执行同一约束。
+- 默认插件以 WASM 预编译并内嵌；修改源码或 SDK 后运行
+  `go run ./cmd/netcatty-plugin build-defaults`，原生检查会校验模块和源码指纹。
+  原生/进程插件执行路径已移除，旧进程清单不再加载。
 - `go run ./cmd/netcatty-maint package` 在调用 MyGo CLI 前检查仓库，并把
   `mygo_nowebview` 加入构建标签。可直接传递 `-platform`、`-o` 等 MyGo 参数。
 - `mygo.json` 设置 `linux.webview: false`，Linux 安装包只声明原生界面所需

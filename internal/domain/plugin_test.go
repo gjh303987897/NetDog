@@ -7,8 +7,8 @@ import (
 
 func TestPluginManifestCompatibility(t *testing.T) {
 	legacy := Plugin{ID: "legacy", Command: "plugin.sh"}
-	if err := legacy.Validate(); err != nil || legacy.RuntimeKind() != PluginRuntimeProcess {
-		t.Fatalf("legacy plugin: %v", err)
+	if err := legacy.Validate(); err == nil {
+		t.Fatal("legacy process plugin accepted")
 	}
 	base := Plugin{ID: "org.example.counter", Runtime: PluginRuntimeWASM, APIVersion: 1,
 		Entrypoint: "plugin.wasm", SHA256: strings.Repeat("a", 64), Permissions: []string{"ui", "storage"}}
@@ -25,7 +25,9 @@ func TestPluginManifestCompatibility(t *testing.T) {
 		"permissions": func(p *Plugin) { p.Permissions = []string{"shell"} },
 		"duplicates":  func(p *Plugin) { p.Permissions = []string{"ui", "ui"} },
 		"runtime":     func(p *Plugin) { p.Runtime = "unknown" },
-		"builtin":     func(p *Plugin) { p.Runtime = PluginRuntimeBuiltin },
+		"builtin":     func(p *Plugin) { p.Runtime = "builtin" },
+		"process":     func(p *Plugin) { p.Runtime = "process" },
+		"missing":     func(p *Plugin) { p.Runtime = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := base
@@ -50,7 +52,7 @@ func TestPluginMatchesMetadata(t *testing.T) {
 			t.Errorf("unexpected match for %q", query)
 		}
 	}
-	if !(Plugin{ID: "legacy"}).Matches("process") {
-		t.Fatal("legacy runtime not searchable")
+	if (Plugin{ID: "legacy"}).RuntimeKind() != "" {
+		t.Fatal("missing runtime was promoted to an executable kind")
 	}
 }

@@ -45,7 +45,7 @@ func (a *App) extension(id string) *terminalExtension {
 }
 
 func (a *App) defaultPluginActive(id string) bool {
-	return a.Plugins != nil && a.Plugins.BuiltinActive(id)
+	return a.Plugins != nil && a.Plugins.DefaultActive(id)
 }
 
 func decodeExtensionView(raw []byte) (*pluginNode, error) {
@@ -94,7 +94,7 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 			case <-term.Done():
 				return
 			}
-			if !manager.BuiltinActive(builtin.FFmpegID) {
+			if !manager.DefaultActive(builtin.FFmpegID) {
 				last = nil
 				continue
 			}
@@ -103,7 +103,7 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 				history = history[len(history)-(64<<10):]
 			}
 			locale := a.Locale()
-			epoch := manager.BuiltinEpoch(builtin.FFmpegID)
+			epoch := manager.DefaultEpoch(builtin.FFmpegID)
 			if bytes.Equal(history, last) && locale == lastLocale && epoch == lastEpoch {
 				continue
 			}
@@ -111,7 +111,7 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 			lastLocale = locale
 			lastEpoch = epoch
 			raw, err := manager.Call(builtin.FFmpegID, "terminal.snapshot",
-				map[string]any{"session": id, "text": string(history), "locale": locale}, time.Second)
+				map[string]any{"session": id, "text": string(history), "locale": locale}, 5*time.Second)
 			if err != nil {
 				continue
 			}
@@ -120,7 +120,7 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 				continue
 			}
 			a.update(func() {
-				if a.terminals[id] == term && a.Plugins == manager && manager.BuiltinActive(builtin.FFmpegID) && manager.BuiltinEpoch(builtin.FFmpegID) == epoch {
+				if a.terminals[id] == term && a.Plugins == manager && manager.DefaultActive(builtin.FFmpegID) && manager.DefaultEpoch(builtin.FFmpegID) == epoch {
 					a.extension(id).FFmpeg = node
 				}
 			})
@@ -176,7 +176,7 @@ func (a *App) previewMarkdownText(id, name, text string) error {
 	if len(text) > builtin.MaxText || !utf8.ValidString(text) {
 		return fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB.")
 	}
-	raw, err := a.Plugins.Call(builtin.MarkdownID, "document.preview", map[string]any{"text": text}, time.Second)
+	raw, err := a.Plugins.Call(builtin.MarkdownID, "document.preview", map[string]any{"text": text}, 5*time.Second)
 	if err != nil {
 		return err
 	}

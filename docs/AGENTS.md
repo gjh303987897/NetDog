@@ -10,6 +10,18 @@ in Go and align claims with the actual implementation. `go.mod` pins dependencie
 and `mygo.json` owns packaging metadata. Do not document npm shortcuts or frontend
 build steps as part of the current workflow.
 
+## Plugin documentation
+
+All Netcatty plugins MUST run as WASM, including existing and future bundled,
+first-party, community and manually deployed local plugins. Document this as an
+architecture requirement. Do not describe trusted, local or default plugins as
+exceptions, or recommend native/process execution as a fallback.
+
+Keep plugin guides aligned with `../AGENTS.md` and `features/wasm-plugins.md`.
+Distinguish bundled distribution and host-owned startup/grant policy from the
+shared WASM execution model. Preserve the native UI protocol and sandbox boundary
+when documenting future plugin capabilities.
+
 ## Historical material
 
 The former Electron designs, research, plugin-platform acceptance records,

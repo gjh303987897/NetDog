@@ -10,8 +10,6 @@ import (
 	"testing"
 
 	"github.com/tetratelabs/wabin/binary"
-
-	"netcatty/internal/domain"
 )
 
 func TestPackageInstallationUninstallAndReinstall(t *testing.T) {
@@ -59,15 +57,21 @@ func TestPackageInstallationUninstallAndReinstall(t *testing.T) {
 	}
 }
 
-func TestUninstallLocalProcessPlugin(t *testing.T) {
+func TestUninstallManuallyDeployedWASMPlugin(t *testing.T) {
 	root := t.TempDir()
 	// Directory names of manually deployed plugins need not equal manifest IDs.
 	dir := filepath.Join(root, "local-extension")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	raw := []byte(`{"id":"org.example.local","name":"Local","command":"plugin","enabled":true}`)
+	code := binary.EncodeModule(fixtureModule(`{"result":true}`, false, false))
+	p := manifestFor(code)
+	p.ID, p.Enabled = "org.example.local", true
+	raw, _ := json.Marshal(p)
 	if err := os.WriteFile(filepath.Join(dir, manifestName), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, p.Entrypoint), code, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	m, err := Open(root)
@@ -79,13 +83,13 @@ func TestUninstallLocalProcessPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatal("process plugin directory remains")
+		t.Fatal("WASM plugin directory remains")
 	}
 	if len(m.List()) != 0 {
-		t.Fatal("process plugin remains in installed list")
+		t.Fatal("WASM plugin remains in installed list")
 	}
 	if err := m.Reload(); err != nil || len(m.List()) != 0 {
-		t.Fatalf("removed process plugin returned on reload: %v", err)
+		t.Fatalf("removed WASM plugin returned on reload: %v", err)
 	}
 	// Re-deploying the old enabled manifest must not restore execution approval.
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -94,13 +98,16 @@ func TestUninstallLocalProcessPlugin(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, manifestName), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, p.Entrypoint), code, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	reopened, err := Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer reopened.StopAll()
 	if len(reopened.List()) != 1 || reopened.List()[0].Enabled {
-		t.Fatal("redeployed process plugin inherited enable state")
+		t.Fatal("redeployed WASM plugin inherited enable state")
 	}
 	if err := m.Uninstall("missing"); err == nil {
 		t.Fatal("uninstall of unknown ID succeeded")
@@ -187,7 +194,9 @@ func TestPackageRejectsSymlinksAndOversizedEntries(t *testing.T) {
 
 func TestReloadRejectsSymlinkAndDuplicateIDs(t *testing.T) {
 	root := t.TempDir()
-	p := domain.Plugin{ID: "same", Command: "plugin", Enabled: true}
+	code := binary.EncodeModule(fixtureModule(`{"result":true}`, false, false))
+	p := manifestFor(code)
+	p.ID = "same"
 	raw, _ := json.Marshal(p)
 	for _, name := range []string{"one", "two"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0o700); err != nil {

@@ -23,35 +23,29 @@ const (
 	maxCallDuration = 5 * time.Second
 )
 
-type executable interface {
-	call(context.Context, string, map[string]any) (json.RawMessage, error)
-	close()
-}
-
 type instance struct {
 	ctx    context.Context
 	cancel context.CancelFunc
-	engine executable
+	engine *wasmRuntime
 	ready  chan struct{}
 	epoch  uint64
 }
 
-// Manager owns plugin lifetimes, grants and installation. Community packages
-// only use WASM; process plugins remain a trusted local compatibility interface.
+// Manager owns the WASM-only plugin lifetimes, grants and installation.
 type Manager struct {
 	root string
 	// Mutations are serialized independently of calls and UI reads.
-	ops              sync.Mutex
-	mu               sync.Mutex
-	cleanups         sync.WaitGroup
-	loaded           map[string]domain.Plugin
-	paths            map[string]string
-	running          map[string]*instance
-	states           map[string]string
-	logs             map[string][]string
-	prefs            store.PluginState
-	defaults         bool
-	nextBuiltinEpoch uint64
+	ops       sync.Mutex
+	mu        sync.Mutex
+	cleanups  sync.WaitGroup
+	loaded    map[string]domain.Plugin
+	paths     map[string]string
+	running   map[string]*instance
+	states    map[string]string
+	logs      map[string][]string
+	prefs     store.PluginState
+	defaults  bool
+	nextEpoch uint64
 }
 
 func Open(root string) (*Manager, error) {
@@ -86,7 +80,9 @@ func (m *Manager) reload() error {
 		return err
 	}
 	loaded, paths := map[string]domain.Plugin{}, map[string]string{}
-	m.addDefaults(loaded)
+	if err := m.addDefaults(loaded); err != nil {
+		return err
+	}
 	for _, entry := range entries {
 		if !entry.IsDir() || entry.Name()[0] == '.' {
 			continue
@@ -117,15 +113,15 @@ func (m *Manager) reload() error {
 	m.stopAll()
 	m.mu.Lock()
 	m.loaded, m.paths = loaded, paths
+	m.mu.Unlock()
 	for id, p := range loaded {
-		if p.RuntimeKind() == domain.PluginRuntimeBuiltin && p.Enabled {
-			if err := m.startBuiltin(id); err != nil {
-				m.mu.Unlock()
+		if p.Bundled && p.Enabled {
+			if err := m.start(id); err != nil {
+				m.stopAll()
 				return err
 			}
 		}
 	}
-	m.mu.Unlock()
 	return nil
 }
 
@@ -159,6 +155,14 @@ func (m *Manager) Logs(id string) []string {
 func (m *Manager) Grants(id string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.grantsLocked(id)
+}
+
+// Caller holds m.mu. Bundled defaults have a fixed UI-only host policy.
+func (m *Manager) grantsLocked(id string) []string {
+	if m.loaded[id].Bundled {
+		return []string{domain.PluginPermissionUI}
+	}
 	return slices.Clone(m.prefs.Plugins[id].Grants)
 }
 
@@ -166,22 +170,25 @@ func (m *Manager) SetEnabled(id string, enabled bool) error {
 	m.ops.Lock()
 	defer m.ops.Unlock()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	p, ok := m.loaded[id]
 	if !ok {
+		m.mu.Unlock()
 		return fmt.Errorf("plugin %q is not installed", id)
 	}
 	prefs := m.prefs.Plugins[id]
 	prefs.Enabled = enabled
 	if err := m.savePreferences(id, prefs); err != nil {
+		m.mu.Unlock()
 		return err
 	}
 	p.Enabled = enabled
 	m.loaded[id] = p
 	if !enabled {
 		m.stopLocked(id)
-	} else if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
-		return m.startBuiltin(id)
+	}
+	m.mu.Unlock()
+	if enabled && p.Bundled {
+		return m.start(id)
 	}
 	return nil
 }
@@ -196,6 +203,9 @@ func (m *Manager) SetGrants(id string, grants []string) error {
 	p, ok := m.loaded[id]
 	if !ok || p.RuntimeKind() != domain.PluginRuntimeWASM {
 		return fmt.Errorf("WASM plugin %q is not installed", id)
+	}
+	if p.Bundled {
+		return fmt.Errorf("default plugin grants are managed by the application")
 	}
 	for _, grant := range grants {
 		if !slices.Contains(p.Permissions, grant) {
@@ -228,6 +238,11 @@ func (m *Manager) savePreferences(id string, prefs store.PluginPreferences) erro
 func (m *Manager) Start(id string) error {
 	m.ops.Lock()
 	defer m.ops.Unlock()
+	return m.start(id)
+}
+
+// Caller holds m.ops. Compilation happens outside m.mu so UI reads remain live.
+func (m *Manager) start(id string) error {
 	m.mu.Lock()
 	p, ok := m.loaded[id]
 	if !ok || !p.Enabled {
@@ -238,12 +253,11 @@ func (m *Manager) Start(id string) error {
 		m.mu.Unlock()
 		return nil
 	}
-	if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
-		err := m.startBuiltin(id)
+	if err := p.Validate(); err != nil {
 		m.mu.Unlock()
 		return err
 	}
-	grants := slices.Clone(m.prefs.Plugins[id].Grants)
+	grants := m.grantsLocked(id)
 	for _, permission := range p.Permissions {
 		if !slices.Contains(grants, permission) {
 			m.mu.Unlock()
@@ -252,26 +266,23 @@ func (m *Manager) Start(id string) error {
 	}
 	dir := m.paths[id]
 	ctx, cancel := context.WithCancel(context.Background())
-	run := &instance{ctx: ctx, cancel: cancel, ready: make(chan struct{})}
+	m.nextEpoch++
+	run := &instance{ctx: ctx, cancel: cancel, ready: make(chan struct{}), epoch: m.nextEpoch}
 	m.running[id], m.states[id], m.logs[id] = run, "starting", nil
 	m.mu.Unlock()
 
-	var engine executable
+	var engine *wasmRuntime
 	var err error
 	startCtx, startCancel := context.WithTimeout(ctx, 10*time.Second)
 	defer startCancel()
-	if p.RuntimeKind() == domain.PluginRuntimeWASM {
-		var wasm *wasmRuntime
-		wasm, err = newWASM(startCtx, p, dir, m.root, grants, func(line string) { m.appendLog(id, line) })
+	if p.Bundled {
+		var code []byte
+		_, code, err = builtin.Module(id)
 		if err == nil {
-			engine = wasm
+			engine, err = newWASMBytes(startCtx, p, code, m.root, grants, func(line string) { m.appendLog(id, line) })
 		}
 	} else {
-		var process *processRuntime
-		process, err = newProcess(p, dir, func(line string) { m.appendLog(id, line) })
-		if err == nil {
-			engine = process
-		}
+		engine, err = newWASM(startCtx, p, dir, m.root, grants, func(line string) { m.appendLog(id, line) })
 	}
 	m.mu.Lock()
 	run.engine = engine
@@ -294,18 +305,6 @@ func (m *Manager) Start(id string) error {
 	}
 	m.states[id] = "running"
 	m.mu.Unlock()
-	if process, ok := engine.(*processRuntime); ok {
-		go func() {
-			<-process.done
-			m.mu.Lock()
-			if m.running[id] == run {
-				delete(m.running, id)
-				m.states[id] = "stopped"
-			}
-			m.mu.Unlock()
-			cancel()
-		}()
-	}
 	return nil
 }
 

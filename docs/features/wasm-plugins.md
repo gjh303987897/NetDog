@@ -1,8 +1,26 @@
 # WASM 插件（API v1）
 
-Netcatty 使用 Extism Go SDK v1.7.1 和 wazero v1.12.0 解释器运行第三方 WASM 插件。
+Netcatty 的所有插件均为 WASM，包括随应用分发的两个默认插件。
+统一使用 Extism Go SDK v1.7.1 和 wazero v1.12.0 解释器运行。
 插件界面始终由宿主通过 MyGo 原生控件渲染。安装和运行不需要 Node/npm、
 浏览器、外部 WASM 运行时或插件作者的编译工具。
+
+## 架构要求
+
+**所有现有及后续新增的 Netcatty 插件都必须以 WASM 运行。**
+此要求覆盖默认插件、官方插件、第三方安装包和手动部署的本地插件。
+
+- 插件统一使用版本化协议和同一个 WASM 沙箱；“内置”“官方”或“受信任”
+  身份不能作为绕过沙箱的理由。
+- 不增加原生 Go 插件、动态库插件、进程插件，也不提供原生执行回退路径。
+  Go 插件实现必须先编译成 WASM，应用运行时不得直接导入并调用插件实现。
+- 所有插件源码按插件划分子目录，集中维护在仓库根目录的 `plugins/`。
+  新增默认插件必须包含 guest 入口、构建列表和注册表配置、生成模块与清单，
+  并通过实际执行 WASM 的集成测试。纯逻辑的原生单元测试不能替代该验证。
+
+维护规范见 [AGENTS.md](../../AGENTS.md) 和
+[贡献指南](../../CONTRIBUTING.md)，源码和生成命令见
+[插件源码说明](../../plugins/README.md)。
 
 ## 安装与使用
 
@@ -16,17 +34,19 @@ Netcatty 使用 Extism Go SDK v1.7.1 和 wazero v1.12.0 解释器运行第三方
 7. 点击列表右侧的删除按钮，再点击 **Confirm delete**，删除插件并撤销授权。插件私有数据保留，
    重装后必须重新授权才能访问它。
 
-插件管理页显示所有已安装的 WASM、本地进程和内置插件，可搜索名称、ID、作者、版本、
+插件管理页显示所有已安装和内置的 WASM 插件，可搜索名称、ID、作者、版本、
 描述及运行时，并通过 **All / Enabled / Disabled** 筛选。列表展示安装总数、
 启用状态和运行状态；**Details** 展开权限、运行操作、原生面板和最近日志。
-本地进程插件同样可以启用、停用和删除。即使已有终端会话，也能从侧栏进入插件页，
+即使已有终端会话，也能从侧栏进入插件页，
 点击顶部终端标签即可返回，会话保持打开。
 
 首版不覆盖已安装的同 ID 插件。更新时先卸载旧版本，再安装新包；每次重新
 安装都重置启用状态和授权。**Reload plugins** 重新扫描目录并停止已有实例。
 第三方插件的启用状态会持久化，但应用启动和重新扫描不会自动执行第三方插件。
-随应用编译的两个 Go 默认插件会在启用时自动启动，标记为 **Built-in**，
-详见 [默认终端插件](default-plugins.md)；安装包不能使用 `builtin` 运行时或占用
+随应用内嵌的两个默认 WASM 插件会在启用时自动启动，标记为 **Bundled WASM**，
+仅获得宿主固定授予的 `ui` 权限。它们的字节码通过 `go:embed` 分发，
+使用与第三方相同的沙箱和协议；用户的停用和删除选择会保留。
+详见 [默认终端插件](default-plugins.md)；安装包不能使用其他运行时或占用
 `netcatty.ffmpeg-log`、`netcatty.markdown-preview` 这两个保留 ID。
 
 ## 安装包
@@ -58,7 +78,8 @@ counter.netcatty-plugin
 - API 版本必须为 `1`。不支持的版本、运行时和权限会被拒绝。
 - entrypoint 是包内的相对 `.wasm` 路径，不支持 URL 或系统绝对路径。
 - SHA-256 校验入口模块，启动前再次校验。它用于完整性校验，**不证明作者身份**。
-- 包内不能声明进程命令。旧的进程插件只能作为受信任的本地扩展手动部署。
+- 所有清单均不能声明进程命令或参数。旧的进程插件不再支持，参见
+  [WASM 迁移说明](plugins.md)。
 - 压缩包和解压后内容分别最多 32 MiB，最多 128 项；单文件最多 16 MiB，
   `plugin.json` 最多 64 KiB。
 - 拒绝路径穿越、绝对路径、符号链接、大小写重复路径和 Windows 设备名称。
@@ -73,18 +94,18 @@ counter.netcatty-plugin
 仓库提供了可直接编译的 Go SDK 和计数器示例：
 
 - `sdk/plugin/plugin_wasm.go`
-- `examples/plugins/counter/main.go`
-- `examples/plugins/counter/plugin.json`
+- `plugins/examples/counter/main.go`
+- `plugins/examples/counter/plugin.json`
 - `cmd/netcatty-plugin/`
 
 从仓库根目录执行：
 
 ```sh
 GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared \
-  -o /tmp/counter.wasm ./examples/plugins/counter
+  -o /tmp/counter.wasm ./plugins/examples/counter
 
 go run ./cmd/netcatty-plugin \
-  -manifest examples/plugins/counter/plugin.json \
+  -manifest plugins/examples/counter/plugin.json \
   -wasm /tmp/counter.wasm \
   -out dist/plugins/counter.netcatty-plugin
 ```
@@ -171,8 +192,9 @@ UI 支持 `column`、`row`、`text`、`button`、`progress`、`markdown`，
 
 ## 权限与执行边界
 
-- 所有声明的权限均需用户明确授权后才能启动。包中的 `enabled` 不能自我启用，
-  包中也没有可自行填写的授权字段。
+- 第三方插件的所有声明权限均需用户明确授权后才能启动。包中的 `enabled`
+  不能自我启用，包中也没有可自行填写的授权或内置身份字段。
+  默认插件仅按宿主固定策略获得 `ui`，不能通过清单扩大授权。
 - 不向 WASI 提供宿主目录、环境变量、命令行参数或标准输入。
 - 不开放网络域名、宿主进程执行、SSH 连接、保险库、凭据或终端写入能力。
 - 当前引擎使用解释执行，不生成可执行机器码。
@@ -193,8 +215,9 @@ WASM 的实际安装目录为 MyGo 用户数据目录下的 `plugins/<id>/`。
 
 ## 兼容性与后续扩展
 
-原有 `plugin.json` 只有 `command`、没有 `runtime` 的本地进程插件继续工作。
-它们以用户账户权限执行，插件列表和详情会明确标识，不具备 WASM 沙箱限制。
+原有 `plugin.json` 只有 `command`、没有 `runtime` 的本地进程插件不再加载。
+`process`、`builtin` 运行时同样被拒绝；现有目录保留，但代码不会执行。
+迁移方式见 [WASM 迁移说明](plugins.md)。
 
 当前只交付桌面端安装、运行和原生 UI 接入。解释器和版本化协议为移动端保留
 空间，但本次未完成 iOS/Android 宿主、真机验证或应用商店分发审核。

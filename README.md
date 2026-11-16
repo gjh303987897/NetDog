@@ -34,7 +34,8 @@ Electron runtime.
 - OpenAI-compatible AI agent with terminal, host and SFTP tools
 - streaming AI responses with terminal-write approval
 - installable sandboxed WASM plugins, explicit permissions, private storage and
-  host-rendered native panels; trusted local process plugins remain compatible
+  host-rendered native panels; bundled FFmpeg progress and Markdown preview
+  plugins also run as WASM
 - SSH monitoring panel for load, memory, disk and processes
 - `netcatty://` deep links, tray integration and signed updates
 - token-protected local CLI for live hosts, terminals and SFTP

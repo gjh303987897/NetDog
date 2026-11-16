@@ -37,6 +37,15 @@ func newWASM(ctx context.Context, manifest domain.Plugin, dir, root string, gran
 	if err != nil {
 		return nil, err
 	}
+	return newWASMBytes(ctx, manifest, code, root, grants, log)
+}
+
+// Embedded defaults and installed packages share the same verification,
+// interpreter, capability checks, memory bounds and execution deadlines.
+func newWASMBytes(ctx context.Context, manifest domain.Plugin, code []byte, root string, grants []string, log func(string)) (*wasmRuntime, error) {
+	if err := manifest.Validate(); err != nil {
+		return nil, err
+	}
 	if err := verifyWASM(manifest, code); err != nil {
 		return nil, err
 	}

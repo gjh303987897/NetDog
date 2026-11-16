@@ -125,7 +125,7 @@ func safeArchivePath(name string) bool {
 }
 
 func verifyWASM(p domain.Plugin, code []byte) error {
-	if len(code) < 8 || !bytes.Equal(code[:8], []byte{0, 'a', 's', 'm', 1, 0, 0, 0}) {
+	if len(code) < 8 || len(code) > maxWASMBytes || !bytes.Equal(code[:8], []byte{0, 'a', 's', 'm', 1, 0, 0, 0}) {
 		return fmt.Errorf("entrypoint is not a WebAssembly core module")
 	}
 	digest := sha256.Sum256(code)
@@ -256,7 +256,7 @@ func (m *Manager) Uninstall(id string) error {
 	}
 	run := m.running[id]
 	m.stopLocked(id)
-	if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
+	if p.Bundled {
 		err := m.savePreferences(id, store.PluginPreferences{Removed: true})
 		if err == nil {
 			delete(m.loaded, id)
@@ -271,15 +271,11 @@ func (m *Manager) Uninstall(id string) error {
 		return err
 	}
 	m.mu.Unlock()
-	// Release the runtime before moving its executable directory. In particular,
-	// Windows keeps a running process's executable open until the process exits.
+	// Release the WASM instance before moving its installation directory.
 	if run != nil {
 		<-run.ready
 		if run.engine != nil {
 			run.engine.close()
-		}
-		if process, ok := run.engine.(*processRuntime); ok {
-			<-process.done
 		}
 	}
 	// Rename before deleting so a failed removal never leaves a half-installation

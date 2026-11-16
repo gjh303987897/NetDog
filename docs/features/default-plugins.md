@@ -1,12 +1,29 @@
 # 默认终端插件
 
-Netcatty 随应用提供 `ffmpeg-log` 和 `markdown-preview`，首次启动自动启用。
+Netcatty 随应用提供两个 WASM 插件 `ffmpeg-log` 和 `markdown-preview`，首次启动自动启用。
 它们通过插件管理器注册、启停和持久化，界面使用 MyGo 原生控件。
 无需额外下载安装包、Node.js 或浏览器。
 
+所有后续新增的默认插件也必须使用 WASM；随应用分发不豁免沙箱要求。
+新增实现需提供 guest 入口、构建与注册配置、生成产物和真实 WASM 集成测试。
+完整约束见 [WASM 插件架构要求](wasm-plugins.md#架构要求)。
+
+## 源代码位置
+
+插件源代码集中在仓库根目录的 `plugins/`：
+
+- `plugins/ffmpeg-log/`：FFmpeg 进度解析、视图协议输出和单元测试。
+- `plugins/markdown-preview/`：Markdown 内容处理、视图协议输出和单元测试。
+- `plugins/examples/counter/`：第三方 WASM 插件开发示例。
+
+各自的 `guest/main.go` 是 WASM 入口。默认插件的注册表位于
+`internal/plugins/builtin/catalog.go`；运行时、安装和授权
+保留在 `internal/plugins/`，通用 SDK 保留在 `sdk/plugin/`。
+仓库源码目录与 MyGo 用户数据目录中的插件安装目录分开。
+
 ## 管理默认插件
 
-在侧栏 **插件 / Plugins** 中可以查看两个标记为 **内置 / Built-in** 的插件：
+在侧栏 **插件 / Plugins** 中可以查看两个标记为 **内置 WASM / Bundled WASM** 的插件：
 
 - `netcatty.ffmpeg-log`
 - `netcatty.markdown-preview`
@@ -16,12 +33,29 @@ Netcatty 随应用提供 `ffmpeg-log` 和 `markdown-preview`，首次启动自�
 删除操作需要页面内确认，删除选择会保留到下次启动。
 点击 **恢复默认插件 / Restore defaults** 可以恢复已删除的默认插件；
 已存在但被停用的插件保持停用，其他正在运行的插件不会因此重启。
-默认插件随主程序编译，删除只移除注册记录，不会从可执行文件中移除代码。
+默认插件的 WASM 字节码随主程序内嵌，删除只移除注册记录，不会缩小可执行文件。
 
-这两个模块是应用维护的 Go 默认插件，运行时标识为 `builtin`；
-第三方可安装插件仍然只能使用 WASM。磁盘清单不能注册原生模块，
+所有插件的运行时标识均为 `wasm`，默认插件与第三方插件使用同一个
+Extism/WASM 沙箱。默认插件获得宿主固定授予的 `ui` 权限，不获得目录、
+网络、存储或凭据访问。磁盘清单不能自称内置或注册原生模块，
 第三方安装包也不能占用上述两个保留 ID，即使用户已删除对应默认插件。
 第三方插件的安装、启用和授权规则见 [WASM 插件指南](wasm-plugins.md)。
+
+## 构建与分发
+
+从仓库根目录运行：
+
+```sh
+go run ./cmd/netcatty-plugin build-defaults
+go run ./cmd/netcatty-plugin build-defaults -check
+go build -tags mygo_nowebview -o netcatty-native .
+```
+
+构建工具以 `GOOS=wasip1 GOARCH=wasm` 和 `-buildmode=c-shared` 编译两个 guest，
+把模块及含校验和的清单写入 `internal/plugins/builtin/modules/`。
+主程序通过 `go:embed` 携带这些文件；启动时校验并在沙箱内实例化，
+不会运行插件的原生 Go 实现。模块不依赖桌面 CPU 架构。
+修改默认插件源码或 SDK 后需要重新生成，源码指纹检查防止遗漏更新。
 
 ## ffmpeg-log
 

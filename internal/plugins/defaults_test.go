@@ -1,8 +1,10 @@
 package plugins
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,7 +21,7 @@ func TestDefaultPluginLifecycleAndPersistentChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.StopAll()
-	if len(m.List()) != 2 || !m.BuiltinActive(builtin.FFmpegID) || !m.BuiltinActive(builtin.MarkdownID) {
+	if len(m.List()) != 2 || !m.DefaultActive(builtin.FFmpegID) || !m.DefaultActive(builtin.MarkdownID) {
 		t.Fatal("application defaults were not registered and started")
 	}
 	if err := m.SetEnabled(builtin.FFmpegID, false); err != nil {
@@ -34,7 +36,7 @@ func TestDefaultPluginLifecycleAndPersistentChoices(t *testing.T) {
 	if err := m.Reload(); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.List()) != 1 || m.BuiltinActive(builtin.FFmpegID) || m.BuiltinActive(builtin.MarkdownID) {
+	if len(m.List()) != 1 || m.DefaultActive(builtin.FFmpegID) || m.DefaultActive(builtin.MarkdownID) {
 		t.Fatal("reload reset user choices")
 	}
 	reopened, err := OpenWithDefaults(root)
@@ -48,21 +50,81 @@ func TestDefaultPluginLifecycleAndPersistentChoices(t *testing.T) {
 	if err := reopened.RestoreDefaults(); err != nil {
 		t.Fatal(err)
 	}
-	if !reopened.BuiltinActive(builtin.MarkdownID) || reopened.BuiltinActive(builtin.FFmpegID) {
+	if !reopened.DefaultActive(builtin.MarkdownID) || reopened.DefaultActive(builtin.FFmpegID) {
 		t.Fatal("restore failed or reset a disabled existing default")
 	}
 	if err := reopened.SetEnabled(builtin.FFmpegID, true); err != nil {
 		t.Fatal(err)
 	}
-	if !reopened.BuiltinActive(builtin.FFmpegID) {
+	if !reopened.DefaultActive(builtin.FFmpegID) {
 		t.Fatal("enabled default did not start")
 	}
 	if _, err := reopened.Call(builtin.MarkdownID, "document.preview", map[string]any{"text": "# Heading"}, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	epoch := reopened.BuiltinEpoch(builtin.FFmpegID)
-	if err := reopened.RestoreDefaults(); err != nil || reopened.BuiltinEpoch(builtin.FFmpegID) != epoch {
+	epoch := reopened.DefaultEpoch(builtin.FFmpegID)
+	if err := reopened.RestoreDefaults(); err != nil || reopened.DefaultEpoch(builtin.FFmpegID) != epoch {
 		t.Fatal("restoring defaults restarted an existing plugin")
+	}
+}
+
+func TestDefaultPluginsExecuteRealWASMAndKeepUIOnlyGrants(t *testing.T) {
+	m, err := OpenWithDefaults(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.StopAll()
+	for _, p := range m.List() {
+		m.mu.Lock()
+		run := m.running[p.ID]
+		m.mu.Unlock()
+		if run == nil || run.engine == nil || !run.engine.plugin.FunctionExists("netcatty_call") {
+			t.Fatal("default plugin did not instantiate a WASM module")
+		}
+		if grants := m.Grants(p.ID); len(grants) != 1 || grants[0] != domain.PluginPermissionUI {
+			t.Fatalf("unexpected default grants: %v", grants)
+		}
+		if err := m.SetGrants(p.ID, []string{"ui", "storage"}); err == nil {
+			t.Fatal("default policy was changed through the installation API")
+		}
+		if err := verifyWASM(p, []byte("corrupt")); err == nil {
+			t.Fatal("invalid bundled code accepted")
+		}
+	}
+	raw, err := m.Call(builtin.FFmpegID, "terminal.snapshot", map[string]any{
+		"session": "one", "locale": "zh-Hans",
+		"text": "ffmpeg version test\nInput #0, mov:\nDuration: 00:02:00.00\nframe= 300 fps=30 time=00:00:30.00 speed=2.00x\n",
+	}, time.Second)
+	if err != nil || !strings.Contains(string(raw), "正在编码") || !strings.Contains(string(raw), `"value":0.25`) {
+		t.Fatalf("FFmpeg WASM response: %s %v", raw, err)
+	}
+	raw, err = m.Call(builtin.MarkdownID, "document.preview", map[string]any{"text": "# 中文标题"}, time.Second)
+	if err != nil || !strings.Contains(string(raw), "# 中文标题") {
+		t.Fatalf("Markdown WASM response: %s %v", raw, err)
+	}
+}
+
+func TestDefaultWASMTextTransfers(t *testing.T) {
+	m, err := OpenWithDefaults(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.StopAll()
+	// Exercise bulk Extism memory transfers and every possible byte tail,
+	// including UTF-8. Full-size payloads have a separate deadline test.
+	for _, size := range []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9} {
+		text := "# 中文标题\n" + strings.Repeat("m", size)
+		raw, err := m.Call(builtin.MarkdownID, "document.preview", map[string]any{"text": text}, maxCallDuration)
+		var node struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &node); err != nil || node.Type != "markdown" || node.Text != text {
+			t.Fatalf("document changed at size %d: %v", len(text), err)
+		}
 	}
 }
 
@@ -72,8 +134,14 @@ func TestDefaultPluginsCannotBeReplacedByPackagesOrManifests(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "plugin.json"),
-		[]byte(`{"id":"netcatty.markdown-preview","runtime":"process","command":"must-not-execute","enabled":true}`), 0o600); err != nil {
+	code := binary.EncodeModule(fixtureModule(`{"result":true}`, false, false))
+	spoof := manifestFor(code)
+	spoof.ID = builtin.MarkdownID
+	raw, _ := json.Marshal(spoof)
+	if err := os.WriteFile(filepath.Join(dir, "plugin.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, spoof.Entrypoint), code, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	m, err := OpenWithDefaults(root)
@@ -82,11 +150,10 @@ func TestDefaultPluginsCannotBeReplacedByPackagesOrManifests(t *testing.T) {
 	}
 	defer m.StopAll()
 	for _, p := range m.List() {
-		if p.RuntimeKind() != domain.PluginRuntimeBuiltin {
-			t.Fatal("disk manifest replaced compiled default")
+		if p.RuntimeKind() != domain.PluginRuntimeWASM || !p.Bundled || p.Validate() != nil {
+			t.Fatal("default was not a valid bundled WASM plugin")
 		}
 	}
-	code := binary.EncodeModule(fixtureModule(`{"result":true}`, false, false))
 	p := manifestFor(code)
 	p.ID = builtin.FFmpegID
 	if err := m.Uninstall(p.ID); err != nil {
@@ -95,8 +162,59 @@ func TestDefaultPluginsCannotBeReplacedByPackagesOrManifests(t *testing.T) {
 	if _, err := m.Install(writePackage(t, p, code, nil)); err == nil {
 		t.Fatal("removed default ID was hijacked by a package")
 	}
-	fake := domain.Plugin{ID: "fake", Runtime: domain.PluginRuntimeBuiltin, Enabled: true}
+	fake := domain.Plugin{ID: "fake", Runtime: "builtin", Enabled: true}
 	if err := fake.Validate(); err == nil {
 		t.Fatal("manifest was allowed to register native code")
+	}
+}
+
+func TestManifestsCannotClaimDefaultStartupAndGrants(t *testing.T) {
+	root := t.TempDir()
+	code := binary.EncodeModule(fixtureModule(`{"result":true}`, false, false))
+	p := manifestFor(code)
+	p.Permissions = []string{domain.PluginPermissionUI}
+	p.Enabled = true
+	data, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	manifest["bundled"] = true
+	data, _ = json.Marshal(manifest)
+	dir := filepath.Join(root, p.ID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plugin.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, p.Entrypoint), code, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := OpenWithDefaults(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.StopAll()
+	found := false
+	for _, installed := range m.List() {
+		if installed.ID == p.ID {
+			found = true
+			if installed.Bundled || installed.Enabled || m.State(p.ID) != "stopped" || len(m.Grants(p.ID)) != 0 {
+				t.Fatal("disk manifest obtained the default plugins' host policy")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("WASM fixture was not loaded")
+	}
+	if err := m.SetEnabled(p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(p.ID); err == nil {
+		t.Fatal("ungranted plugin started after claiming bundled origin")
 	}
 }

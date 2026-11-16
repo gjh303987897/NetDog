@@ -1,59 +1,66 @@
-// Package builtin contains trusted, application-shipped terminal extensions.
-// These modules receive only explicitly supplied terminal text or document
-// content; they never open files, sockets, processes or vault records.
+// Package builtin distributes the application's default WASM modules.
+// It embeds guest bytes and metadata, never native plugin implementations.
 package builtin
 
 import (
-	"context"
+	"embed"
+	"encoding/json"
 	"fmt"
 
 	"netcatty/internal/domain"
 	"netcatty/sdk/plugin"
 )
 
+//go:generate go run ../../../cmd/netcatty-plugin build-defaults -root ../../..
+
+//go:embed modules/*/plugin.json modules/*/plugin.wasm
+var modules embed.FS
+
 const (
 	FFmpegID   = "netcatty.ffmpeg-log"
 	MarkdownID = "netcatty.markdown-preview"
-	MaxText    = 256 << 10
+	MaxText    = plugin.MaxText
 )
 
 func Reserved(id string) bool { return id == FFmpegID || id == MarkdownID }
 
-func Catalog() []domain.Plugin {
-	return []domain.Plugin{
-		{ID: FFmpegID, Name: "ffmpeg-log", Runtime: domain.PluginRuntimeBuiltin, Version: "1.0.0", Author: "Netcatty", Enabled: true,
-			Description: "Native progress cards for FFmpeg tasks in terminal sessions."},
-		{ID: MarkdownID, Name: "markdown-preview", Runtime: domain.PluginRuntimeBuiltin, Version: "1.0.0", Author: "Netcatty", Enabled: true,
-			Description: "Preview Markdown documents inside the current terminal session."},
-	}
-}
-
-type Engine interface {
-	Call(context.Context, string, map[string]any) (any, error)
-}
-
-func New(id string) (Engine, error) {
+func Module(id string) (domain.Plugin, []byte, error) {
+	name := ""
 	switch id {
 	case FFmpegID:
-		return &ffmpegEngine{sessions: make(map[string]*FFmpegState)}, nil
+		name = "ffmpeg-log"
 	case MarkdownID:
-		return markdownEngine{}, nil
+		name = "markdown-preview"
+	default:
+		return domain.Plugin{}, nil, fmt.Errorf("unknown default plugin")
 	}
-	return nil, fmt.Errorf("unknown built-in plugin")
+	raw, err := modules.ReadFile("modules/" + name + "/plugin.json")
+	if err != nil {
+		return domain.Plugin{}, nil, err
+	}
+	var p domain.Plugin
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, nil, err
+	}
+	if err := p.Validate(); err != nil {
+		return p, nil, err
+	}
+	if p.ID != id || p.Entrypoint != "plugin.wasm" {
+		return p, nil, fmt.Errorf("invalid default plugin manifest")
+	}
+	code, err := modules.ReadFile("modules/" + name + "/plugin.wasm")
+	p.Bundled, p.Enabled = true, true
+	return p, code, err
 }
 
-type markdownEngine struct{}
-
-func (markdownEngine) Call(_ context.Context, method string, params map[string]any) (any, error) {
-	switch method {
-	case "view.get":
-		return plugin.Node{Type: "text", Text: "markdown-preview"}, nil
-	case "document.preview":
-		text, _ := params["text"].(string)
-		if len(text) > MaxText {
-			return nil, fmt.Errorf("document exceeds 256 KiB")
+func Catalog() ([]domain.Plugin, error) {
+	var result []domain.Plugin
+	for _, id := range []string{FFmpegID, MarkdownID} {
+		p, _, err := Module(id)
+		if err != nil {
+			return nil, err
 		}
-		return plugin.Node{Type: "markdown", Text: text}, nil
+		result = append(result, p)
 	}
-	return nil, fmt.Errorf("unsupported built-in method")
+	return result, nil
 }

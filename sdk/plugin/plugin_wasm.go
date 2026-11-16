@@ -5,6 +5,7 @@
 package plugin
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,7 +32,11 @@ func Handle(handler func(Request) (any, error)) int32 {
 		return writeResponse(nil, errors.New("request exceeds 1 MiB"))
 	}
 	data := make([]byte, n)
-	for i := range data {
+	i := 0
+	for ; i+8 <= len(data); i += 8 {
+		binary.LittleEndian.PutUint64(data[i:i+8], inputLoad64(uint64(i)))
+	}
+	for ; i < len(data); i++ {
 		data[i] = byte(inputLoad(uint64(i)))
 	}
 	var req Request
@@ -43,6 +48,19 @@ func Handle(handler func(Request) (any, error)) int32 {
 	}
 	result, err := handler(req)
 	return writeResponse(result, err)
+}
+
+// HandleCall adapts a module's method dispatcher to the versioned guest ABI.
+func HandleCall(handler func(string, map[string]any) (any, error)) int32 {
+	return Handle(func(req Request) (any, error) {
+		var params map[string]any
+		if len(req.Params) > 0 {
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				return nil, err
+			}
+		}
+		return handler(req.Method, params)
+	})
 }
 
 func writeResponse(result any, err error) int32 {
@@ -91,7 +109,11 @@ func CallHost(method string, params any, result any) error {
 		return errors.New("host response exceeds 1 MiB")
 	}
 	raw := make([]byte, n)
-	for i := range raw {
+	i := 0
+	for ; i+8 <= len(raw); i += 8 {
+		binary.LittleEndian.PutUint64(raw[i:i+8], load64(out+uint64(i)))
+	}
+	for ; i < len(raw); i++ {
 		raw[i] = byte(load(out + uint64(i)))
 	}
 	var reply response
@@ -114,8 +136,14 @@ func writeBytes(data []byte) uint64 {
 	if ptr == 0 {
 		return 0
 	}
-	for i, b := range data {
-		store(ptr+uint64(i), uint32(b))
+	// Extism memory is separate from the guest's WASI memory. Transfer eight
+	// bytes per host call to keep bounded documents practical in interpreter mode.
+	i := 0
+	for ; i+8 <= len(data); i += 8 {
+		store64(ptr+uint64(i), binary.LittleEndian.Uint64(data[i:i+8]))
+	}
+	for ; i < len(data); i++ {
+		store(ptr+uint64(i), uint32(data[i]))
 	}
 	return ptr
 }
@@ -126,6 +154,9 @@ func inputLength() uint64
 //go:wasmimport extism:host/env input_load_u8
 func inputLoad(uint64) uint32
 
+//go:wasmimport extism:host/env input_load_u64
+func inputLoad64(uint64) uint64
+
 //go:wasmimport extism:host/env alloc
 func alloc(uint64) uint64
 
@@ -135,8 +166,14 @@ func free(uint64)
 //go:wasmimport extism:host/env store_u8
 func store(uint64, uint32)
 
+//go:wasmimport extism:host/env store_u64
+func store64(uint64, uint64)
+
 //go:wasmimport extism:host/env load_u8
 func load(uint64) uint32
+
+//go:wasmimport extism:host/env load_u64
+func load64(uint64) uint64
 
 //go:wasmimport extism:host/env length
 func length(uint64) uint64

@@ -1,4 +1,5 @@
-package builtin
+// Package ffmpeglog implements the default FFmpeg terminal progress plugin.
+package ffmpeglog
 
 import (
 	"context"
@@ -8,15 +9,72 @@ import (
 	"strconv"
 	"strings"
 
-	"netcatty/internal/i18n"
 	"netcatty/sdk/plugin"
 )
 
 var (
 	ansi     = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))`)
-	stat     = regexp.MustCompile(`(?:^|\s)(frame|fps|q|size|Lsize|time|bitrate|speed)\s*=\s*(\S+)`)
 	duration = regexp.MustCompile(`Duration:\s*([0-9:.]+)`)
 )
+
+// stats reads FFmpeg's whitespace-separated key/value fields without running a
+// regexp over every progress line. Full terminal snapshots contain hundreds of
+// old reports; regexp submatch allocation is costly inside the WASM interpreter.
+func stats(line string) [][2]string {
+	fields := strings.Fields(line)
+	var result [][2]string
+	for i := 0; i < len(fields); i++ {
+		key, value, ok := strings.Cut(fields[i], "=")
+		if !ok && i+1 < len(fields) && strings.HasPrefix(fields[i+1], "=") {
+			key = fields[i]
+			i++
+			value, ok = strings.TrimPrefix(fields[i], "="), true
+		}
+		if !ok {
+			continue
+		}
+		if value == "" && i+1 < len(fields) {
+			i++
+			value = fields[i]
+		}
+		if value == "" {
+			continue
+		}
+		switch key {
+		case "frame", "fps", "q", "size", "Lsize", "time", "bitrate", "speed":
+			result = append(result, [2]string{key, value})
+		}
+	}
+	return result
+}
+
+// A complete final report supersedes every earlier metric. Keep scanning
+// headers and completion/error markers, but avoid parsing hundreds of obsolete
+// reports in the same snapshot. Partial and machine-readable reports retain
+// the full parsing path so fields omitted by later reports are preserved.
+func latestFullReport(lines []string, start int) int {
+	for i := len(lines) - 1; i >= start; i-- {
+		line := lines[i]
+		if !strings.Contains(line, "time=") && !strings.Contains(line, "time =") {
+			continue
+		}
+		fields := map[string]bool{}
+		for _, match := range stats(line) {
+			key := match[0]
+			if key == "Lsize" {
+				key = "size"
+			}
+			fields[key] = true
+		}
+		if len(fields) == 7 {
+			return i
+		}
+		// This is the last time-bearing line; do not skip an older full report
+		// when a newer partial report may depend on fields before it.
+		break
+	}
+	return -1
+}
 
 // FFmpegState is one session's latest detected task. Percent and ETA are
 // estimates from media time and input duration, never inferred from frame count.
@@ -55,10 +113,12 @@ func number(text string) float64 {
 // Observe consumes a bounded terminal history snapshot, including CR-updated
 // stats and -progress key/value output. Repeated snapshots are idempotent.
 func (s *FFmpegState) Observe(text string) {
-	if len(text) > MaxText {
-		text = text[len(text)-MaxText:]
+	if len(text) > plugin.MaxText {
+		text = text[len(text)-plugin.MaxText:]
 	}
-	text = ansi.ReplaceAllString(text, "")
+	if strings.ContainsRune(text, '\x1b') {
+		text = ansi.ReplaceAllString(text, "")
+	}
 	lines := strings.FieldsFunc(text, func(r rune) bool { return r == '\r' || r == '\n' })
 	// Start at the newest explicit invocation/input, ignoring older jobs.
 	start := 0
@@ -75,18 +135,29 @@ func (s *FFmpegState) Observe(text string) {
 	if machine {
 		s.Seen = true
 	}
-	for _, line := range lines[start:] {
+	fullReport := latestFullReport(lines, start)
+	for i, line := range lines[start:] {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "Input #0,") {
 			s.Seen = true
 		}
-		if match := duration.FindStringSubmatch(line); len(match) == 2 && s.Seen {
-			s.Duration = seconds(match[1])
+		if s.Seen && strings.Contains(line, "Duration:") {
+			if match := duration.FindStringSubmatch(line); len(match) == 2 {
+				s.Duration = seconds(match[1])
+			}
 		}
-		matches := stat.FindAllStringSubmatch(line, -1)
+		var matches [][2]string
+		if !s.Seen || fullReport < 0 || start+i >= fullReport {
+			matches = stats(line)
+		}
 		// Normal stats have time plus at least one other FFmpeg-specific metric.
-		if strings.Contains(line, "time=") && len(matches) >= 2 {
-			s.Seen = true
+		if len(matches) >= 2 {
+			for _, match := range matches {
+				if match[0] == "time" {
+					s.Seen = true
+					break
+				}
+			}
 		}
 		if strings.HasPrefix(line, "out_time_us=") || line == "progress=continue" || line == "progress=end" {
 			s.Seen = true
@@ -95,21 +166,21 @@ func (s *FFmpegState) Observe(text string) {
 			continue
 		}
 		for _, match := range matches {
-			switch match[1] {
+			switch match[0] {
 			case "frame":
-				s.Frame = match[2]
+				s.Frame = match[1]
 			case "fps":
-				s.FPS = match[2]
+				s.FPS = match[1]
 			case "q":
-				s.Quality = match[2]
+				s.Quality = match[1]
 			case "size", "Lsize":
-				s.Size = match[2]
+				s.Size = match[1]
 			case "time":
-				s.Time = seconds(match[2])
+				s.Time = seconds(match[1])
 			case "bitrate":
-				s.Bitrate = match[2]
+				s.Bitrate = match[1]
 			case "speed":
-				s.Speed = number(match[2])
+				s.Speed = number(match[1])
 			}
 		}
 		key, value, ok := strings.Cut(line, "=")
@@ -145,7 +216,7 @@ func (s FFmpegState) View(locale string) *plugin.Node {
 	if !s.Seen {
 		return nil
 	}
-	tr := func(key string, args ...any) string { return i18n.Tr(locale, key, args...) }
+	tr := func(key string) string { return translate(locale, key) }
 	status := tr("Encoding")
 	if s.Done {
 		status = tr("Finished")
@@ -185,9 +256,15 @@ func (s FFmpegState) View(locale string) *plugin.Node {
 	}}
 }
 
-type ffmpegEngine struct{ sessions map[string]*FFmpegState }
+// Engine keeps the latest detected FFmpeg task for each terminal session.
+// The host serializes calls and supplies bounded text snapshots.
+type Engine struct{ sessions map[string]*FFmpegState }
 
-func (e *ffmpegEngine) Call(_ context.Context, method string, params map[string]any) (any, error) {
+func New() *Engine {
+	return &Engine{sessions: make(map[string]*FFmpegState)}
+}
+
+func (e *Engine) Call(_ context.Context, method string, params map[string]any) (any, error) {
 	id, _ := params["session"].(string)
 	switch method {
 	case "view.get":
@@ -201,7 +278,7 @@ func (e *ffmpegEngine) Call(_ context.Context, method string, params map[string]
 		}
 		text, _ := params["text"].(string)
 		locale, _ := params["locale"].(string)
-		if len(text) > MaxText {
+		if len(text) > plugin.MaxText {
 			return nil, fmt.Errorf("snapshot exceeds 256 KiB")
 		}
 		state := e.sessions[id]

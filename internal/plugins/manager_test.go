@@ -1,85 +1,83 @@
-//go:build !windows
-
 package plugins
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/tetratelabs/wabin/binary"
 )
 
 func TestPluginLifecycle(t *testing.T) {
+	manager, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.StopAll()
+	code := binary.EncodeModule(fixtureModule(`{"result":{"ok":true}}`, false, false))
+	p := installAndStart(t, manager, code, nil)
+	result, err := manager.Call(p.ID, "ping", nil, time.Second)
+	if err != nil || string(result) != `{"ok":true}` {
+		t.Fatalf("result=%s err=%v", result, err)
+	}
+	manager.Stop(p.ID)
+	if manager.State(p.ID) != "stopped" {
+		t.Fatal("stop failed")
+	}
+	if err := manager.Start(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetEnabled(p.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Call(p.ID, "ping", nil, time.Second); err == nil {
+		t.Fatal("disabled plugin executed")
+	}
+	if err := manager.SetEnabled(p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Start(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	manager.mu.Lock()
+	engine := manager.running[p.ID].engine
+	manager.mu.Unlock()
+	if err := manager.Uninstall(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(manager.List()) != 0 || manager.State(p.ID) != "stopped" {
+		t.Fatal("uninstall did not remove the plugin")
+	}
+	if _, err := engine.call(context.Background(), "ping", nil); err == nil {
+		t.Fatal("uninstall returned before releasing WASM")
+	}
+}
+
+func TestProcessAndNativeManifestsCannotExecute(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, "echo")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	script := `#!/bin/sh
-while IFS= read -r line; do
-  echo '{"type":"response","id":1,"result":{"ok":true}}'
-done
-`
-	if err := os.WriteFile(filepath.Join(dir, "plugin.sh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	manifest := `{"id":"echo","name":"Echo","command":"plugin.sh","enabled":true}`
-	if err := os.WriteFile(filepath.Join(dir, manifestName), []byte(manifest), 0o644); err != nil {
-		t.Fatal(err)
+	for _, kind := range []string{"", "process", "builtin"} {
+		dir := filepath.Join(root, "legacy-"+kind)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		manifest := fmt.Sprintf(`{"id":"legacy%s","runtime":%q,"command":"must-not-execute","enabled":true}`, kind, kind)
+		if err := os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	manager, err := Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer manager.StopAll()
-	if list := manager.List(); len(list) != 1 || list[0].ID != "echo" {
-		t.Fatalf("list = %+v", list)
+	if len(manager.List()) != 0 {
+		t.Fatal("non-WASM manifest was registered")
 	}
-	if err := manager.Start("echo"); err != nil {
-		t.Fatal(err)
-	}
-	result, err := manager.Call("echo", "ping", nil, 5*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(result) != `{"ok":true}` {
-		t.Fatalf("result = %s", result)
-	}
-	manager.Stop("echo")
-	if manager.State("echo") != "stopped" {
-		t.Fatalf("state = %q", manager.State("echo"))
-	}
-	if err := manager.Start("echo"); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.SetEnabled("echo", false); err != nil {
-		t.Fatal(err)
-	}
-	if manager.State("echo") != "stopped" || manager.List()[0].Enabled {
-		t.Fatal("disable did not stop the running process")
-	}
-	if _, err := manager.Call("echo", "ping", nil, time.Second); err == nil {
-		t.Fatal("disabled process accepted a call")
-	}
-	if err := manager.SetEnabled("echo", true); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.Start("echo"); err != nil {
-		t.Fatal(err)
-	}
-	manager.mu.Lock()
-	process := manager.running["echo"].engine.(*processRuntime)
-	manager.mu.Unlock()
-	if err := manager.Uninstall("echo"); err != nil {
-		t.Fatal(err)
-	}
-	if len(manager.List()) != 0 || manager.State("echo") != "stopped" {
-		t.Fatal("uninstall did not remove and stop the running process")
-	}
-	select {
-	case <-process.done:
-	default:
-		t.Fatal("uninstall returned before the executable was released")
+	if err := manager.Start("legacyprocess"); err == nil {
+		t.Fatal("process plugin was executable")
 	}
 }
 

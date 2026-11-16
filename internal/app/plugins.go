@@ -88,7 +88,7 @@ func (a *App) StartPlugin(id string) {
 	showView := false
 	for _, p := range a.Plugins.List() {
 		if p.ID == id {
-			showView = p.RuntimeKind() == domain.PluginRuntimeProcess || p.RuntimeKind() == domain.PluginRuntimeBuiltin || slices.Contains(p.Permissions, domain.PluginPermissionUI)
+			showView = slices.Contains(p.Permissions, domain.PluginPermissionUI)
 		}
 	}
 	go func() {

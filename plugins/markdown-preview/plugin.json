@@ -1,0 +1,12 @@
+{
+  "id": "netcatty.markdown-preview",
+  "name": "markdown-preview",
+  "version": "1.0.0",
+  "author": "Netcatty",
+  "description": "Preview Markdown documents inside the current terminal session.",
+  "runtime": "wasm",
+  "apiVersion": 1,
+  "entrypoint": "plugin.wasm",
+  "permissions": ["ui"],
+  "enabled": false
+}

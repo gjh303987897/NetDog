@@ -276,19 +276,19 @@ func TestDefaultPluginNativeManagement(t *testing.T) {
 	a := defaultPluginApp(t)
 	a.Section = SectionPlugins
 	tt := ui.NewTester(a.View, 1000, 760)
-	if !tt.HasText("ffmpeg-log") || !tt.HasText("markdown-preview") || !tt.HasText("Built-in") {
+	if !tt.HasText("ffmpeg-log") || !tt.HasText("markdown-preview") || !tt.HasText("Bundled WASM") {
 		t.Fatal("default plugins missing from management page")
 	}
 	if err := tt.Click("Disable ffmpeg-log"); err != nil {
 		t.Fatal(err)
 	}
-	if a.Plugins.BuiltinActive(builtin.FFmpegID) {
+	if a.Plugins.DefaultActive(builtin.FFmpegID) {
 		t.Fatal("disable switch did not stop default")
 	}
 	if err := tt.Click("Enable ffmpeg-log"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.Plugins.BuiltinActive(builtin.FFmpegID) {
+	if !a.Plugins.DefaultActive(builtin.FFmpegID) {
 		t.Fatal("enable switch did not restart default")
 	}
 	if err := tt.Click("Delete markdown-preview"); err != nil {
@@ -307,7 +307,7 @@ func TestDefaultPluginNativeManagement(t *testing.T) {
 	}
 	waitPluginUI(t, a)
 	tt.Frame()
-	if !a.Plugins.BuiltinActive(builtin.MarkdownID) || !tt.HasText("markdown-preview") {
+	if !a.Plugins.DefaultActive(builtin.MarkdownID) || !tt.HasText("markdown-preview") {
 		t.Fatal("restore did not bring back default")
 	}
 }

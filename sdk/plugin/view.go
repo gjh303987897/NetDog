@@ -1,5 +1,8 @@
 package plugin
 
+// MaxText is the maximum UTF-8 document or terminal snapshot size in bytes.
+const MaxText = 256 << 10
+
 // Node is the native view protocol shared by guests and the host. Markdown is
 // rendered by native controls; it never grants filesystem or network access.
 type Node struct {

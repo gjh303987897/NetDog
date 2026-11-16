@@ -9,20 +9,18 @@ import (
 )
 
 const (
-	PluginRuntimeProcess = "process"
-	PluginRuntimeWASM    = "wasm"
-	PluginRuntimeBuiltin = "builtin"
-	PluginAPIVersion     = 1
-	PluginPermissionUI   = "ui"
-	PluginPermissionKV   = "storage"
+	PluginRuntimeWASM  = "wasm"
+	PluginAPIVersion   = 1
+	PluginPermissionUI = "ui"
+	PluginPermissionKV = "storage"
 )
 
 var pluginID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,79}$`)
 
 func ValidPluginID(id string) bool { return pluginID.MatchString(id) }
 
-// Plugin is a versioned plugin manifest. Missing runtime preserves legacy
-// locally installed process plugins; installable packages must explicitly use WASM.
+// Plugin is a versioned WASM manifest. Bundled is host-owned origin metadata;
+// a disk manifest cannot acquire the default plugins' distribution policy.
 type Plugin struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
@@ -37,26 +35,19 @@ type Plugin struct {
 	Command     string   `json:"command,omitempty"`
 	Args        []string `json:"args,omitempty"`
 	Enabled     bool     `json:"enabled"`
+	Bundled     bool     `json:"-"`
 }
 
 func (p Plugin) RuntimeKind() string {
-	if p.Runtime == "" {
-		return PluginRuntimeProcess
-	}
 	return p.Runtime
 }
 
-// Validate checks disk manifests before installation/execution. Built-in native
-// modules are registered by the application catalog, never by a manifest.
+// Validate requires WASM for every plugin, including application defaults.
 func (p Plugin) Validate() error {
 	if !ValidPluginID(p.ID) {
 		return fmt.Errorf("invalid plugin ID %q", p.ID)
 	}
 	switch p.RuntimeKind() {
-	case PluginRuntimeProcess:
-		if strings.TrimSpace(p.Command) == "" {
-			return fmt.Errorf("process plugin needs a command")
-		}
 	case PluginRuntimeWASM:
 		if p.APIVersion != PluginAPIVersion {
 			return fmt.Errorf("unsupported plugin API version %d (supported: %d)", p.APIVersion, PluginAPIVersion)

@@ -1,18 +1,15 @@
 package plugins
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"sync"
 
 	"netcatty/internal/domain"
 	"netcatty/internal/plugins/builtin"
 	"netcatty/internal/store"
 )
 
-// OpenWithDefaults registers application-owned modules. Files/manifests cannot
-// register native code, obtain this trust or replace the reserved module IDs.
+// OpenWithDefaults registers the embedded default WASM packages. Only their
+// origin and initial UI-only startup policy differ from installed packages.
 func OpenWithDefaults(root string) (*Manager, error) {
 	m, err := Open(root)
 	if err != nil {
@@ -20,6 +17,7 @@ func OpenWithDefaults(root string) (*Manager, error) {
 	}
 	m.defaults = true
 	if err := m.Reload(); err != nil {
+		m.StopAll()
 		return nil, err
 	}
 	return m, nil
@@ -27,26 +25,30 @@ func OpenWithDefaults(root string) (*Manager, error) {
 
 func (m *Manager) HasDefaults() bool { return m.defaults }
 
-func (m *Manager) BuiltinActive(id string) bool {
+func (m *Manager) DefaultActive(id string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.loaded[id].RuntimeKind() == domain.PluginRuntimeBuiltin && m.loaded[id].Enabled && m.states[id] == "running"
+	return m.loaded[id].Bundled && m.loaded[id].Enabled && m.states[id] == "running"
 }
 
-func (m *Manager) BuiltinEpoch(id string) uint64 {
+func (m *Manager) DefaultEpoch(id string) uint64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if run := m.running[id]; run != nil && m.loaded[id].RuntimeKind() == domain.PluginRuntimeBuiltin {
+	if run := m.running[id]; run != nil && m.loaded[id].Bundled {
 		return run.epoch
 	}
 	return 0
 }
 
-func (m *Manager) addDefaults(loaded map[string]domain.Plugin) {
+func (m *Manager) addDefaults(loaded map[string]domain.Plugin) error {
 	if !m.defaults {
-		return
+		return nil
 	}
-	for _, p := range builtin.Catalog() {
+	catalog, err := builtin.Catalog()
+	if err != nil {
+		return err
+	}
+	for _, p := range catalog {
 		if prefs, ok := m.prefs.Plugins[p.ID]; ok {
 			if prefs.Removed {
 				continue
@@ -55,23 +57,6 @@ func (m *Manager) addDefaults(loaded map[string]domain.Plugin) {
 		}
 		loaded[p.ID] = p
 	}
-}
-
-// Caller holds m.mu. Native modules initialize without I/O or external code.
-func (m *Manager) startBuiltin(id string) error {
-	if m.running[id] != nil {
-		return nil
-	}
-	engine, err := builtin.New(id)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	ready := make(chan struct{})
-	close(ready)
-	m.nextBuiltinEpoch++
-	m.running[id] = &instance{ctx: ctx, cancel: cancel, ready: ready, engine: &builtinRuntime{engine: engine}, epoch: m.nextBuiltinEpoch}
-	m.states[id] = "running"
 	return nil
 }
 
@@ -83,52 +68,25 @@ func (m *Manager) RestoreDefaults() error {
 	if !m.defaults {
 		return fmt.Errorf("default plugins are not registered")
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, p := range builtin.Catalog() {
+	catalog, err := builtin.Catalog()
+	if err != nil {
+		return err
+	}
+	for _, p := range catalog {
+		m.mu.Lock()
 		if _, exists := m.loaded[p.ID]; exists {
+			m.mu.Unlock()
 			continue
 		}
 		if err := m.savePreferences(p.ID, store.PluginPreferences{Enabled: true}); err != nil {
+			m.mu.Unlock()
 			return err
 		}
 		m.loaded[p.ID] = p
-		if err := m.startBuiltin(p.ID); err != nil {
+		m.mu.Unlock()
+		if err := m.start(p.ID); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-type builtinRuntime struct {
-	mu     sync.Mutex
-	engine builtin.Engine
-	closed bool
-}
-
-func (r *builtinRuntime) call(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed {
-		return nil, fmt.Errorf("built-in plugin is stopped")
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	result, err := r.engine.Call(ctx, method, params)
-	if err != nil {
-		return nil, err
-	}
-	data, err := json.Marshal(result)
-	if len(data) > maxMessageBytes {
-		return nil, fmt.Errorf("plugin response exceeds 1 MiB")
-	}
-	return data, err
-}
-
-func (r *builtinRuntime) close() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.closed = true
-	r.engine = nil
 }

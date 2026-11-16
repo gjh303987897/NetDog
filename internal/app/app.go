@@ -1359,7 +1359,7 @@ func (a *App) SetKnownHostsPath(path string) {
 	a.knownHostsPath = path
 }
 
-// SetPlugins attaches the WASM and trusted process plugin runtime.
+// SetPlugins attaches the WASM-only plugin runtime.
 func (a *App) SetPlugins(manager *plugins.Manager) {
 	a.Plugins = manager
 }
