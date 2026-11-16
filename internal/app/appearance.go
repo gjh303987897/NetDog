@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
@@ -12,13 +14,6 @@ func (a *App) macAppearance() bool { return a.windowPlatform == "darwin" }
 
 func (a *App) glassAppearance() bool {
 	return domain.ResolveUIStyle(a.Settings.UIStyle, a.windowPlatform, a.nativeGlass) == domain.UIStyleGlass
-}
-
-func (a *App) desiredVibrancy() mygo.Vibrancy {
-	if a.macAppearance() && a.glassAppearance() {
-		return mygo.VibrancyGlass
-	}
-	return mygo.VibrancyNone
 }
 
 func (a *App) nativeThemeSource() mygo.ThemeSource {
@@ -41,12 +36,6 @@ func (a *App) ApplyAppearance() {
 			mygo.Theme.SetSource(source)
 		}
 	}
-	if a.macAppearance() && a.Window != nil {
-		if material := a.desiredVibrancy(); material != a.windowVibrancy {
-			a.Window.SetVibrancy(material)
-			a.windowVibrancy = material
-		}
-	}
 }
 
 // SetUIStyle changes the appearance without recreating the window or any
@@ -61,46 +50,70 @@ func (a *App) SetUIStyle(style domain.UIStyle) error {
 	return err
 }
 
-func (a *App) showsNavigationMaterial(c *ui.Context) bool {
-	prefs := c.Preferences()
-	return a.macAppearance() && a.glassAppearance() && c.Vibrancy() &&
-		!prefs.ReduceTransparency && !prefs.HighContrast
-}
-
+// Each navigation region owns exactly one Regular material. In particular,
+// controls inside the sidebar and tabs inside the tab strip are thin fills,
+// not another pane of glass. Native materials are placed by MyGo per region;
+// a full-window vibrancy behind these panes would sample glass through glass.
 func (a *App) navigationSurface(c *ui.Context, e ui.Element, fallback ui.Color) {
-	if a.showsNavigationMaterial(c) {
-		e.Background(ui.Transparent)
-	} else if a.glassAppearance() && !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
-		// Other platforms sample only the host's opaque drawing surface.
-		// Never leave desktop holes where the OS supplies no material.
-		e.Material(glass.Glass{Clarity: 0.25})
-	} else {
+	prefs := c.Preferences()
+	if !a.glassAppearance() || prefs.ReduceTransparency || prefs.HighContrast {
 		e.Background(fallback)
+		if a.glassAppearance() && prefs.HighContrast {
+			e.Border(1, c.Theme().Border)
+		}
+		return
 	}
+	tint := ui.Transparent
+	if !c.WindowActive() {
+		tint = fallback.Alpha(0.18)
+	}
+	e.Material(glass.Glass{
+		Style: glass.Regular, Native: a.macAppearance() && a.nativeGlass, Tint: tint,
+	})
 }
 
 // These are MyGo drawing materials used by the host UI, not Netcatty
 // extensions. Community and bundled application plugins remain WASM-only.
 func (a *App) toolbarButton(c *ui.Context, e ui.Element) ui.Element {
 	if a.glassAppearance() {
-		e.Radius(14).Material(glass.Glass{Interactive: true})
-		if c.Preferences().HighContrast {
-			e.Border(1, c.Theme().Border)
-		}
+		e.Radius(16)
+		a.navigationSurface(c, e, c.Theme().Surface)
+		a.navigationFeedback(c, e, false)
 	}
 	return e
 }
 
+// navigationFeedback never adds a second material on an existing glass pane.
+// Inactive windows recede, while keyboard focus stays under MyGo's control.
+func (a *App) navigationFeedback(c *ui.Context, e ui.Element, selected bool) {
+	fill := float32(0)
+	switch {
+	case e.Pressed():
+		fill = 0.14
+	case selected && c.WindowActive():
+		fill = 0.09
+	case selected:
+		fill = 0.045
+	case e.Hovered():
+		fill = 0.055
+	}
+	fill = e.Animate("navigation-fill", fill, 120*time.Millisecond)
+	if fill > 0 {
+		// Paint a thin overlay without replacing the parent's material.
+		color := c.Theme().Text.Alpha(fill)
+		e.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, color, min(r.W, r.H)/2)
+		})
+	}
+	if selected && c.Preferences().HighContrast {
+		e.Border(1, c.Theme().Border)
+	}
+}
+
 func (a *App) selectedSessionTab(c *ui.Context, e ui.Element) {
 	if a.glassAppearance() {
-		tint := c.Theme().Accent.Alpha(0.08)
-		if !c.WindowActive() {
-			tint = ui.Transparent
-		}
-		e.Radius(16).Material(glass.Glass{Tint: tint})
-		if c.Preferences().HighContrast {
-			e.Border(1, c.Theme().Border)
-		}
+		e.Radius(13)
+		a.navigationFeedback(c, e, true)
 	} else {
 		e.Background(c.Theme().Surface).Border(1, c.Theme().Border)
 	}

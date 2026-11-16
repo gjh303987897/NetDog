@@ -65,7 +65,6 @@ type App struct {
 	windowButtonsTheme mygo.ThemeSource
 	windowButtonsSide  titleBarSide
 	nativeGlass        bool
-	windowVibrancy     mygo.Vibrancy
 	revealedTab        string
 	sessionTabScroll   ui.ScrollState
 

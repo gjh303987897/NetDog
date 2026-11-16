@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -63,10 +64,10 @@ func TestMacAppearancePreferencesAndThemeIdentity(t *testing.T) {
 	}
 }
 
-// A transparent native surface must expose the material only in navigation.
-// The tester cannot render AppKit's desktop backdrop, but can verify the holes
-// that would show it and that every content area remains opaque.
-func TestMacGlassNavigationAndOpaqueContent(t *testing.T) {
+// A window-wide material must never turn the header, gaps or content into
+// desktop holes. Headless rendering uses the shader fallback even when the
+// application requests native, shaped glass.
+func TestGlassHasCompleteBackingWithAndWithoutWindowMaterial(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			app := New()
@@ -74,30 +75,20 @@ func TestMacGlassNavigationAndOpaqueContent(t *testing.T) {
 			app.WindowOptions("darwin")
 			tt := ui.NewTesterWith(app.View, 1000, 680, ui.TesterOptions{Dark: dark})
 			tt.SetTitleBar(ui.TitleBar{Height: 38, Left: 80, Bottom: 38})
-			assertNavigationAlpha := func(want uint8) {
-				t.Helper()
-				for _, p := range [][2]int{{10, 12}, {4, 200}} {
-					if got := tt.Image().RGBAAt(p[0], p[1]).A; got != want {
-						t.Fatalf("navigation alpha at %v = %d, want %d", p, got, want)
-					}
-				}
-			}
 			assertOpaqueContent := func() {
 				t.Helper()
-				for _, p := range [][2]int{{300, 100}, {995, 350}, {995, 675}} {
+				for _, p := range [][2]int{{10, 12}, {4, 200}, {20, 300}, {300, 100}, {995, 350}, {995, 675}} {
 					if got := tt.Image().RGBAAt(p[0], p[1]).A; got != 255 {
 						t.Fatalf("content alpha at %v = %d, want opaque", p, got)
 					}
 				}
 			}
-			assertNavigationAlpha(255) // Material unavailable: solid fallback.
+			assertOpaqueContent()
 			tt.SetVibrancy(true)
-			assertNavigationAlpha(0)
 			assertOpaqueContent()
 			if err := tt.Click("Settings"); err != nil {
 				t.Fatal(err)
 			}
-			assertNavigationAlpha(0)
 			assertOpaqueContent()
 			if err := tt.Click("Theme"); err != nil {
 				t.Fatal(err)
@@ -110,14 +101,13 @@ func TestMacGlassNavigationAndOpaqueContent(t *testing.T) {
 				t.Fatal("explicit appearance did not override system appearance")
 			}
 			tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
-			assertNavigationAlpha(255)
 			assertOpaqueContent()
 			tt.SetPreferences(ui.Preferences{HighContrast: true})
-			assertNavigationAlpha(255)
+			assertOpaqueContent()
 			tt.SetPreferences(ui.Preferences{})
-			assertNavigationAlpha(0)
+			assertOpaqueContent()
 			tt.SetVibrancy(false)
-			assertNavigationAlpha(255)
+			assertOpaqueContent()
 		})
 	}
 }
@@ -173,6 +163,89 @@ func TestMacGlassDoesNotMakeTerminalTransparent(t *testing.T) {
 	}
 }
 
+func TestGlassSelectionRecedesWithoutLosingTabInteraction(t *testing.T) {
+	for _, platform := range []string{"darwin", "windows", "linux"} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/dark=%v", platform, dark), func(t *testing.T) {
+				app := New()
+				app.Settings.UIStyle = domain.UIStyleGlass
+				app.WindowOptions(platform)
+				app.Sessions = []domain.Session{
+					{ID: "one", Title: "First terminal", Status: domain.SessionConnecting},
+					{ID: "two", Title: "Second terminal", Status: domain.SessionConnecting},
+				}
+				app.Active = "one"
+				tt := ui.NewTesterWith(app.View, 860, 560, ui.TesterOptions{
+					Dark: dark, Preferences: ui.Preferences{ReduceMotion: true},
+				})
+				tab, _ := tt.Find("First terminal")
+				tabs, _ := tt.Find("Terminal tabs")
+				contrast := func() int {
+					t.Helper()
+					img := tt.Image()
+					selected := img.RGBAAt(int(tab.X+5), int(tab.Y+tab.H/2))
+					base := img.RGBAAt(int(tabs.X+tabs.W-20), int(tabs.Y+tabs.H/2))
+					return abs(int(selected.R)-int(base.R)) + abs(int(selected.G)-int(base.G)) +
+						abs(int(selected.B)-int(base.B))
+				}
+				activeContrast := contrast()
+				tt.SetWindowActive(false)
+				if inactive := contrast(); inactive >= activeContrast {
+					t.Fatalf("selection did not recede: active=%d inactive=%d", activeContrast, inactive)
+				}
+				// Reduce Motion must settle the custom feedback immediately.
+				before := tt.Image().RGBAAt(int(tab.X+5), int(tab.Y+tab.H/2))
+				tt.Advance(time.Second)
+				if after := tt.Image().RGBAAt(int(tab.X+5), int(tab.Y+tab.H/2)); after != before {
+					t.Fatal("Reduce Motion left a selection animation running")
+				}
+				tt.SetWindowActive(true)
+				if err := tt.Click("Second terminal"); err != nil {
+					t.Fatal(err)
+				}
+				if app.Active != "two" || app.Section != SectionHosts {
+					t.Fatal("glass navigation lost tab interaction")
+				}
+			})
+		}
+	}
+}
+
+func TestGlassSidebarKeepsHostsReachableInNarrowWindow(t *testing.T) {
+	app := newTestApp()
+	app.Settings.UIStyle = domain.UIStyleGlass
+	app.Settings.Language = domain.LanguageChinese
+	app.WindowOptions("darwin")
+	tt := ui.NewTesterWith(app.View, 860, 560, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	nav, ok := tt.Find(app.T("Workspace navigation"))
+	if !ok || nav.H < 100 {
+		t.Fatalf("navigation is not scrollable: %+v", nav)
+	}
+	search, _ := tt.Find(app.T("Search hosts"))
+	hosts := app.VisibleHosts()
+	last := hosts[len(hosts)-1]
+	tt.Wheel(nav.X+nav.W/2, nav.Y+nav.H/2, 0, 10000)
+	tt.Advance(time.Second)
+	row, ok := tt.Find(last.Label)
+	if !ok || row.Y < nav.Y || row.Y+row.H > nav.Y+nav.H {
+		t.Fatalf("last host is clipped after scrolling: row=%+v navigation=%+v", row, nav)
+	}
+	if after, _ := tt.Find(app.T("Search hosts")); after != search {
+		t.Fatal("search scrolled away with navigation")
+	}
+	if err := tt.RightClick(last.Label); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(app.T("Edit")); err != nil {
+		t.Fatal(err)
+	}
+	if !app.hostEditor || app.editingHost != last.ID {
+		t.Fatal("last host is not interactive after scrolling")
+	}
+}
+
 func TestWriteMacAppearanceSnapshots(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -181,6 +254,10 @@ func TestWriteMacAppearanceSnapshots(t *testing.T) {
 		reduced  bool
 		chinese  bool
 		platform string
+		narrow   bool
+		contrast bool
+		inactive bool
+		monitor  bool
 	}{
 		{name: "macos-glass-session-light.png"},
 		{name: "macos-glass-session-dark.png", dark: true},
@@ -188,6 +265,10 @@ func TestWriteMacAppearanceSnapshots(t *testing.T) {
 		{name: "macos-glass-reduced-dark.png", dark: true, reduced: true},
 		{name: "windows-glass-session-dark.png", dark: true, platform: "windows"},
 		{name: "linux-glass-settings-light.png", settings: true, platform: "linux"},
+		{name: "macos-glass-session-zh-narrow.png", dark: true, chinese: true, narrow: true},
+		{name: "macos-glass-contrast-dark.png", dark: true, contrast: true},
+		{name: "macos-glass-inactive-dark.png", dark: true, inactive: true},
+		{name: "macos-glass-monitor-dark.png", dark: true, monitor: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := newTestApp()
@@ -210,8 +291,20 @@ func TestWriteMacAppearanceSnapshots(t *testing.T) {
 			if tc.settings {
 				app.Section = SectionSettings
 			}
-			tt := ui.NewTesterWith(app.View, 1180, 760, ui.TesterOptions{
-				Dark: tc.dark, Preferences: ui.Preferences{ReduceTransparency: tc.reduced, ReduceMotion: true},
+			if tc.monitor {
+				app.monitorOpen = true
+				app.monitorRun = &monitorRun{id: "one", cancel: func() {}}
+				app.monitorData["one"] = monitorState{Snapshot: monitorFixture()}
+				t.Cleanup(app.CloseAll)
+			}
+			width, height := 1180, 760
+			if tc.narrow {
+				width, height = 860, 560
+			}
+			tt := ui.NewTesterWith(app.View, width, height, ui.TesterOptions{
+				Dark: tc.dark, Preferences: ui.Preferences{
+					ReduceTransparency: tc.reduced, ReduceMotion: true, HighContrast: tc.contrast,
+				},
 			})
 			if platform == "darwin" {
 				tt.SetTitleBar(ui.TitleBar{Height: 38, Left: 80, Bottom: 38})
@@ -220,6 +313,9 @@ func TestWriteMacAppearanceSnapshots(t *testing.T) {
 			}
 			// The headless tester captures the host-rendered fallback. These
 			// images do not claim to show AppKit's desktop backdrop.
+			if tc.inactive {
+				tt.SetWindowActive(false)
+			}
 			tt.Frame()
 			filename := filepath.Join("testdata", tc.name)
 			file, err := os.Create(filename)
@@ -233,6 +329,13 @@ func TestWriteMacAppearanceSnapshots(t *testing.T) {
 			}
 		})
 	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 func TestUIStyleSwitchAndRestoreWithLiveTerminal(t *testing.T) {
@@ -321,10 +424,12 @@ func TestUIStyleWindowMaterialsAndFallback(t *testing.T) {
 					app.nativeGlass = native
 					app.Settings.UIStyle = style
 					opts := app.WindowOptions(platform)
-					wantMaterial := platform == "darwin" && (style == domain.UIStyleGlass ||
-						(style == domain.UIStyleAuto && native))
-					if (opts.Vibrancy == mygo.VibrancyGlass) != wantMaterial {
-						t.Fatalf("window material = %q, want glass=%v", opts.Vibrancy, wantMaterial)
+					if opts.Vibrancy != mygo.VibrancyNone {
+						t.Fatalf("window-wide material %q would stack under regional glass", opts.Vibrancy)
+					}
+					wantBacking := platform == "darwin" && native
+					if opts.Transparent != wantBacking {
+						t.Fatalf("transparent backing = %v, want %v", opts.Transparent, wantBacking)
 					}
 					tt := ui.NewTester(app.View, 1000, 680)
 					// Without a system material all styles must draw an opaque

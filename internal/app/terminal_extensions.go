@@ -492,7 +492,9 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 		return
 	}
 	if a.defaultPluginActive(builtin.FFmpegID) && extra.FFmpeg != nil && !extra.FFmpegDismissed {
-		ui.Column(c.Key("ffmpeg-" + id)).FillWidth().Padding(12).Gap(6).Background(c.Theme().Surface).Children(func() {
+		panel := ui.Column(c.Key("ffmpeg-" + id)).FillWidth().Padding(12).Gap(6).Background(c.Theme().Surface)
+		a.panelIntro(c, panel)
+		panel.Children(func() {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Text(c, "ffmpeg-log").FontSize(11).TextColor(c.Theme().Accent).Grow(1)
 				if ui.Button(c, a.T("Dismiss")).Label(a.T("Dismiss FFmpeg progress")).Clicked() {
@@ -511,6 +513,7 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 	} else {
 		panel.MaxHeightPercent(55).Shrink(1)
 	}
+	a.panelIntro(c, panel)
 	panel.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			title := "markdown-preview"

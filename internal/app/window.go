@@ -27,9 +27,6 @@ func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 	if mygo.App.IsReady() && platform == runtime.GOOS {
 		a.nativeGlass = nativeLiquidGlassAvailable()
 	}
-	// The macOS material lives behind the native surface. Only navigation
-	// exposes it; terminal and page content always paint an opaque background.
-	a.windowVibrancy = a.desiredVibrancy()
 	opts := mygo.WindowOptions{
 		Title:          "Netcatty",
 		Width:          1180,
@@ -40,10 +37,14 @@ func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 		Content:        ui.View(a.View),
 		TitleBarStyle:  mygo.TitleBarHidden,
 		TitleBarHeight: integratedTitleBarHeight,
-		Vibrancy:       a.windowVibrancy,
 	}
 	if platform == "darwin" {
 		opts.TitleBarStyle = mygo.TitleBarHiddenInset
+		// Keep the backing ready for per-region NSGlassEffectView materials.
+		// The UI paints an opaque root in every style and only the glass
+		// material can punch a shaped hole in it. Keeping this independent
+		// of the selected style allows live switching without a new window.
+		opts.Transparent = a.nativeGlass
 	}
 	return opts
 }
@@ -92,7 +93,9 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 		Height(max(integratedTitleBarHeight, bar.Height, bar.Bottom)).
 		Shrink(0).Padding(0, bar.Right+6, 0, bar.Left+6).
 		AlignItems(ui.Center).Gap(6)
-	a.navigationSurface(c, header, colors.PanelRaised)
+	if !a.glassAppearance() {
+		header.Background(colors.PanelRaised)
+	}
 	header.Children(func() {
 		if side == titleBarSideLeft {
 			a.titleBarBrand(c)
@@ -110,7 +113,9 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 			a.titleBarBrand(c)
 		}
 	})
-	ui.Divider(c).Background(c.Theme().Border)
+	if !a.glassAppearance() {
+		ui.Divider(c).Background(c.Theme().Border)
+	}
 	return header
 }
 

@@ -79,8 +79,8 @@ func Colors(dark bool) Palette {
 	}
 }
 
-// ForStyle keeps the original palette in classic mode and uses neutral
-// surfaces and rounder controls alongside glass materials.
+// ForStyle uses a quiet canvas beneath Regular navigation glass. Text
+// content stays opaque; controls on glass use thin neutral fills.
 func ForStyle(dark bool, glass bool) *ui.Theme {
 	t := For(dark)
 	if !glass {
@@ -88,19 +88,19 @@ func ForStyle(dark bool, glass bool) *ui.Theme {
 	}
 	t.Radius = 10
 	if dark {
-		t.Background = ui.Hex("#1c1c1e")
-		t.Surface = ui.Hex("#2c2c2e")
-		t.SurfaceHover = ui.Hex("#3a3a3c")
-		t.SurfacePressed = ui.Hex("#48484a")
-		t.Border = ui.Hex("#454548")
+		t.Background = ui.Hex("#202022")
+		t.Surface = ui.Hex("#303033")
+		t.SurfaceHover = ui.Hex("#3b3b3f")
+		t.SurfacePressed = ui.Hex("#46464b")
+		t.Border = ui.Hex("#48484d")
 		t.Text = ui.Hex("#f5f5f7")
 		t.TextMuted = ui.Hex("#aeaeb2")
 	} else {
-		t.Background = ui.Hex("#f5f5f7")
+		t.Background = ui.Hex("#f0f0f3")
 		t.Surface = ui.Hex("#ffffff")
 		t.SurfaceHover = ui.Hex("#e9e9ed")
 		t.SurfacePressed = ui.Hex("#dcdce1")
-		t.Border = ui.Hex("#d1d1d6")
+		t.Border = ui.Hex("#d8d8de")
 		t.Text = ui.Hex("#1d1d1f")
 		t.TextMuted = ui.Hex("#636366")
 	}
@@ -115,18 +115,18 @@ func ColorsForStyle(dark bool, glass bool) Palette {
 	}
 	if dark {
 		return Palette{
-			Sidebar:     ui.Hex("#252527"),
-			SidebarLine: ui.Hex("#454548"),
-			Panel:       ui.Hex("#1c1c1e"),
-			PanelRaised: ui.Hex("#2c2c2e"),
-			Status:      ui.Hex("#252527"),
+			Sidebar:     ui.Hex("#2c2c30"),
+			SidebarLine: ui.Hex("#414146"),
+			Panel:       ui.Hex("#1c1c1f"),
+			PanelRaised: ui.Hex("#27272b"),
+			Status:      ui.Hex("#242428"),
 		}
 	}
 	return Palette{
-		Sidebar:     ui.Hex("#ededf0"),
-		SidebarLine: ui.Hex("#d1d1d6"),
-		Panel:       ui.Hex("#f5f5f7"),
+		Sidebar:     ui.Hex("#e9e9ee"),
+		SidebarLine: ui.Hex("#d8d8de"),
+		Panel:       ui.Hex("#ffffff"),
 		PanelRaised: ui.Hex("#ffffff"),
-		Status:      ui.Hex("#ededf0"),
+		Status:      ui.Hex("#f5f5f7"),
 	}
 }

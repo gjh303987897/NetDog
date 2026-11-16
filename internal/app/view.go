@@ -29,9 +29,9 @@ func (a *App) shell(c *ui.Context) {
 	a.Dark = dark
 	appTheme, colors := a.appearanceWithPreferences(dark, c.Preferences())
 	c.SetTheme(appTheme)
-	if a.showsNavigationMaterial(c) {
-		c.Root().Background(ui.Transparent)
-	}
+	// Always paint a complete backing, including around floating navigation.
+	// Per-region native glass alone can expose the system's material.
+	c.Root().Background(appTheme.Background)
 	a.syncWindowButtonsTheme(dark)
 
 	ui.Column(c).Fill().Children(func() {
@@ -43,8 +43,17 @@ func (a *App) shell(c *ui.Context) {
 func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
 		a.sidebar(c, colors)
-		ui.Divider(c).Background(colors.SidebarLine)
-		ui.Column(c).Grow(1).Background(colors.Panel).Children(func() {
+		if !a.glassAppearance() {
+			ui.Divider(c).Background(colors.SidebarLine)
+		}
+		content := ui.Column(c).Grow(1).Background(colors.Panel)
+		if a.glassAppearance() {
+			content.Margin(6, 10, 10, 10).Radius(18).Clip()
+			if c.Preferences().HighContrast {
+				content.Border(1, c.Theme().Border)
+			}
+		}
+		content.Children(func() {
 			ui.Box(c).Grow(1).Children(func() {
 				ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 					ui.Box(c).Grow(1).Children(func() {
@@ -598,60 +607,102 @@ func (a *App) settingSwitch(c *ui.Context, label string, value *bool) {
 }
 
 func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
-	sidebar := ui.Column(c.Key("sidebar")).Width(sidebarWidth)
-	a.navigationSurface(c, sidebar, colors.Sidebar)
-	sidebar.Children(func() {
-		ui.Row(c).Padding(16, 18, 12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(28, 28).Radius(8).Background(c.Theme().Accent).Children(func() {
-				ui.Text(c, "N").Bold().TextColor(c.Theme().AccentText).TextAlign(ui.Center)
-			})
-			ui.Column(c).Children(func() {
-				ui.Text(c, "Netcatty").Bold()
-				ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted)
-			})
-		})
-
-		ui.Row(c).Padding(0, 12, 12, 12).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-			ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).OnChange(func() {
-				a.Selected = ""
-			})
-			if a.toolbarButton(c, ui.ButtonBase(c).Label(a.T("Add host")).Tooltip(a.T("Add host")).Size(28, 28).Radius(6)).Children(func() {
-				ui.Icon(c, iconPlus).FontSize(13)
-			}).Clicked() {
-				a.BeginNewHost()
-			}
-		})
-
-		selected := string(a.Section)
-		navigation := ui.Sidebar(c, &selected, func() {
-			ui.SidebarSection(c, a.T("Vault"), nil, func() {
-				ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts")).Children(func() {
-					ui.Badge(c, fmt.Sprint(len(a.Hosts)))
-				})
-				ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
-				ui.SidebarItem(c, string(SectionSnippets), iconSnippets, a.T("Snippets"))
-				ui.SidebarItem(c, string(SectionPorts), iconPorts, a.T("Port Forwarding"))
-				ui.SidebarItem(c, string(SectionKnownHosts), iconKnownHosts, a.T("Known Hosts"))
-			})
-			ui.SidebarSection(c, a.T("Application"), nil, func() {
-				ui.SidebarItem(c, string(SectionPlugins), iconPlug, a.T("Plugins"))
-				ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
-			})
-		})
+	// In glass mode the navigation pane floats inside the canvas. The
+	// outer slot keeps its old width, including in narrow and split views.
+	slot := ui.Column(c).Width(sidebarWidth)
+	if a.glassAppearance() {
+		slot.Padding(6, 0, 10, 10)
+	}
+	slot.Children(func() {
+		sidebar := ui.Column(c.Key("sidebar")).Fill()
 		if a.glassAppearance() {
-			navigation.Background(ui.Transparent)
+			sidebar.Radius(20).Clip()
+			if !c.Preferences().HighContrast {
+				sidebar.Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, 0.10))
+			}
 		}
-		navigation.Changed()
-		if selected != string(a.Section) {
-			a.Section = Section(selected)
-			_ = a.persist()
-		}
+		a.navigationSurface(c, sidebar, colors.Sidebar)
+		sidebar.Children(func() { a.sidebarContents(c, colors) })
+	})
+}
 
-		ui.Divider(c).Background(colors.SidebarLine)
-		ui.Column(c).Grow(1).Children(func() {
-			a.hostList(c)
+func (a *App) sidebarContents(c *ui.Context, colors theme.Palette) {
+	ui.Row(c).Padding(16, 18, 12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Size(28, 28).Radius(8).Background(c.Theme().Accent).Children(func() {
+			ui.Text(c, "N").Bold().TextColor(c.Theme().AccentText).TextAlign(ui.Center)
 		})
+		ui.Column(c).Children(func() {
+			ui.Text(c, "Netcatty").Bold()
+			ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted)
+		})
+	})
+
+	ui.Row(c).Padding(0, 12, 12, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
+		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).OnChange(func() {
+			a.Selected = ""
+		})
+		add := ui.ButtonBase(c).Label(a.T("Add host")).Tooltip(a.T("Add host")).Size(28, 28).Radius(6)
+		if a.glassAppearance() {
+			add.Radius(14)
+			a.navigationFeedback(c, add, false)
+		}
+		if add.Children(func() {
+			icon := ui.Icon(c, iconPlus).FontSize(13)
+			a.pressIconFeedback(c, add, icon)
+		}).Clicked() {
+			a.BeginNewHost()
+		}
+	})
+
+	if a.glassAppearance() {
+		// A floating pane clips at its rounded edge. Scroll navigation and
+		// hosts together so neither becomes unreachable in short windows
+		// or locales whose rows need more height.
+		ui.Scroll(c.Key("sidebar-navigation")).Label(a.T("Workspace navigation")).
+			Grow(1).FillWidth().Children(func() { a.sidebarNavigation(c, colors) })
+	} else {
+		a.sidebarNavigation(c, colors)
+	}
+}
+
+func (a *App) sidebarNavigation(c *ui.Context, colors theme.Palette) {
+	selected := string(a.Section)
+	navigation := ui.Sidebar(c, &selected, func() {
+		ui.SidebarSection(c, a.T("Vault"), nil, func() {
+			ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts")).Children(func() {
+				ui.Badge(c, fmt.Sprint(len(a.Hosts)))
+			})
+			ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
+			ui.SidebarItem(c, string(SectionSnippets), iconSnippets, a.T("Snippets"))
+			ui.SidebarItem(c, string(SectionPorts), iconPorts, a.T("Port Forwarding"))
+			ui.SidebarItem(c, string(SectionKnownHosts), iconKnownHosts, a.T("Known Hosts"))
+		})
+		ui.SidebarSection(c, a.T("Application"), nil, func() {
+			ui.SidebarItem(c, string(SectionPlugins), iconPlug, a.T("Plugins"))
+			ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
+		})
+	})
+	if a.glassAppearance() {
+		navigation.Background(ui.Transparent)
+	}
+	navigation.Changed()
+	if selected != string(a.Section) {
+		a.Section = Section(selected)
+		_ = a.persist()
+	}
+
+	if a.glassAppearance() {
+		ui.Divider(c).Margin(4, 16).Background(colors.SidebarLine)
+	} else {
+		ui.Divider(c).Background(colors.SidebarLine)
+	}
+	hostSlot := ui.Column(c)
+	if !a.glassAppearance() {
+		hostSlot.Grow(1)
+	}
+	hostSlot.Children(func() {
+		a.hostList(c)
 	})
 }
 
@@ -662,7 +713,11 @@ func (a *App) hostList(c *ui.Context) {
 	}
 
 	hosts := a.VisibleHosts()
-	ui.Column(c).Fill().Padding(8).Gap(2).Children(func() {
+	list := ui.Column(c).FillWidth().Padding(8).Gap(2)
+	if !a.glassAppearance() {
+		list.FillHeight()
+	}
+	list.Children(func() {
 		if len(hosts) == 0 {
 			ui.Column(c).Fill().Center().Padding(24).Children(func() {
 				if len(a.Hosts) == 0 {
@@ -888,9 +943,20 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 }
 
 func (a *App) sessionTabs(c *ui.Context) {
-	ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Terminal tabs")).Grow(1).FillHeight().
-		TrackScroll(&a.sessionTabScroll).HandleInput(a.scrollSessionTabs).Children(func() {
-		ui.Row(c).Gap(2).Padding(6).AlignItems(ui.Center).Children(func() {
+	tabs := ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Terminal tabs")).Grow(1).
+		TrackScroll(&a.sessionTabScroll).HandleInput(a.scrollSessionTabs)
+	if a.glassAppearance() {
+		tabs.Height(32).Radius(16)
+		a.navigationSurface(c, tabs, c.Theme().Surface)
+	} else {
+		tabs.FillHeight()
+	}
+	tabs.Children(func() {
+		row := ui.Row(c).Gap(2).Padding(6).AlignItems(ui.Center)
+		if a.glassAppearance() {
+			row.Padding(3)
+		}
+		row.Children(func() {
 			activeRoot := a.Active
 			if active, ok := a.session(activeRoot); ok && active.RootID != "" {
 				activeRoot = active.RootID
@@ -902,13 +968,15 @@ func (a *App) sessionTabs(c *ui.Context) {
 				selected := activeRoot == session.ID && a.Section == SectionHosts
 				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Shrink(0).Padding(6, 9).Radius(6).FocusRingOffset(-2)
 				if a.glassAppearance() {
-					tab.Radius(16)
+					tab.Padding(3, 8).Radius(13)
 				}
 				if activeRoot == session.ID && a.revealedTab != activeRoot {
 					tab.ScrollIntoView()
 				}
 				if selected {
 					a.selectedSessionTab(c, tab)
+				} else if a.glassAppearance() {
+					a.navigationFeedback(c, tab, false)
 				} else if tab.Hovered() {
 					tab.Background(c.Theme().SurfaceHover)
 				}
@@ -962,8 +1030,13 @@ func (a *App) scrollSessionTabs(ev ui.InputEvent) bool {
 }
 
 func (a *App) newTerminalButton(c *ui.Context) {
-	if a.toolbarButton(c, ui.ButtonBase(c).Label(a.T("New local terminal")).Tooltip(a.T("New local terminal")).Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2)).Children(func() {
-		ui.Icon(c, iconPlus).FontSize(14)
+	button := ui.ButtonBase(c).Label(a.T("New local terminal")).Tooltip(a.T("New local terminal")).Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2)
+	if a.glassAppearance() {
+		button.Size(32, 32)
+	}
+	if a.toolbarButton(c, button).Children(func() {
+		icon := ui.Icon(c, iconPlus).FontSize(14)
+		a.pressIconFeedback(c, button, icon)
 	}).Clicked() {
 		a.OpenLocalTerminal()
 	}
@@ -1330,7 +1403,9 @@ func (a *App) statusBar(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
-	ui.Column(c).Width(360).Background(colors.PanelRaised).Children(func() {
+	panel := ui.Column(c.Key("ai-panel")).Width(360).Background(colors.PanelRaised)
+	a.panelIntro(c, panel)
+	panel.Children(func() {
 		ui.Row(c).Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("AI Agent")).Bold()
 			ui.Spacer(c)
