@@ -24,6 +24,29 @@ func TestDefaultSettings(t *testing.T) {
 	if settings.UIStyle != UIStyleAuto {
 		t.Fatal("new installations must choose a UI style automatically")
 	}
+	if settings.SidebarHidden {
+		t.Fatal("new installations must show navigation")
+	}
+}
+
+func TestSidebarVisibilitySettingsCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		input  string
+		hidden bool
+	}{
+		{`{"themeMode":"dark","terminalFontSize":17}`, false},
+		{`{"themeMode":"dark","terminalFontSize":17,"sidebarHidden":true}`, true},
+		{`{"themeMode":"dark","terminalFontSize":17,"sidebarHidden":false}`, false},
+	} {
+		var settings Settings
+		if err := json.Unmarshal([]byte(tc.input), &settings); err != nil {
+			t.Fatal(err)
+		}
+		settings = NormalizeSettings(settings)
+		if settings.SidebarHidden != tc.hidden || settings.ThemeMode != ThemeDark || settings.TerminalFontSize != 17 {
+			t.Fatal("normalizing navigation visibility changed saved preferences")
+		}
+	}
 }
 
 func TestUIStyleLegacySettingsAndPlatformDefaults(t *testing.T) {

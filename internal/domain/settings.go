@@ -47,6 +47,7 @@ type Settings struct {
 	Language         string    `json:"language,omitempty"`
 	ThemeMode        ThemeMode `json:"themeMode,omitempty"`
 	UIStyle          UIStyle   `json:"uiStyle,omitempty"`
+	SidebarHidden    bool      `json:"sidebarHidden,omitempty"`
 	VerifyHostKeys   bool      `json:"verifyHostKeys"`
 	ConfirmMultiline bool      `json:"confirmMultilinePaste"`
 	SSHAutoReconnect bool      `json:"sshAutoReconnect"`

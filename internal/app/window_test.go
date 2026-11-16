@@ -116,7 +116,7 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 				tt.Frame()
 				// Tester.Find returns window coordinates even when content is zoomed.
 				width := float32(tc.width)
-				for _, label := range []string{"Application title", "Terminal tabs", "New local terminal", "Drag window"} {
+				for _, label := range []string{"Application title", "Terminal tabs", "New local terminal", "Drag window", "Hide sidebar"} {
 					r, ok := tt.Find(label)
 					if !ok || r.W <= 0 || r.X < tc.bar.Left || r.X+r.W > width-tc.bar.Right {
 						t.Fatalf("%s overlaps the native buttons: %+v (width=%v insets=%+v)", label, r, width, tc.bar)
@@ -348,6 +348,10 @@ func assertTitleBarEdges(t *testing.T, tt *ui.Tester, side titleBarSide, bar ui.
 	}
 	title, name := find("Application title"), find("Netcatty")
 	add, drag := find("New local terminal"), find("Drag window")
+	sidebar, ok := tt.Find("Hide sidebar")
+	if !ok {
+		sidebar = find("Show sidebar")
+	}
 	closeTo := func(got, want float32, message string) {
 		t.Helper()
 		if math.Abs(float64(got-want)) > 0.1 {
@@ -360,11 +364,17 @@ func assertTitleBarEdges(t *testing.T, tt *ui.Tester, side titleBarSide, bar ui.
 		if title.X+title.W > drag.X || drag.X+drag.W > add.X {
 			t.Fatalf("left-side header overlaps: title=%+v drag=%+v add=%+v", title, drag, add)
 		}
+		if sidebar.X < title.X+title.W || sidebar.X+sidebar.W > drag.X {
+			t.Fatalf("sidebar toggle overlaps the brand or drag area: %+v", sidebar)
+		}
 	} else {
 		closeTo(name.X+name.W, width-bar.Right-12*zoom, "name is too far from the right native buttons")
 		closeTo(add.X, bar.Left+6*zoom, "new-terminal button is not at the left edge")
 		if add.X+add.W > drag.X || drag.X+drag.W > title.X {
 			t.Fatalf("right-side header overlaps: add=%+v drag=%+v title=%+v", add, drag, title)
+		}
+		if sidebar.X < add.X+add.W || sidebar.X+sidebar.W > drag.X {
+			t.Fatalf("sidebar toggle overlaps the new-terminal button or drag area: %+v", sidebar)
 		}
 	}
 	tabs, ok := tt.Find("Terminal tabs")

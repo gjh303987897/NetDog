@@ -46,6 +46,7 @@ func TestWriteSnapshots(t *testing.T) {
 		bar       ui.TitleBar
 		tabs      int
 		hoverTabs bool
+		hideNav   bool
 		width     int
 		height    int
 		language  string
@@ -56,6 +57,7 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "first-launch-dark.png", empty: true, dark: true},
 		{name: "first-launch-zh-light.png", empty: true, language: domain.LanguageChinese},
 		{name: "first-launch-zh-dark.png", empty: true, dark: true, language: domain.LanguageChinese},
+		{name: "sidebar-hidden-zh-light.png", empty: true, hideNav: true, language: domain.LanguageChinese},
 		{name: "settings-zh-narrow.png", section: SectionSettings, language: domain.LanguageChinese, width: 860, height: 560},
 		{name: "plugins-zh-dark.png", section: SectionPlugins, language: domain.LanguageChinese, dark: true, wasm: true, list: true},
 		{name: "session-dark.png", dark: true, open: true},
@@ -99,6 +101,7 @@ func TestWriteSnapshots(t *testing.T) {
 			app.ApplyLanguage()
 		}
 		app.Dark = tc.dark
+		app.Settings.SidebarHidden = tc.hideNav
 		if tc.titleBar != "" {
 			app.WindowOptions(tc.titleBar)
 			for i := range tc.tabs {

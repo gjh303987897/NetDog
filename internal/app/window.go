@@ -99,6 +99,7 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 	header.Children(func() {
 		if side == titleBarSideLeft {
 			a.titleBarBrand(c)
+			a.sidebarToggleButton(c)
 			a.titleBarDragArea(c)
 			if len(a.Sessions) > 0 {
 				a.sessionTabs(c)
@@ -106,6 +107,7 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 			a.newTerminalButton(c)
 		} else {
 			a.newTerminalButton(c)
+			a.sidebarToggleButton(c)
 			if len(a.Sessions) > 0 {
 				a.sessionTabs(c)
 			}

@@ -258,6 +258,7 @@ func TestWriteMacAppearanceSnapshots(t *testing.T) {
 		contrast bool
 		inactive bool
 		monitor  bool
+		hideNav  bool
 	}{
 		{name: "macos-glass-session-light.png"},
 		{name: "macos-glass-session-dark.png", dark: true},
@@ -269,10 +270,12 @@ func TestWriteMacAppearanceSnapshots(t *testing.T) {
 		{name: "macos-glass-contrast-dark.png", dark: true, contrast: true},
 		{name: "macos-glass-inactive-dark.png", dark: true, inactive: true},
 		{name: "macos-glass-monitor-dark.png", dark: true, monitor: true},
+		{name: "macos-glass-sidebar-hidden-dark.png", dark: true, chinese: true, hideNav: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := newTestApp()
 			app.Settings.UIStyle = domain.UIStyleGlass
+			app.Settings.SidebarHidden = tc.hideNav
 			platform := tc.platform
 			if platform == "" {
 				platform = "darwin"

@@ -1,0 +1,274 @@
+package app
+
+import (
+	"io"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/store"
+)
+
+func TestSidebarToggleExpandsWorkspaceAndPreservesContext(t *testing.T) {
+	for _, platform := range []string{"darwin", "windows", "linux"} {
+		for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
+			t.Run(platform+"/"+string(style), func(t *testing.T) {
+				a := newTestApp()
+				a.Settings.UIStyle = style
+				a.Settings.Language = domain.LanguageChinese
+				a.WindowOptions(platform)
+				a.Query, a.Selected = "Edge", "edge-1"
+				a.Sessions = []domain.Session{
+					{ID: "one", Title: "First terminal", Local: true, Status: domain.SessionConnected},
+					{ID: "two", Title: "Second terminal", Local: true, RootID: "one", Status: domain.SessionConnected},
+				}
+				a.Active = "one"
+				layout := &domain.Pane{Direction: domain.SplitVertical, Percent: 60,
+					Children: []*domain.Pane{{SessionID: "one"}, {SessionID: "two"}}}
+				a.splitTrees["one"] = layout
+				first, second := extensionTerminal(t, a, "one"), extensionTerminal(t, a, "two")
+				first.Feed([]byte("persistent first terminal\r\n"))
+				second.Feed([]byte("persistent second terminal\r\n"))
+				t.Cleanup(a.CloseAll)
+				tt := ui.NewTesterWith(a.View, 1000, 680, ui.TesterOptions{
+					Preferences: ui.Preferences{ReduceMotion: true},
+				})
+				cols, rows := first.Size()
+				if err := tt.Click(a.T("Hide sidebar")); err != nil {
+					t.Fatal(err)
+				}
+				if !a.Settings.SidebarHidden {
+					t.Fatal("navigation did not hide")
+				}
+				if _, ok := tt.Find(a.T("Search hosts")); ok {
+					t.Fatal("hidden navigation still takes space or input")
+				}
+				if got, ok := tt.Access(a.T("Show sidebar")); !ok || got.Expanded || !got.Focusable {
+					t.Fatal("the restore button is not available to assistive technology")
+				}
+				wider, sameRows := first.Size()
+				if wider <= cols || sameRows != rows {
+					t.Fatalf("terminal did not receive the released width: %dx%d -> %dx%d", cols, rows, wider, sameRows)
+				}
+				tt.Frame()
+				if settledCols, _ := first.Size(); settledCols != wider {
+					t.Fatal("terminal width kept animating after the toggle")
+				}
+				a.Section = SectionSettings
+				tt.Frame()
+				if !tt.HasText(a.T("Application behavior is stored in the native vault file.")) {
+					t.Fatal("management page is not usable with navigation hidden")
+				}
+				if err := tt.Click(a.T("Show sidebar")); err != nil {
+					t.Fatal(err)
+				}
+				if a.Settings.SidebarHidden || a.Section != SectionSettings {
+					t.Fatal("restoring navigation changed the current page")
+				}
+				if _, ok := tt.Find(a.T("Search hosts")); !ok {
+					t.Fatal("restored navigation is missing")
+				}
+				if a.terminals["one"] != first || a.terminals["two"] != second || a.Active != "one" ||
+					a.splitTrees["one"] != layout || layout.Percent != 60 || a.Query != "Edge" || a.Selected != "edge-1" {
+					t.Fatal("navigation toggle changed terminal or vault context")
+				}
+			})
+		}
+	}
+}
+
+// A connected emulator with no shell; capture its input to verify that the
+// navigation shortcut is consumed and ordinary terminal keys still pass.
+type sidebarInputConn struct {
+	closed chan struct{}
+	once   sync.Once
+	mu     sync.Mutex
+	sent   string
+}
+
+func (p *sidebarInputConn) Read([]byte) (int, error) { <-p.closed; return 0, io.EOF }
+func (p *sidebarInputConn) Close() error {
+	p.once.Do(func() { close(p.closed) })
+	return nil
+}
+func (p *sidebarInputConn) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sent += string(b)
+	return len(b), nil
+}
+func (p *sidebarInputConn) text() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sent
+}
+
+func TestSidebarShortcutPreservesTerminalFocusAndInput(t *testing.T) {
+	for _, platform := range []string{"darwin", "windows", "linux"} {
+		t.Run(platform, func(t *testing.T) {
+			a := New()
+			a.WindowOptions(platform)
+			a.Sessions = []domain.Session{{ID: "one", Title: "Terminal", Local: true, Status: domain.SessionConnected}}
+			a.Active = "one"
+			conn := &sidebarInputConn{closed: make(chan struct{})}
+			opts := a.terminalOptions("one")
+			opts.Conn = conn
+			term, err := terminal.New(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.terminals["one"] = term
+			t.Cleanup(a.CloseAll)
+			tt := ui.NewTester(a.View, 1000, 680)
+			tt.Type("a")
+			waitTerminalExtension(t, a, func() bool { return strings.HasSuffix(conn.text(), "a") })
+			tt.Key(a.sidebarShortcutModifiers(), ui.KeyB)
+			if !a.Settings.SidebarHidden {
+				t.Fatal("shortcut did not hide navigation while the terminal has focus")
+			}
+			tt.Type("b")
+			waitTerminalExtension(t, a, func() bool { return strings.HasSuffix(conn.text(), "b") })
+			if !strings.HasSuffix(conn.text(), "ab") {
+				t.Fatalf("shortcut reached the terminal or typing lost focus: %q", conn.text())
+			}
+			tt.KeyRepeat(a.sidebarShortcutModifiers(), ui.KeyB)
+			if !a.Settings.SidebarHidden {
+				t.Fatal("holding the shortcut repeatedly toggled navigation")
+			}
+			tt.Key(a.sidebarShortcutModifiers(), ui.KeyB)
+			if a.Settings.SidebarHidden {
+				t.Fatal("shortcut did not restore navigation")
+			}
+			tt.Type("c")
+			tt.Key(ui.Ctrl, ui.KeyB)
+			tt.Type("d")
+			waitTerminalExtension(t, a, func() bool { return strings.HasSuffix(conn.text(), "d") })
+			if !strings.HasSuffix(conn.text(), "abc\x02d") {
+				t.Fatalf("toggle lost terminal focus or intercepted Ctrl+B: %q", conn.text())
+			}
+			if err := tt.Click("Hide sidebar"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("e")
+			if err := tt.Click("Show sidebar"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("f")
+			waitTerminalExtension(t, a, func() bool { return strings.HasSuffix(conn.text(), "f") })
+			if !strings.HasSuffix(conn.text(), "abc\x02def") {
+				t.Fatalf("clicking the sidebar button took terminal focus: %q", conn.text())
+			}
+			if a.terminals["one"] != term {
+				t.Fatal("shortcut recreated the terminal")
+			}
+		})
+	}
+}
+
+func TestSidebarPreferencePersistsAndCanRestoreAfterRelaunch(t *testing.T) {
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New()
+	if err := a.AttachStore(s); err != nil {
+		t.Fatal(err)
+	}
+	a.Section = SectionSettings
+	if err := a.ToggleSidebar(); err != nil {
+		t.Fatal(err)
+	}
+	restarted := New()
+	if err := restarted.AttachStore(s); err != nil {
+		t.Fatal(err)
+	}
+	if !restarted.Settings.SidebarHidden || restarted.Section != SectionSettings {
+		t.Fatal("relaunch lost navigation visibility or current page")
+	}
+	tt := ui.NewTester(restarted.View, 1000, 680)
+	if err := tt.Click("Show sidebar"); err != nil {
+		t.Fatal(err)
+	}
+	loaded, found, err := s.Load()
+	if err != nil || !found || loaded.Settings.SidebarHidden {
+		t.Fatalf("restoring navigation was not saved: found=%v err=%v", found, err)
+	}
+}
+
+func TestSidebarShortcutFromSearchAndSettingsInput(t *testing.T) {
+	a := New()
+	a.WindowOptions("linux")
+	tt := ui.NewTester(a.View, 1000, 1000)
+	if err := tt.Click("Search hosts"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("needle")
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyB)
+	if !a.Settings.SidebarHidden || a.Query != "needle" {
+		t.Fatal("shortcut from the search field lost the query or failed to hide navigation")
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyB)
+	if a.Settings.SidebarHidden || a.Query != "needle" {
+		t.Fatal("search cannot be restored with its query intact")
+	}
+	if err := tt.Click("Settings"); err != nil {
+		t.Fatal(err)
+	}
+	field, ok := tt.AccessByRole(ui.RoleTextField, "GitHub token")
+	if !ok || field.Offscreen {
+		t.Fatal("settings input is unavailable")
+	}
+	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.Type("local")
+	if a.Settings.SyncToken != "local" {
+		t.Fatalf("settings input did not receive typing before the shortcut: %q", a.Settings.SyncToken)
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyB)
+	tt.Type("-only")
+	if !a.Settings.SidebarHidden || a.Section != SectionSettings || a.Settings.SyncToken != "local-only" {
+		t.Fatalf("shortcut changed page or focus: hidden=%v section=%s value=%q", a.Settings.SidebarHidden, a.Section, a.Settings.SyncToken)
+	}
+}
+
+func TestSidebarToggleKeepsMonitorAndCurrentTarget(t *testing.T) {
+	a := New()
+	a.Sessions = []domain.Session{{ID: "one", Title: "Target", Status: domain.SessionConnected}}
+	a.Active = "one"
+	term := extensionTerminal(t, a, "one")
+	stopped := false
+	run := &monitorRun{id: "one", cancel: func() { stopped = true }}
+	a.monitorOpen, a.monitorRun = true, run
+	a.monitorData["one"] = monitorState{Snapshot: monitorFixture()}
+	t.Cleanup(a.CloseAll)
+	tt := ui.NewTester(a.View, 1180, 760)
+	for _, label := range []string{"Hide sidebar", "Show sidebar"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.HasText("System monitor") || !tt.HasText("production.internal") ||
+			a.monitorRun != run || stopped || a.Active != "one" || a.terminals["one"] != term {
+			t.Fatal("navigation toggle interrupted monitoring or changed its target")
+		}
+	}
+}
+
+func TestSyncKeepsSidebarVisibilityOnThisDevice(t *testing.T) {
+	for _, hidden := range []bool{true, false} {
+		a := New()
+		a.Settings.SidebarHidden = hidden
+		portable := a.portableState()
+		if portable.Settings.SidebarHidden {
+			t.Fatal("sync contains this device's navigation visibility")
+		}
+		portable.Settings.SidebarHidden = !hidden
+		a.applySyncedState(portable, time.Now())
+		if a.Settings.SidebarHidden != hidden {
+			t.Fatal("remote settings overwrote this device's navigation visibility")
+		}
+	}
+}

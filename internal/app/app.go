@@ -1493,6 +1493,9 @@ func (a *App) View(c *ui.Context) {
 	}()
 	language := domain.NormalizeLanguage(a.Settings.Language)
 	a.language.Store(&language)
+	if c.Shortcut(a.sidebarShortcutModifiers(), ui.KeyB) && !c.ShortcutRepeated() {
+		_ = a.ToggleSidebar()
+	}
 	a.reconcileMonitor()
 	a.shell(c)
 }

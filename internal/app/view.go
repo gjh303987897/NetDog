@@ -42,11 +42,15 @@ func (a *App) shell(c *ui.Context) {
 
 func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
-		a.sidebar(c, colors)
-		if !a.glassAppearance() {
-			ui.Divider(c).Background(colors.SidebarLine)
+		if !a.Settings.SidebarHidden {
+			a.sidebar(c, colors)
+			if !a.glassAppearance() {
+				ui.Divider(c).Background(colors.SidebarLine)
+			}
 		}
-		content := ui.Column(c).Grow(1).Background(colors.Panel)
+		// Keep the content identity and keyboard focus when navigation is
+		// removed or restored before it in the layout.
+		content := ui.Column(c.Key("workspace-content")).Grow(1).Background(colors.Panel)
 		if a.glassAppearance() {
 			content.Margin(6, 10, 10, 10).Radius(18).Clip()
 			if c.Preferences().HighContrast {
