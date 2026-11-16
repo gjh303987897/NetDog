@@ -15,12 +15,16 @@ func TestPluginStateAndIsolatedData(t *testing.T) {
 		t.Fatalf("initial state: %v %v", state, err)
 	}
 	state.Plugins["counter"] = PluginPreferences{Enabled: true, Grants: []string{"ui"}}
+	state.Plugins["netcatty.markdown-preview"] = PluginPreferences{Removed: true}
 	if err := SavePluginState(root, state); err != nil {
 		t.Fatal(err)
 	}
 	got, err := LoadPluginState(root)
 	if err != nil || !got.Plugins["counter"].Enabled || len(got.Plugins["counter"].Grants) != 1 {
 		t.Fatalf("restored: %v %v", got, err)
+	}
+	if !got.Plugins["netcatty.markdown-preview"].Removed {
+		t.Fatal("removed default marker was lost")
 	}
 	data := map[string]json.RawMessage{"count": json.RawMessage(`42`)}
 	if err := SavePluginData(root, "counter", data); err != nil {

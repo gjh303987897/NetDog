@@ -34,6 +34,7 @@ Node.js、npm 和前端构建不属于当前工具链。
 | Gist 同步、三方合并、历史恢复 | `internal/app/sync*.go`、`internal/sync` | 客户端、合并和历史存储测试 |
 | AI 流式输出和终端写入审批 | `internal/ai`、`internal/app/agent.go` | SSE 解析与工具测试；真实对话需端到端验收 |
 | WASM 安装包、授权、独立存储和原生面板；本地进程插件兼容 | `internal/plugins`、`internal/store/plugins.go`、`internal/app/plugins.go`、`sdk/plugin` | 真实 WASM/Go 示例、存储恢复、超时中断、权限拒绝、包校验及原生安装授权交互测试 |
+| 默认 FFmpeg 进度和终端内 Markdown 插件 | `internal/plugins/builtin`、`internal/plugins/defaults.go`、`internal/app/terminal_extensions.go` | 生命周期持久化、终端日志/OSC、文件大小和编码、CLI 令牌桥、跳板机 SFTP 与原生快照测试；见 [默认插件说明](default-plugins.md) |
 | SSH 监控 | `internal/app/monitor.go` | 原生视图快照；真实远端采样需验收 |
 | CLI、本机令牌桥和 MCP stdio | `internal/cli`、`internal/app/bridge.go`、`internal/mcp` | 本地接口与适配测试 |
 | 安装包、更新和签名配置 | `mygo.json`、`internal/app/update.go` | MyGo 打包、Linux 包依赖检查与窗口冒烟 |
@@ -63,7 +64,7 @@ Node.js、npm 和前端构建不属于当前工具链。
 原生技术栈迁移完成不代表旧版每项功能都已逐项达到相同体验。
 
 - Mosh/ET 需要 PATH 中的系统客户端，其认证和连接能力由对应客户端提供。
-- 插件 UI 当前支持 column、row、text 和 button；首版 WASM 只开放原生 UI 和
+- 插件 UI 当前支持 column、row、text、button、progress 和 markdown；WASM 只开放原生 UI 和
   独立存储，无在线商店、发布者签名或自动更新。见 [WASM 插件指南](wasm-plugins.md)。
 - 真实 SSH 主机、串口设备、弱网重连、SFTP 大文件和中断恢复需环境集成测试。
 - AI 的审批、取消和工具多轮调用需真实服务与桌面交互验收。

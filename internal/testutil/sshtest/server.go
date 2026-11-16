@@ -25,6 +25,7 @@ type Server struct {
 	Active     atomic.Int32
 	Key        ssh.PublicKey
 	Disconnect func()
+	files      sftp.Handlers
 }
 
 // Start accepts a distinct username/password and only the given forwarding
@@ -49,7 +50,7 @@ func Start(t testing.TB, id string, routes map[string]string) *Server {
 			Port:     listener.Addr().(*net.TCPAddr).Port,
 			Username: id + "-user", Password: id + "-password",
 		}),
-		Forwarded: make(chan string, 32), Key: signer.PublicKey(),
+		Forwarded: make(chan string, 32), Key: signer.PublicKey(), files: sftp.InMemHandler(),
 	}
 	config := &ssh.ServerConfig{PasswordCallback: func(c ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 		if c.User() != id+"-user" || string(password) != id+"-password" {
@@ -178,7 +179,7 @@ func (s *Server) serveChannel(ctx context.Context, ch ssh.NewChannel, routes map
 					continue
 				}
 				_ = req.Reply(true, nil)
-				server := sftp.NewRequestServer(channel, sftp.InMemHandler())
+				server := sftp.NewRequestServer(channel, s.files)
 				defer server.Close()
 				_ = server.Serve()
 				return

@@ -1,0 +1,434 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/plugins/builtin"
+	sftptransport "netcatty/internal/transport/sftp"
+)
+
+type terminalExtension struct {
+	stop            chan struct{}
+	FFmpeg          *pluginNode
+	FFmpegDismissed bool
+	MarkdownOpen    bool
+	MarkdownPath    string
+	MarkdownName    string
+	Markdown        *pluginNode
+	Error           string
+	Loading         bool
+	loadVersion     uint64
+	cancel          context.CancelFunc
+}
+
+func (a *App) extension(id string) *terminalExtension {
+	if a.terminalExtensions[id] == nil {
+		a.terminalExtensions[id] = &terminalExtension{}
+	}
+	return a.terminalExtensions[id]
+}
+
+func (a *App) defaultPluginActive(id string) bool {
+	return a.Plugins != nil && a.Plugins.BuiltinActive(id)
+}
+
+func decodeExtensionView(raw []byte) (*pluginNode, error) {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return nil, nil
+	}
+	var node pluginNode
+	if err := json.Unmarshal(raw, &node); err != nil {
+		return nil, err
+	}
+	if count, err := validatePluginNode(&node, 0); err != nil {
+		return nil, err
+	} else if count > maxPluginViewNodes {
+		return nil, fmt.Errorf("view has too many nodes")
+	}
+	return &node, nil
+}
+
+// The public MyGo terminal keeps PTY ownership. Observe bounded history snapshots
+// without intercepting keystrokes, removing logs or spawning another FFmpeg.
+func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
+	if a.Plugins == nil || !a.Plugins.HasDefaults() {
+		return
+	}
+	manager := a.Plugins
+	extra := a.extension(id)
+	if extra.stop != nil {
+		close(extra.stop)
+	}
+	stop := make(chan struct{})
+	extra.stop = stop
+	go func() {
+		timer := time.NewTicker(350 * time.Millisecond)
+		defer timer.Stop()
+		defer func() {
+			_, _ = manager.Call(builtin.FFmpegID, "session.close", map[string]any{"session": id}, time.Second)
+		}()
+		var last []byte
+		lastLocale := ""
+		var lastEpoch uint64
+		for {
+			select {
+			case <-stop:
+				return
+			case <-timer.C:
+			case <-term.Done():
+				return
+			}
+			if !manager.BuiltinActive(builtin.FFmpegID) {
+				last = nil
+				continue
+			}
+			history := term.History()
+			if len(history) > 64<<10 {
+				history = history[len(history)-(64<<10):]
+			}
+			locale := a.Locale()
+			epoch := manager.BuiltinEpoch(builtin.FFmpegID)
+			if bytes.Equal(history, last) && locale == lastLocale && epoch == lastEpoch {
+				continue
+			}
+			last = bytes.Clone(history)
+			lastLocale = locale
+			lastEpoch = epoch
+			raw, err := manager.Call(builtin.FFmpegID, "terminal.snapshot",
+				map[string]any{"session": id, "text": string(history), "locale": locale}, time.Second)
+			if err != nil {
+				continue
+			}
+			node, err := decodeExtensionView(raw)
+			if err != nil {
+				continue
+			}
+			a.update(func() {
+				if a.terminals[id] == term && a.Plugins == manager && manager.BuiltinActive(builtin.FFmpegID) && manager.BuiltinEpoch(builtin.FFmpegID) == epoch {
+					a.extension(id).FFmpeg = node
+				}
+			})
+		}
+	}()
+}
+
+func (a *App) closeTerminalExtensions(id string) {
+	if extra := a.terminalExtensions[id]; extra != nil {
+		if extra.stop != nil {
+			close(extra.stop)
+		}
+		if extra.cancel != nil {
+			extra.cancel()
+		}
+		delete(a.terminalExtensions, id)
+	}
+}
+
+func (a *App) clearDefaultPluginViews(pluginID string) {
+	for _, extra := range a.terminalExtensions {
+		switch pluginID {
+		case builtin.FFmpegID:
+			extra.FFmpeg = nil
+			extra.FFmpegDismissed = false
+		case builtin.MarkdownID:
+			if extra.cancel != nil {
+				extra.cancel()
+			}
+			extra.loadVersion++
+			extra.MarkdownOpen = false
+			extra.Markdown = nil
+			extra.Loading = false
+		}
+	}
+}
+
+// PreviewMarkdownText receives only content explicitly supplied by the user/CLI
+// or by this session's OSC notification. It does not resolve file paths.
+func (a *App) PreviewMarkdownText(id, name, text string) error {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	return a.previewMarkdownText(id, name, text)
+}
+
+func (a *App) previewMarkdownText(id, name, text string) error {
+	if !a.defaultPluginActive(builtin.MarkdownID) {
+		return fmt.Errorf("Markdown preview plugin is disabled.")
+	}
+	if _, ok := a.session(id); !ok {
+		return fmt.Errorf("Terminal session no longer exists.")
+	}
+	if len(text) > builtin.MaxText || !utf8.ValidString(text) {
+		return fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB.")
+	}
+	raw, err := a.Plugins.Call(builtin.MarkdownID, "document.preview", map[string]any{"text": text}, time.Second)
+	if err != nil {
+		return err
+	}
+	node, err := decodeExtensionView(raw)
+	if err != nil {
+		return err
+	}
+	extra := a.extension(id)
+	if extra.cancel != nil {
+		extra.cancel()
+	}
+	extra.loadVersion++
+	extra.MarkdownOpen, extra.Loading, extra.Error = true, false, ""
+	extra.MarkdownName, extra.Markdown = name, node
+	a.Section = SectionHosts
+	a.Active = id
+	a.refresh()
+	return nil
+}
+
+func (a *App) terminalPluginNotification(id, title, body string) {
+	if title != "netcatty.markdown" || len(body) > base64.StdEncoding.EncodedLen(builtin.MaxText) {
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(body)
+	if err != nil || !utf8.Valid(data) {
+		return
+	}
+	a.update(func() { _ = a.previewMarkdownText(id, "Markdown", string(data)) })
+}
+
+func (a *App) OpenMarkdownFile(id, file string) {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	a.openMarkdownFile(id, file)
+}
+
+func (a *App) openMarkdownFile(id, file string) {
+	if !a.defaultPluginActive(builtin.MarkdownID) {
+		return
+	}
+	session, ok := a.session(id)
+	if !ok {
+		return
+	}
+	extra := a.extension(id)
+	if extra.cancel != nil {
+		extra.cancel()
+	}
+	extra.loadVersion++
+	version := extra.loadVersion
+	extra.MarkdownOpen, extra.Loading, extra.Error = true, true, ""
+	extra.MarkdownPath = file
+	base := ""
+	if term := a.terminals[id]; term != nil {
+		base = term.Dir()
+	}
+	var route []domain.Host
+	if !session.Local {
+		for _, host := range a.Hosts {
+			if host.ID == session.HostID {
+				var err error
+				route, err = a.sshRoute(host)
+				if err != nil {
+					extra.Loading = false
+					extra.Error = err.Error()
+					return
+				}
+				break
+			}
+		}
+		if len(route) == 0 {
+			extra.Loading = false
+			extra.Error = "Markdown file access needs a local or SSH session."
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	extra.cancel = cancel
+	known, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
+	go func() {
+		defer cancel()
+		text, name, err := a.readMarkdownFile(ctx, session.Local, file, base, route, known, verify)
+		a.update(func() {
+			current := a.terminalExtensions[id]
+			if current != extra || current.loadVersion != version || !a.defaultPluginActive(builtin.MarkdownID) {
+				return
+			}
+			current.Loading = false
+			if err != nil {
+				current.Error = err.Error()
+				return
+			}
+			if err := a.previewMarkdownText(id, name, text); err != nil {
+				current.Error = err.Error()
+			}
+		})
+	}()
+}
+
+func (a *App) readMarkdownFile(ctx context.Context, local bool, file, base string, route []domain.Host, known string, verify bool) (string, string, error) {
+	if strings.TrimSpace(file) == "" {
+		return "", "", fmt.Errorf("Choose a Markdown file.")
+	}
+	var data []byte
+	var err error
+	if local {
+		if file == "~" || strings.HasPrefix(file, "~/") || strings.HasPrefix(file, `~\`) {
+			home, e := os.UserHomeDir()
+			if e != nil {
+				return "", "", e
+			}
+			file = filepath.Join(home, strings.TrimPrefix(strings.TrimPrefix(file[1:], "/"), `\`))
+		}
+		if !filepath.IsAbs(file) {
+			if base == "" {
+				base, err = os.UserHomeDir()
+				if err != nil {
+					return "", "", err
+				}
+			}
+			file = filepath.Join(base, file)
+		}
+		info, e := os.Stat(file)
+		if e != nil {
+			return "", "", e
+		}
+		if !info.Mode().IsRegular() || info.Size() > builtin.MaxText {
+			return "", "", fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB.")
+		}
+		f, e := os.Open(file)
+		if e != nil {
+			return "", "", e
+		}
+		defer f.Close()
+		data, err = io.ReadAll(io.LimitReader(f, builtin.MaxText+1))
+	} else {
+		client, e := sftptransport.DialRouteWithApproval(ctx, route, known, verify, a.approveHostKey)
+		if e != nil {
+			return "", "", e
+		}
+		defer client.Close()
+		stop := context.AfterFunc(ctx, func() { _ = client.Close() })
+		defer stop()
+		if !path.IsAbs(file) {
+			if base == "" || strings.HasPrefix(file, "~/") {
+				base, e = client.Home()
+				if e != nil {
+					return "", "", e
+				}
+			}
+			file = path.Join(base, strings.TrimPrefix(file, "~/"))
+		}
+		data, err = client.Read(file, builtin.MaxText+1)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
+	if len(data) > builtin.MaxText || !utf8.Valid(data) {
+		return "", "", fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB.")
+	}
+	return string(data), filepath.Base(file), nil
+}
+
+func (a *App) chooseMarkdownFile(id string) {
+	go func() {
+		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.Window, Title: a.T("Open Markdown"),
+			Filters: []mygo.FileFilter{{Name: "Markdown", Extensions: []string{"md", "markdown", "mdown", "txt"}}}})
+		if err == nil && len(files) > 0 {
+			a.update(func() { a.openMarkdownFile(id, files[0]) })
+		}
+	}()
+}
+
+func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
+	extra := a.terminalExtensions[id]
+	if extra == nil {
+		return
+	}
+	if a.defaultPluginActive(builtin.FFmpegID) && extra.FFmpeg != nil && !extra.FFmpegDismissed {
+		ui.Column(c.Key("ffmpeg-" + id)).FillWidth().Padding(12).Gap(6).Background(c.Theme().Surface).Children(func() {
+			ui.Row(c).Gap(8).Children(func() {
+				ui.Text(c, "ffmpeg-log").FontSize(11).TextColor(c.Theme().Accent).Grow(1)
+				if ui.Button(c, a.T("Dismiss")).Label(a.T("Dismiss FFmpeg progress")).Clicked() {
+					extra.FFmpegDismissed = true
+				}
+			})
+			a.pluginViewNode(c, builtin.FFmpegID, extra.FFmpeg, 0)
+		})
+	}
+	if !extra.MarkdownOpen || !a.defaultPluginActive(builtin.MarkdownID) {
+		return
+	}
+	ui.Column(c.Key("markdown-" + id)).FillWidth().MaxHeightPercent(55).Shrink(1).Gap(6).Padding(10).Background(c.Theme().Surface).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			title := "markdown-preview"
+			if compact {
+				title = "Markdown"
+			}
+			ui.Text(c, title).Bold().SingleLine().Shrink(1)
+			if extra.MarkdownName != "" {
+				ui.Text(c, extra.MarkdownName).FontSize(11).Grow(1).SingleLine()
+			} else {
+				ui.Spacer(c)
+			}
+			closePreview := false
+			if compact {
+				closePreview = ui.ButtonBase(c).Label(a.T("Close preview")).Tooltip(a.T("Close preview")).Size(26, 26).Radius(4).Children(func() {
+					ui.Icon(c, iconClose).FontSize(12)
+				}).Clicked()
+			} else {
+				closePreview = ui.Button(c, a.T("Close preview")).Clicked()
+			}
+			if closePreview {
+				extra.MarkdownOpen = false
+				if extra.cancel != nil {
+					extra.cancel()
+				}
+				extra.loadVersion++
+				extra.Loading = false
+			}
+		})
+		ui.Row(c).Gap(8).Children(func() {
+			ui.TextInput(c, &extra.MarkdownPath).Label(a.T("Markdown file path")).Placeholder(a.T("Markdown file path")).Grow(1)
+			if session, ok := a.session(id); ok && session.Local {
+				chooseFile := false
+				if compact {
+					chooseFile = ui.ButtonBase(c).Label(a.T("Choose file")).Tooltip(a.T("Choose file")).Size(26, 26).Radius(4).Children(func() {
+						ui.Icon(c, iconFolderClosed).FontSize(14)
+					}).Clicked()
+				} else {
+					chooseFile = ui.Button(c, a.T("Choose file")).Clicked()
+				}
+				if chooseFile {
+					a.chooseMarkdownFile(id)
+				}
+			}
+			if ui.Button(c, a.T("Open preview")).Disabled(extra.Loading).Clicked() {
+				a.OpenMarkdownFile(id, extra.MarkdownPath)
+			}
+		})
+		if extra.Loading {
+			ui.Text(c, a.T("Loading Markdown…")).FontSize(12)
+		}
+		if extra.Error != "" {
+			ui.Text(c, a.T(extra.Error)).FontSize(12).TextColor(c.Theme().Danger)
+		}
+		if extra.Markdown != nil {
+			ui.Scroll(c).Label(a.T("Markdown document")).Height(280).Shrink(1).Children(func() { a.pluginViewNode(c, builtin.MarkdownID, extra.Markdown, 0) })
+		}
+	})
+}

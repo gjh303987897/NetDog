@@ -15,6 +15,7 @@ application metadata; there is no Node/npm build step or Electron runtime.
 - [Custom title bar and platform differences](features/title-bar.md)
 - [English and Simplified Chinese localization](features/i18n.md)
 - [WASM plugin installation, permissions and guest SDK](features/wasm-plugins.md)
+- [Default FFmpeg progress and terminal Markdown plugins](features/default-plugins.md)
 - [Trusted local process plugin compatibility](features/plugins.md)
 - [Local CLI and MCP stdio bridge](features/cli.md)
 - [Local cross-compilation, AppImage and Flatpak](features/local-cross-build.md)

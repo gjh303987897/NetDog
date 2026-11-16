@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -19,10 +20,12 @@ type pluginView struct {
 }
 
 type pluginNode struct {
-	Type     string        `json:"type"`
-	Text     string        `json:"text,omitempty"`
-	Event    string        `json:"event,omitempty"`
-	Children []*pluginNode `json:"children,omitempty"`
+	Type          string        `json:"type"`
+	Text          string        `json:"text,omitempty"`
+	Event         string        `json:"event,omitempty"`
+	Children      []*pluginNode `json:"children,omitempty"`
+	Value         float64       `json:"value,omitempty"`
+	Indeterminate bool          `json:"indeterminate,omitempty"`
 }
 
 // RefreshPluginView asks a running plugin for its declared view.
@@ -93,6 +96,14 @@ func validatePluginNode(node *pluginNode, depth int) (int, error) {
 	case "button":
 		if node.Text == "" || node.Event == "" {
 			return 0, fmt.Errorf("button needs text and event")
+		}
+	case "progress":
+		if math.IsNaN(node.Value) || math.IsInf(node.Value, 0) || node.Value < 0 || node.Value > 1 {
+			return 0, fmt.Errorf("progress must be between 0 and 1")
+		}
+	case "markdown":
+		if len(node.Text) > 256<<10 {
+			return 0, fmt.Errorf("Markdown exceeds 256 KiB")
 		}
 	default:
 		return 0, fmt.Errorf("unknown view node %q", node.Type)

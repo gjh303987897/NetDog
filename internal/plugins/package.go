@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/plugins/builtin"
 	"netcatty/internal/store"
 )
 
@@ -201,6 +202,9 @@ func (m *Manager) install(filename string, reviewed *domain.Plugin) (domain.Plug
 	if exists {
 		return domain.Plugin{}, fmt.Errorf("plugin %q is already installed; uninstall it before replacing it", p.manifest.ID)
 	}
+	if builtin.Reserved(p.manifest.ID) {
+		return domain.Plugin{}, fmt.Errorf("plugin ID is reserved for an application default")
+	}
 	target := filepath.Join(m.root, p.manifest.ID)
 	if _, err := os.Lstat(target); !os.IsNotExist(err) {
 		return domain.Plugin{}, fmt.Errorf("plugin destination already exists or is inaccessible")
@@ -245,13 +249,22 @@ func (m *Manager) Uninstall(id string) error {
 	m.ops.Lock()
 	defer m.ops.Unlock()
 	m.mu.Lock()
-	_, ok := m.loaded[id]
+	p, ok := m.loaded[id]
 	if !ok {
 		m.mu.Unlock()
 		return fmt.Errorf("plugin %q is not installed", id)
 	}
 	run := m.running[id]
 	m.stopLocked(id)
+	if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
+		err := m.savePreferences(id, store.PluginPreferences{Removed: true})
+		if err == nil {
+			delete(m.loaded, id)
+			delete(m.logs, id)
+		}
+		m.mu.Unlock()
+		return err
+	}
 	dir := m.paths[id]
 	if err := m.savePreferences(id, store.PluginPreferences{}); err != nil {
 		m.mu.Unlock()

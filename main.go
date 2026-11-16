@@ -59,7 +59,7 @@ func main() {
 			if err := state.StartBridge(userData); err != nil {
 				log.Printf("control bridge: %v", err)
 			}
-			if manager, err := plugins.Open(filepath.Join(userData, "plugins")); err != nil {
+			if manager, err := plugins.OpenWithDefaults(filepath.Join(userData, "plugins")); err != nil {
 				log.Printf("plugins: %v", err)
 			} else {
 				state.SetPlugins(manager)

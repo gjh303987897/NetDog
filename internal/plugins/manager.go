@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/plugins/builtin"
 	"netcatty/internal/store"
 )
 
@@ -32,6 +33,7 @@ type instance struct {
 	cancel context.CancelFunc
 	engine executable
 	ready  chan struct{}
+	epoch  uint64
 }
 
 // Manager owns plugin lifetimes, grants and installation. Community packages
@@ -39,15 +41,17 @@ type instance struct {
 type Manager struct {
 	root string
 	// Mutations are serialized independently of calls and UI reads.
-	ops      sync.Mutex
-	mu       sync.Mutex
-	cleanups sync.WaitGroup
-	loaded   map[string]domain.Plugin
-	paths    map[string]string
-	running  map[string]*instance
-	states   map[string]string
-	logs     map[string][]string
-	prefs    store.PluginState
+	ops              sync.Mutex
+	mu               sync.Mutex
+	cleanups         sync.WaitGroup
+	loaded           map[string]domain.Plugin
+	paths            map[string]string
+	running          map[string]*instance
+	states           map[string]string
+	logs             map[string][]string
+	prefs            store.PluginState
+	defaults         bool
+	nextBuiltinEpoch uint64
 }
 
 func Open(root string) (*Manager, error) {
@@ -82,6 +86,7 @@ func (m *Manager) reload() error {
 		return err
 	}
 	loaded, paths := map[string]domain.Plugin{}, map[string]string{}
+	m.addDefaults(loaded)
 	for _, entry := range entries {
 		if !entry.IsDir() || entry.Name()[0] == '.' {
 			continue
@@ -92,6 +97,9 @@ func (m *Manager) reload() error {
 		}
 		var plugin domain.Plugin
 		if err := json.Unmarshal(data, &plugin); err != nil || plugin.Validate() != nil {
+			continue
+		}
+		if builtin.Reserved(plugin.ID) {
 			continue
 		}
 		if _, duplicate := loaded[plugin.ID]; duplicate {
@@ -109,6 +117,14 @@ func (m *Manager) reload() error {
 	m.stopAll()
 	m.mu.Lock()
 	m.loaded, m.paths = loaded, paths
+	for id, p := range loaded {
+		if p.RuntimeKind() == domain.PluginRuntimeBuiltin && p.Enabled {
+			if err := m.startBuiltin(id); err != nil {
+				m.mu.Unlock()
+				return err
+			}
+		}
+	}
 	m.mu.Unlock()
 	return nil
 }
@@ -164,6 +180,8 @@ func (m *Manager) SetEnabled(id string, enabled bool) error {
 	m.loaded[id] = p
 	if !enabled {
 		m.stopLocked(id)
+	} else if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
+		return m.startBuiltin(id)
 	}
 	return nil
 }
@@ -219,6 +237,11 @@ func (m *Manager) Start(id string) error {
 	if m.running[id] != nil {
 		m.mu.Unlock()
 		return nil
+	}
+	if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
+		err := m.startBuiltin(id)
+		m.mu.Unlock()
+		return err
 	}
 	grants := slices.Clone(m.prefs.Plugins[id].Grants)
 	for _, permission := range p.Permissions {

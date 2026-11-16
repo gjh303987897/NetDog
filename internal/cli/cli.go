@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 )
@@ -42,6 +43,14 @@ func Run(args []string) int {
 		return 1
 	}
 	method, path, body := route(args)
+	if args[0] == "markdown" {
+		body, err = markdownRequest(args[1:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		method, path = http.MethodPost, "/terminal/markdown"
+	}
 	if path == "" {
 		usage()
 		return 2
@@ -72,6 +81,43 @@ func Run(args []string) int {
 		fmt.Println()
 	}
 	return 0
+}
+
+func markdownRequest(args []string) (io.Reader, error) {
+	session, file := os.Getenv("NETCATTY_SESSION"), ""
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "--session=") {
+			session = strings.TrimPrefix(arg, "--session=")
+		} else if file == "" {
+			file = arg
+		} else {
+			return nil, fmt.Errorf("usage: netcatty cli markdown <file> [--session=<id>]")
+		}
+	}
+	if file == "" {
+		return nil, fmt.Errorf("Markdown file path is required")
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 256<<10 {
+		return nil, fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB")
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, (256<<10)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > 256<<10 || !utf8.Valid(data) {
+		return nil, fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB")
+	}
+	payload, err := json.Marshal(map[string]string{"session": session, "name": filepath.Base(file), "text": string(data)})
+	return bytes.NewReader(payload), err
 }
 
 func route(args []string) (method, path string, body io.Reader) {
@@ -139,5 +185,6 @@ Commands:
   send [--session=<id>] [--enter] <text>
   sftp-list [path]
   sftp-read <remote-path>
+  markdown <file> [--session=<id>]
 `)
 }

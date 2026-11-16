@@ -41,10 +41,16 @@ func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
 					a.ReloadPlugins()
 				}
 			})
-			ui.Row(c).Gap(12).Children(func() {
+			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("%d installed · %d enabled · %d disabled", len(all), enabled, len(all)-enabled)).FontSize(12).TextColor(c.Theme().TextMuted)
 				if a.pluginBusy {
 					ui.Text(c, a.T("Working…")).FontSize(12).TextColor(c.Theme().TextMuted)
+				}
+				if a.Plugins.HasDefaults() {
+					ui.Spacer(c)
+					if ui.Button(c, a.T("Restore defaults")).Disabled(a.pluginBusy).Clicked() {
+						a.RestoreDefaultPlugins()
+					}
 				}
 			})
 		})
@@ -135,6 +141,8 @@ func (a *App) pluginRow(c *ui.Context, p domain.Plugin) {
 			kind := "WASM"
 			if p.RuntimeKind() == domain.PluginRuntimeProcess {
 				kind = "Local process"
+			} else if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
+				kind = "Built-in"
 			}
 			ui.Badge(c, a.T(kind))
 			statusColor := c.Theme().TextMuted
@@ -200,7 +208,11 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 	starting := state == "starting"
 	ui.Column(c).FillWidth().Padding(14).Gap(8).Children(func() {
 		if p.Description != "" {
-			ui.Text(c, p.Description).FontSize(12)
+			text := p.Description
+			if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
+				text = a.T(text)
+			}
+			ui.Text(c, text).FontSize(12)
 		}
 		if p.RuntimeKind() == domain.PluginRuntimeWASM {
 			details := "WASM · API v" + strconv.Itoa(p.APIVersion)
@@ -224,6 +236,8 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 					})
 				})
 			}
+		} else if p.RuntimeKind() == domain.PluginRuntimeBuiltin {
+			ui.Text(c, a.T("Included with Netcatty. Enabled built-in plugins start automatically.")).FontSize(11).TextColor(c.Theme().TextMuted)
 		} else {
 			ui.Text(c, a.T("Trusted local process · runs with your system account's permissions")).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
@@ -232,7 +246,7 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 				if ui.Button(c, a.T("Stop")).Label(a.T("Stop %s", p.DisplayName())).Disabled(a.pluginBusy).Clicked() {
 					a.StopPlugin(p.ID)
 				}
-				canView := p.RuntimeKind() == domain.PluginRuntimeProcess || slices.Contains(p.Permissions, domain.PluginPermissionUI)
+				canView := p.RuntimeKind() == domain.PluginRuntimeProcess || p.RuntimeKind() == domain.PluginRuntimeBuiltin || slices.Contains(p.Permissions, domain.PluginPermissionUI)
 				if canView && ui.Button(c, a.T("Refresh view")).Disabled(starting || a.pluginBusy).Clicked() {
 					a.RefreshPluginView(p.ID)
 				}

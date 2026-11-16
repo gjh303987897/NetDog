@@ -25,6 +25,7 @@ func TestPluginManifestCompatibility(t *testing.T) {
 		"permissions": func(p *Plugin) { p.Permissions = []string{"shell"} },
 		"duplicates":  func(p *Plugin) { p.Permissions = []string{"ui", "ui"} },
 		"runtime":     func(p *Plugin) { p.Runtime = "unknown" },
+		"builtin":     func(p *Plugin) { p.Runtime = PluginRuntimeBuiltin },
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := base

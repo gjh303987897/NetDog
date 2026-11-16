@@ -18,13 +18,6 @@ type Request struct {
 	Params     json.RawMessage `json:"params,omitempty"`
 }
 
-type Node struct {
-	Type     string `json:"type"`
-	Text     string `json:"text,omitempty"`
-	Event    string `json:"event,omitempty"`
-	Children []Node `json:"children,omitempty"`
-}
-
 type response struct {
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  string          `json:"error,omitempty"`

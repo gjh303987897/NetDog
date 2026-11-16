@@ -11,6 +11,7 @@ import (
 const (
 	PluginRuntimeProcess = "process"
 	PluginRuntimeWASM    = "wasm"
+	PluginRuntimeBuiltin = "builtin"
 	PluginAPIVersion     = 1
 	PluginPermissionUI   = "ui"
 	PluginPermissionKV   = "storage"
@@ -45,7 +46,8 @@ func (p Plugin) RuntimeKind() string {
 	return p.Runtime
 }
 
-// Validate checks compatibility before a plugin is installed or executed.
+// Validate checks disk manifests before installation/execution. Built-in native
+// modules are registered by the application catalog, never by a manifest.
 func (p Plugin) Validate() error {
 	if !ValidPluginID(p.ID) {
 		return fmt.Errorf("invalid plugin ID %q", p.ID)

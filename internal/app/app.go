@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"netcatty/internal/ai"
 	"netcatty/internal/domain"
@@ -135,34 +136,37 @@ type App struct {
 	pluginViews     map[string]*pluginView
 	bridge          *bridge
 
-	pluginCandidate   *domain.Plugin
-	pluginInstallPath string
-	pluginBusy        bool
-	pluginError       string
-	pluginNotice      i18n.Message
-	pluginRemoveID    string
-	pluginQuery       string
-	pluginFilter      int
-	pluginDetailsID   string
+	pluginCandidate       *domain.Plugin
+	pluginInstallPath     string
+	pluginBusy            bool
+	pluginError           string
+	pluginNotice          i18n.Message
+	pluginRemoveID        string
+	pluginQuery           string
+	pluginFilter          int
+	pluginDetailsID       string
+	terminalExtensions    map[string]*terminalExtension
+	pluginMarkdownOptions markdown.Options
 }
 
 // New returns an empty shell. Saved data is restored by AttachStore.
 func New() *App {
 	return &App{
-		Section:        SectionHosts,
-		Settings:       domain.DefaultSettings(),
-		windowPlatform: runtime.GOOS,
-		terminals:      make(map[string]*terminal.Terminal),
-		sessionConns:   make(map[string]*sshTransport.Conn),
-		splitTrees:     make(map[string]*domain.Pane),
-		portRuns:       make(map[string]*portRuntime),
-		portStatus:     make(map[string]i18n.Message),
-		portErrors:     make(map[string]string),
-		transferStop:   make(chan struct{}),
-		transferWake:   make(chan struct{}, 1),
-		monitorData:    make(map[string][]monitorRow),
-		monitorStop:    make(map[string]chan struct{}),
-		pluginViews:    make(map[string]*pluginView),
+		Section:            SectionHosts,
+		Settings:           domain.DefaultSettings(),
+		windowPlatform:     runtime.GOOS,
+		terminals:          make(map[string]*terminal.Terminal),
+		sessionConns:       make(map[string]*sshTransport.Conn),
+		splitTrees:         make(map[string]*domain.Pane),
+		portRuns:           make(map[string]*portRuntime),
+		portStatus:         make(map[string]i18n.Message),
+		portErrors:         make(map[string]string),
+		transferStop:       make(chan struct{}),
+		transferWake:       make(chan struct{}, 1),
+		monitorData:        make(map[string][]monitorRow),
+		monitorStop:        make(map[string]chan struct{}),
+		pluginViews:        make(map[string]*pluginView),
+		terminalExtensions: make(map[string]*terminalExtension),
 	}
 }
 
@@ -253,7 +257,7 @@ func (a *App) openExternalSession(id string, host domain.Host, protocol domain.P
 		if _, exists := a.session(id); !exists {
 			return
 		}
-		options := a.terminalOptions()
+		options := a.terminalOptions(id)
 		options.Command = append([]string{command.Path}, command.Args...)
 		options.OnTitle = func(title string) { a.update(func() { a.renameSession(id, title) }) }
 		options.OnExit = func(code int) { a.update(func() { a.setSessionClosed(id, code) }) }
@@ -263,6 +267,7 @@ func (a *App) openExternalSession(id string, host domain.Host, protocol domain.P
 			return
 		}
 		a.terminals[id] = term
+		a.watchTerminalExtensions(id, term)
 		a.setSessionStatus(id, domain.SessionConnected)
 	})
 }
@@ -318,7 +323,7 @@ func (a *App) SplitSession(id string, direction domain.SplitDirection) {
 }
 
 func (a *App) createLocalTerminal(id string) {
-	options := a.terminalOptions()
+	options := a.terminalOptions(id)
 	options.OnTitle = func(title string) {
 		a.update(func() {
 			a.renameSession(id, title)
@@ -336,6 +341,7 @@ func (a *App) createLocalTerminal(id string) {
 	}
 	a.setSessionStatus(id, domain.SessionConnected)
 	a.terminals[id] = term
+	a.watchTerminalExtensions(id, term)
 }
 
 func (a *App) openRemoteSession(id string, route []domain.Host) {
@@ -390,7 +396,7 @@ func (a *App) openConnection(id string, conn interface {
 			_ = conn.Close()
 			return
 		}
-		options := a.terminalOptions()
+		options := a.terminalOptions(id)
 		options.Conn = conn
 		options.OnTitle = func(title string) {
 			a.update(func() { a.renameSession(id, title) })
@@ -407,6 +413,7 @@ func (a *App) openConnection(id string, conn interface {
 			return
 		}
 		a.terminals[id] = term
+		a.watchTerminalExtensions(id, term)
 		if ssh, ok := conn.(*sshTransport.Conn); ok {
 			a.sessionConns[id] = ssh
 		}
@@ -414,7 +421,7 @@ func (a *App) openConnection(id string, conn interface {
 	})
 }
 
-func (a *App) terminalOptions() terminal.Options {
+func (a *App) terminalOptions(id string) terminal.Options {
 	theme := terminal.LightTheme()
 	if a.Dark {
 		theme = terminal.DarkTheme()
@@ -424,6 +431,8 @@ func (a *App) terminalOptions() terminal.Options {
 		DarkTheme:  terminal.DarkTheme(),
 		Font:       terminal.Font{Size: a.Settings.TerminalFontSize},
 		Scrollback: a.Settings.ScrollbackLines * 200,
+		Env:        []string{"NETCATTY_SESSION=" + id},
+		OnNotify:   func(title, body string) { a.terminalPluginNotification(id, title, body) },
 	}
 }
 
@@ -538,6 +547,7 @@ func (a *App) CloseSession(id string) {
 }
 
 func (a *App) closeTerminal(id string) {
+	a.closeTerminalExtensions(id)
 	a.stopMonitor(id)
 	delete(a.sessionConns, id)
 	if term := a.terminals[id]; term != nil {
@@ -569,9 +579,13 @@ func (a *App) CloseAll() {
 		a.Plugins.StopAll()
 	}
 	for id, term := range a.terminals {
+		a.closeTerminalExtensions(id)
 		delete(a.terminals, id)
 		delete(a.sessionConns, id)
 		go term.Close()
+	}
+	for id := range a.terminalExtensions {
+		a.closeTerminalExtensions(id)
 	}
 	a.Sessions = nil
 	a.Active = ""

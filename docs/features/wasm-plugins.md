@@ -16,7 +16,7 @@ Netcatty 使用 Extism Go SDK v1.7.1 和 wazero v1.12.0 解释器运行第三方
 7. 点击列表右侧的删除按钮，再点击 **Confirm delete**，删除插件并撤销授权。插件私有数据保留，
    重装后必须重新授权才能访问它。
 
-插件管理页显示所有已安装的 WASM 和本地进程插件，可搜索名称、ID、作者、版本、
+插件管理页显示所有已安装的 WASM、本地进程和内置插件，可搜索名称、ID、作者、版本、
 描述及运行时，并通过 **All / Enabled / Disabled** 筛选。列表展示安装总数、
 启用状态和运行状态；**Details** 展开权限、运行操作、原生面板和最近日志。
 本地进程插件同样可以启用、停用和删除。即使已有终端会话，也能从侧栏进入插件页，
@@ -24,7 +24,10 @@ Netcatty 使用 Extism Go SDK v1.7.1 和 wazero v1.12.0 解释器运行第三方
 
 首版不覆盖已安装的同 ID 插件。更新时先卸载旧版本，再安装新包；每次重新
 安装都重置启用状态和授权。**Reload plugins** 重新扫描目录并停止已有实例。
-启用状态会持久化，但应用启动和重新扫描不会自动执行插件。
+第三方插件的启用状态会持久化，但应用启动和重新扫描不会自动执行第三方插件。
+随应用编译的两个 Go 默认插件会在启用时自动启动，标记为 **Built-in**，
+详见 [默认终端插件](default-plugins.md)；安装包不能使用 `builtin` 运行时或占用
+`netcatty.ffmpeg-log`、`netcatty.markdown-preview` 这两个保留 ID。
 
 ## 安装包
 
@@ -128,8 +131,28 @@ Windows PowerShell 中先分别设置 `$env:GOOS="wasip1"` 和 `$env:GOARCH="was
 ```
 
 失败时返回 `{"error":"explanation"}`；事件成功可以返回 `{"result":true}`。
-UI 支持 `column`、`row`、`text`、`button`，最多 500 个节点，深度最多 12。
+UI 支持 `column`、`row`、`text`、`button`、`progress`、`markdown`，
+最多 500 个节点，深度最多 12。
 插件不会接触 `ui.Element`、窗口对象或 MyGo 的内部类型。
+
+进度条使用 0–1 的有限数值；缺少总进度时可声明不定进度。Markdown 内容
+最多 256 KiB，使用原生渲染，不提供文件读取或自动网络加载：
+
+```json
+{
+  "result": {
+    "type": "column",
+    "children": [
+      {"type": "progress", "value": 0.5},
+      {"type": "progress", "indeterminate": true},
+      {"type": "markdown", "text": "# Report\n\n**Ready**"}
+    ]
+  }
+}
+```
+
+这些节点可由带 `ui` 授权的 WASM 插件在自己的面板返回。
+默认插件的终端观察、文件读取和终端内预览入口不属于第三方插件宿主 API。
 
 插件调用宿主时，导入 `extism:host/user` 下的
 `netcatty_host(i64) -> i64`。参数与返回值都是 Extism 分配的内存块偏移量，

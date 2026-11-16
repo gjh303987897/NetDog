@@ -15,6 +15,7 @@ import (
 type PluginPreferences struct {
 	Enabled bool     `json:"enabled"`
 	Grants  []string `json:"grants,omitempty"`
+	Removed bool     `json:"removed,omitempty"`
 }
 
 // PluginState is separate from the vault and never contains vault credentials.

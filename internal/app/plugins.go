@@ -88,7 +88,7 @@ func (a *App) StartPlugin(id string) {
 	showView := false
 	for _, p := range a.Plugins.List() {
 		if p.ID == id {
-			showView = p.RuntimeKind() == domain.PluginRuntimeProcess || slices.Contains(p.Permissions, domain.PluginPermissionUI)
+			showView = p.RuntimeKind() == domain.PluginRuntimeProcess || p.RuntimeKind() == domain.PluginRuntimeBuiltin || slices.Contains(p.Permissions, domain.PluginPermissionUI)
 		}
 	}
 	go func() {
@@ -104,6 +104,7 @@ func (a *App) StopPlugin(id string) {
 	if a.Plugins != nil {
 		a.Plugins.Stop(id)
 		delete(a.pluginViews, id)
+		a.clearDefaultPluginViews(id)
 		a.refresh()
 	}
 }
@@ -115,6 +116,7 @@ func (a *App) EnablePlugin(id string, enabled bool) {
 	a.pluginResult(a.Plugins.SetEnabled(id, enabled))
 	if !enabled {
 		delete(a.pluginViews, id)
+		a.clearDefaultPluginViews(id)
 	}
 }
 
@@ -143,12 +145,24 @@ func (a *App) UninstallPlugin(id string) {
 			a.pluginResult(err)
 			if err == nil {
 				delete(a.pluginViews, id)
+				a.clearDefaultPluginViews(id)
 				if a.pluginDetailsID == id {
 					a.pluginDetailsID = ""
 				}
 				a.pluginNotice = i18n.M("%s uninstalled. Its private data is retained for reinstallation.", id)
 			}
 		})
+	}()
+}
+
+func (a *App) RestoreDefaultPlugins() {
+	if a.Plugins == nil || a.pluginBusy {
+		return
+	}
+	a.pluginBusy = true
+	go func() {
+		err := a.Plugins.RestoreDefaults()
+		a.update(func() { a.pluginBusy = false; a.pluginResult(err) })
 	}()
 }
 

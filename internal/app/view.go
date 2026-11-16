@@ -8,8 +8,10 @@ import (
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/plugins/builtin"
 	"netcatty/internal/theme"
 )
 
@@ -276,6 +278,14 @@ func (a *App) pluginViewNode(c *ui.Context, pluginID string, node *pluginNode, d
 		if ui.Button(c, node.Text).Clicked() {
 			a.TriggerPluginViewEvent(pluginID, node.Event)
 		}
+	case "progress":
+		if node.Indeterminate {
+			ui.Spinner(c).Label(a.T("Waiting for duration"))
+		} else {
+			ui.Progress(c, node.Value).FillWidth()
+		}
+	case "markdown":
+		markdown.View(c, node.Text, &a.pluginMarkdownOptions).FillWidth()
 	}
 }
 
@@ -963,9 +973,28 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 	}
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		ui.Row(c).Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, session.Title).Bold()
+			ui.Text(c, session.Title).Bold().SingleLine().Shrink(1)
 			ui.Badge(c, a.sessionStatusLabel(session))
 			ui.Spacer(c)
+			if extra := a.terminalExtensions[id]; extra != nil && extra.FFmpegDismissed && a.defaultPluginActive(builtin.FFmpegID) {
+				if ui.Button(c, "FFmpeg").Label(a.T("Show FFmpeg progress")).Clicked() {
+					extra.FFmpegDismissed = false
+				}
+			}
+			if a.defaultPluginActive(builtin.MarkdownID) {
+				label := a.T("Preview Markdown in %s", session.Title)
+				clicked := false
+				if compact {
+					clicked = ui.ButtonBase(c).Label(label).Tooltip(a.T("Markdown")).Size(26, 26).Radius(4).Children(func() {
+						ui.Icon(c, iconFile).FontSize(14)
+					}).Clicked()
+				} else {
+					clicked = ui.Button(c, a.T("Markdown")).Label(label).Clicked()
+				}
+				if clicked {
+					a.extension(id).MarkdownOpen = true
+				}
+			}
 			if compact {
 				if ui.ButtonBase(c).Label(a.T("Split %s right", session.Title)).Padding(2, 6).Radius(4).Children(func() {
 					ui.Text(c, a.T("Split →")).FontSize(10)
@@ -985,6 +1014,7 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
+		a.terminalExtensionViews(c, id, compact)
 		term := a.terminals[session.ID]
 		if term == nil {
 			ui.Column(c).Fill().Center().Children(func() {

@@ -42,6 +42,7 @@ func (a *App) StartBridge(dir string) error {
 	mux.HandleFunc("POST /hosts/{id}/open", a.bridgeAuth(b, a.bridgeOpen))
 	mux.HandleFunc("GET /terminal/read", a.bridgeAuth(b, a.bridgeRead))
 	mux.HandleFunc("POST /terminal/send", a.bridgeAuth(b, a.bridgeSend))
+	mux.HandleFunc("POST /terminal/markdown", a.bridgeAuth(b, a.bridgeMarkdown))
 	mux.HandleFunc("GET /sftp/list", a.bridgeAuth(b, a.bridgeList))
 	mux.HandleFunc("GET /sftp/read", a.bridgeAuth(b, a.bridgeReadFile))
 	b.http = &http.Server{Handler: mux}
@@ -55,6 +56,39 @@ func (a *App) StartBridge(dir string) error {
 		return err
 	}
 	return os.Rename(path+".tmp", path)
+}
+
+func (a *App) bridgeMarkdown(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Session string `json:"session"`
+		Name    string `json:"name"`
+		Text    string `json:"text"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid Markdown request", http.StatusBadRequest)
+		return
+	}
+	var err error
+	id := body.Session
+	done := make(chan struct{})
+	a.update(func() {
+		if id == "" {
+			id = a.Active
+		}
+		err = a.previewMarkdownText(id, body.Name, body.Text)
+		close(done)
+	})
+	select {
+	case <-done:
+	case <-r.Context().Done():
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "session": id})
 }
 
 // StopBridge stops the local control API.
