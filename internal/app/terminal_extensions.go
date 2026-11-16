@@ -152,7 +152,11 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 			}
 			a.update(func() {
 				if a.terminals[id] == term && a.Plugins == manager && manager.DefaultActive(builtin.FFmpegID) && manager.DefaultEpoch(builtin.FFmpegID) == epoch {
-					a.extension(id).FFmpeg = node
+					current := a.extension(id)
+					if current.FFmpeg == nil || node == nil {
+						current.FFmpegDismissed = false
+					}
+					current.FFmpeg = node
 				}
 			})
 		}
@@ -436,6 +440,52 @@ func (a *App) chooseMarkdownFile(id string) {
 	}()
 }
 
+func (a *App) hideMarkdownPreview(extra *terminalExtension) {
+	extra.MarkdownOpen = false
+	if extra.cancel != nil {
+		extra.cancel()
+	}
+	extra.loadVersion++
+	extra.Loading = false
+}
+
+func (a *App) terminalPluginButtons(c *ui.Context, id string, compact bool) {
+	extra := a.terminalExtensions[id]
+	if extra == nil {
+		return
+	}
+	if a.defaultPluginActive(builtin.FFmpegID) && extra.FFmpeg != nil {
+		label := a.T("Hide FFmpeg progress")
+		if extra.FFmpegDismissed {
+			label = a.T("Show FFmpeg progress")
+		}
+		if ui.Button(c, "FFmpeg").Label(label).Tooltip(label).Shrink(0).Clicked() {
+			extra.FFmpegDismissed = !extra.FFmpegDismissed
+		}
+	}
+	if a.defaultPluginActive(builtin.MarkdownID) && (extra.Markdown != nil || extra.MarkdownOpen) {
+		label := a.T("Show rendered Markdown")
+		if extra.MarkdownOpen {
+			label = a.T("Show original terminal")
+		}
+		clicked := false
+		if compact {
+			clicked = ui.ButtonBase(c).Label(label).Tooltip(label).Size(26, 26).Shrink(0).Radius(4).Children(func() {
+				ui.Icon(c, iconFile).FontSize(14)
+			}).Clicked()
+		} else {
+			clicked = ui.Button(c, a.T("Markdown")).Label(label).Tooltip(label).Shrink(0).Clicked()
+		}
+		if clicked {
+			if extra.MarkdownOpen {
+				a.hideMarkdownPreview(extra)
+			} else {
+				extra.MarkdownOpen = true
+			}
+		}
+	}
+}
+
 func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 	extra := a.terminalExtensions[id]
 	if extra == nil {
@@ -484,12 +534,7 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 				closePreview = ui.Button(c, a.T("Close preview")).Clicked()
 			}
 			if closePreview {
-				extra.MarkdownOpen = false
-				if extra.cancel != nil {
-					extra.cancel()
-				}
-				extra.loadVersion++
-				extra.Loading = false
+				a.hideMarkdownPreview(extra)
 			}
 		})
 		if extra.MarkdownAuto {

@@ -58,8 +58,8 @@ func TestFFmpegVersionAfterPreviousJobClearsTask(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var s FFmpegState
 			s.Observe(previous)
-			if s.View("en") == nil {
-				t.Fatal("previous real task was not recognized")
+			if !s.Seen || !s.Done || s.View("en") != nil {
+				t.Fatal("previous completed task was not closed")
 			}
 			s.Observe(previous + "ffmpeg version 9.0.2-full_build\nconfiguration: --enable-gpl\n")
 			if s.Seen || s.Done || s.Failed || s.View("en") != nil {
@@ -90,8 +90,8 @@ func TestFFmpegNormalStatsAndNativeProgress(t *testing.T) {
 		t.Fatal("repeated snapshot changed progress")
 	}
 	s.Observe(normalLog + "video:123kB audio:1kB subtitle:0kB muxing overhead: 0.1%\n")
-	if !s.Done || s.View("en").Children[1].Value != 1 {
-		t.Fatal("final stats did not finish")
+	if !s.Done || s.View("en") != nil {
+		t.Fatal("final stats did not close the progress view")
 	}
 }
 
@@ -105,12 +105,45 @@ func TestFFmpegMachineProgressAndUnknownDuration(t *testing.T) {
 		t.Fatal("unknown duration fabricated a percentage")
 	}
 	s.Observe("out_time_us=13000000\nprogress=end\n")
-	if !s.Done || s.View("en").Children[1].Value != 1 {
-		t.Fatal("progress=end did not finish")
+	if !s.Done || s.View("en") != nil {
+		t.Fatal("progress=end did not close the progress view")
 	}
 	s.Observe("out_time_us=13000000\nprogress=end\nout_time_us=1000000\nprogress=continue\n")
 	if s.Done || s.Time != 1 {
 		t.Fatal("a new machine-readable job stayed finished")
+	}
+}
+
+func TestFFmpegClosesFinishedFailedAndInterruptedTasks(t *testing.T) {
+	for name, end := range map[string]string{
+		"summary":    "video:123kB audio:1kB subtitle:0kB muxing overhead: 0.1%\n",
+		"prefixed":   "[out#0/mp4 @ 0x1234] video:123kB audio:1kB muxing overhead: 0.1%\n",
+		"last stats": "frame= 1200 fps=30 q=-1.0 Lsize= 4096kB time=00:02:00.00 bitrate=279kbits/s speed=2x\n",
+		"machine":    "out_time_us=120000000\nprogress=end\n",
+		"failure":    "Conversion failed!\n",
+		"output":     "Error opening output file result.mp4.\n",
+		"interrupt":  "Exiting normally, received signal 2.\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var s FFmpegState
+			s.Observe(normalLog)
+			if s.View("en") == nil {
+				t.Fatal("running task is hidden")
+			}
+			finished := normalLog + end
+			s.Observe(finished)
+			if (!s.Done && !s.Failed) || s.View("en") != nil {
+				t.Fatalf("finished task left progress open: %+v", s)
+			}
+			s.Observe(finished + "$ echo next command\nnext command\n$ ")
+			if s.View("zh-Hans") != nil {
+				t.Fatal("retained terminal history reopened completed progress")
+			}
+			s.Observe(finished + normalLog)
+			if s.View("en") == nil || s.Done || s.Failed {
+				t.Fatal("next task did not open fresh progress")
+			}
+		})
 	}
 }
 

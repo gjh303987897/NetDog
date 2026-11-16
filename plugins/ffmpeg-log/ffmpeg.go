@@ -163,7 +163,9 @@ func (s *FFmpegState) Observe(text string) {
 				}
 			}
 		}
-		finished := strings.HasPrefix(line, "video:") && strings.Contains(line, "muxing overhead:")
+		// Recent FFmpeg versions prefix the final summary with [out#...].
+		finished := (strings.HasPrefix(line, "video:") || strings.HasPrefix(line, "[out#")) &&
+			strings.Contains(line, "video:") && strings.Contains(line, "muxing overhead:")
 		if finished {
 			s.Seen = true
 		}
@@ -180,6 +182,9 @@ func (s *FFmpegState) Observe(text string) {
 				s.Quality = match[1]
 			case "size", "Lsize":
 				s.Size = match[1]
+				if match[0] == "Lsize" {
+					s.Done = true
+				}
 			case "time":
 				s.Time = seconds(match[1])
 			case "bitrate":
@@ -206,7 +211,7 @@ func (s *FFmpegState) Observe(text string) {
 			s.Done, s.Failed = false, false
 		}
 		if strings.Contains(line, "Conversion failed!") || strings.HasPrefix(line, "Error opening ") ||
-			strings.HasPrefix(line, "Error while ") {
+			strings.HasPrefix(line, "Error while ") || strings.HasPrefix(line, "Exiting normally, received signal ") {
 			s.Failed, s.Done = true, false
 		}
 	}
@@ -218,26 +223,18 @@ func clock(n float64) string {
 }
 
 func (s FFmpegState) View(locale string) *plugin.Node {
-	if !s.Seen {
+	// Completion belongs in the original terminal log. Returning null removes
+	// both the host's progress panel and its contextual toolbar button.
+	if !s.Seen || s.Done || s.Failed {
 		return nil
 	}
 	tr := func(key string) string { return translate(locale, key) }
-	status := tr("Encoding")
-	if s.Done {
-		status = tr("Finished")
-	}
-	if s.Failed {
-		status = tr("Failed")
-	}
 	fraction := 0.0
 	if s.Duration > 0 {
 		fraction = min(1, max(0, s.Time/s.Duration))
 	}
-	if s.Done {
-		fraction = 1
-	}
-	progress := plugin.Node{Type: "progress", Value: fraction, Indeterminate: s.Duration <= 0 && !s.Done && !s.Failed}
-	title := "FFmpeg · " + status
+	progress := plugin.Node{Type: "progress", Value: fraction, Indeterminate: s.Duration <= 0}
+	title := "FFmpeg · " + tr("Encoding")
 	if s.Duration > 0 {
 		title += fmt.Sprintf(" · ≈%.1f%%", fraction*100)
 	}
@@ -247,7 +244,7 @@ func (s FFmpegState) View(locale string) *plugin.Node {
 	}
 	if s.Speed > 0 {
 		metrics = append(metrics, fmt.Sprintf("%s: %.2fx", tr("Speed"), s.Speed))
-		if s.Duration > s.Time && !s.Done && !s.Failed {
+		if s.Duration > s.Time {
 			metrics = append(metrics, tr("Estimated remaining")+": "+clock((s.Duration-s.Time)/s.Speed))
 		}
 	}

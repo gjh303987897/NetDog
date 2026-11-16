@@ -193,7 +193,7 @@ func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
 			if ui.Button(c, a.T("Cancel")).Clicked() {
 				a.CancelKeyEditor()
 			}
-			if ui.PrimaryButton(c, a.T("Save")).Clicked() {
+			if ui.PrimaryButton(c, a.T("Save")).Disabled(a.keyImporting).Clicked() {
 				if err := a.SaveKeyEditor(); err != nil {
 					a.keyErr = err.Error()
 				}
@@ -202,6 +202,17 @@ func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
 		ui.Divider(c).Background(c.Theme().Border)
 		ui.Scroll(c).Grow(1).Padding(18).Children(func() {
 			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
+				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+					if ui.Button(c, a.T("Import key file")).Disabled(a.keyImporting).Clicked() {
+						a.chooseKeyFile()
+					}
+					if a.keyFileName != "" {
+						ui.Text(c, a.keyFileName).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
+					}
+				})
+				if a.keyEncrypted {
+					ui.Text(c, a.T("This private key is encrypted. Enter its passphrase before saving.")).FontSize(12).TextColor(c.Theme().Accent)
+				}
 				a.field(c, "Label", &a.keyDraft.Label, "Deploy key")
 				ui.Column(c).Children(func() {
 					ui.Text(c, a.T("Public key")).FontSize(12).TextColor(c.Theme().TextMuted)
@@ -209,11 +220,14 @@ func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
 				})
 				ui.Column(c).Children(func() {
 					ui.Text(c, a.T("Private key")).FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextArea(c, &a.keyDraft.PrivateKey).Label(a.T("Private key")).Lines(5, 12).Font("monospace")
+					if ui.TextArea(c, &a.keyDraft.PrivateKey).Label(a.T("Private key")).Lines(5, 12).Font("monospace").Changed() {
+						a.keyEncrypted, a.keyFileName = false, ""
+					}
 				})
 				ui.Column(c).Children(func() {
 					ui.Text(c, a.T("Key passphrase")).FontSize(12).TextColor(c.Theme().TextMuted)
 					ui.TextInput(c, &a.keyDraft.Passphrase).Label(a.T("Key passphrase")).Password()
+					ui.Text(c, a.T("For encrypted private keys, enter the file's passphrase.")).FontSize(12).TextColor(c.Theme().TextMuted)
 				})
 				if a.keyErr != "" {
 					ui.Text(c, a.T(a.keyErr)).TextColor(c.Theme().Danger)
@@ -916,6 +930,12 @@ func (a *App) sessionTabs(c *ui.Context) {
 					if m.Item(a.T("Split down")).Chosen() {
 						a.SplitSession(session.ID, domain.SplitHorizontal)
 					}
+					if a.defaultPluginActive(builtin.MarkdownID) && m.Item(a.T("Open Markdown")).Chosen() {
+						a.SelectSession(session.ID)
+						extra := a.extension(session.ID)
+						extra.MarkdownAuto = false
+						extra.MarkdownOpen = true
+					}
 					m.Separator()
 					if m.Item(a.T("Close tab")).Chosen() {
 						a.CloseSession(session.ID)
@@ -1006,34 +1026,10 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			ui.Text(c, session.Title).Bold().SingleLine().Shrink(1)
 			ui.Badge(c, a.sessionStatusLabel(session))
 			ui.Spacer(c)
-			if extra := a.terminalExtensions[id]; extra != nil && extra.FFmpegDismissed && a.defaultPluginActive(builtin.FFmpegID) {
-				if ui.Button(c, "FFmpeg").Label(a.T("Show FFmpeg progress")).Clicked() {
-					extra.FFmpegDismissed = false
-				}
+			if ui.Button(c, a.T("System resources")).Shrink(0).Clicked() {
+				a.toggleSessionMonitor(id)
 			}
-			if a.defaultPluginActive(builtin.MarkdownID) {
-				label := a.T("Preview Markdown in %s", session.Title)
-				buttonText := a.T("Markdown")
-				if extra := a.terminalExtensions[id]; extra != nil && extra.MarkdownAuto && !extra.MarkdownOpen {
-					label = a.T("Show rendered Markdown")
-					buttonText = label
-				}
-				clicked := false
-				if compact {
-					clicked = ui.ButtonBase(c).Label(label).Tooltip(a.T("Markdown")).Size(26, 26).Radius(4).Children(func() {
-						ui.Icon(c, iconFile).FontSize(14)
-					}).Clicked()
-				} else {
-					clicked = ui.Button(c, buttonText).Label(label).Clicked()
-				}
-				if clicked {
-					extra := a.extension(id)
-					if extra.MarkdownOpen {
-						extra.MarkdownAuto = false
-					}
-					extra.MarkdownOpen = true
-				}
-			}
+			a.terminalPluginButtons(c, id, compact)
 			if compact {
 				if ui.ButtonBase(c).Label(a.T("Split %s right", session.Title)).Padding(2, 6).Radius(4).Children(func() {
 					ui.Text(c, a.T("Split →")).FontSize(10)
@@ -1311,15 +1307,6 @@ func (a *App) statusBar(c *ui.Context, colors theme.Palette) {
 				ui.Text(c, a.T("Split ↓")).FontSize(11)
 			}).Clicked() {
 				a.SplitSession(session.ID, domain.SplitHorizontal)
-			}
-			labelMonitor := "Monitor"
-			if a.MonitorOpen() {
-				labelMonitor = "Hide monitor"
-			}
-			if ui.ButtonBase(c).Label(a.T(labelMonitor)).Padding(2, 6).Radius(4).Children(func() {
-				ui.Text(c, a.T(labelMonitor)).FontSize(11)
-			}).Clicked() {
-				a.ToggleMonitor()
 			}
 		}
 		label := "AI"

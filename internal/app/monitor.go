@@ -34,6 +34,17 @@ func (a *App) ToggleMonitor() {
 	a.refresh()
 }
 
+func (a *App) toggleSessionMonitor(id string) {
+	// A split pane's button first targets that pane. If another pane's monitor
+	// is already open, retarget it instead of hiding it.
+	if a.monitorOpen && a.Active != id {
+		a.SelectSession(id)
+		return
+	}
+	a.SelectSession(id)
+	a.ToggleMonitor()
+}
+
 func (a *App) monitorVisible() bool {
 	return a.monitorOpen && a.Section == SectionHosts && !a.sftpOpen &&
 		!a.hostEditor && len(a.Sessions) > 0

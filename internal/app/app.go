@@ -99,6 +99,10 @@ type App struct {
 	editingKey      string
 	keyDraft        domain.SSHKey
 	keyErr          string
+	keyFileName     string
+	keyEncrypted    bool
+	keyImporting    bool
+	keyEditVersion  uint64
 	portEditor      bool
 	editingPort     string
 	portDraft       domain.PortForward
@@ -809,6 +813,8 @@ func (a *App) DeleteKey(id string) {
 
 // BeginNewKey opens an empty identity editor.
 func (a *App) BeginNewKey() {
+	a.keyEditVersion++
+	a.keyFileName, a.keyEncrypted, a.keyImporting = "", false, false
 	a.keyDraft = domain.SSHKey{Label: a.T("New key")}
 	a.editingKey = ""
 	a.keyErr = ""
@@ -819,6 +825,8 @@ func (a *App) BeginNewKey() {
 func (a *App) EditKey(id string) {
 	for _, key := range a.Keys {
 		if key.ID == id {
+			a.keyEditVersion++
+			a.keyFileName, a.keyEncrypted, a.keyImporting = "", false, false
 			a.keyDraft = key
 			a.editingKey = id
 			a.keyErr = ""
@@ -830,6 +838,8 @@ func (a *App) EditKey(id string) {
 
 // CancelKeyEditor discards identity edits.
 func (a *App) CancelKeyEditor() {
+	a.keyEditVersion++
+	a.keyFileName, a.keyEncrypted, a.keyImporting = "", false, false
 	a.keyEditor = false
 	a.editingKey = ""
 	a.keyDraft = domain.SSHKey{}
@@ -843,9 +853,28 @@ func (a *App) SaveKeyEditor() error {
 	if key.Label == "" {
 		return fmt.Errorf("identity label is required")
 	}
+	// Keep unchanged legacy ciphertext and imported metadata editable. New
+	// credentials, including file imports, must be verified before saving.
+	changed := a.editingKey == ""
+	for _, existing := range a.Keys {
+		if existing.ID == a.editingKey {
+			changed = key.PrivateKey != existing.PrivateKey ||
+				key.PublicKey != existing.PublicKey || key.Passphrase != existing.Passphrase
+			break
+		}
+	}
+	if changed {
+		var err error
+		key, err = domain.PrepareSSHKey(key)
+		if err != nil {
+			return err
+		}
+	}
 	if key.ID == "" {
 		key.ID = fmt.Sprintf("key-%d", time.Now().UnixMilli())
 	}
+	previous := a.Keys
+	a.Keys = append([]domain.SSHKey(nil), a.Keys...)
 	if a.editingKey == "" {
 		a.Keys = append(a.Keys, key)
 	} else {
@@ -858,11 +887,16 @@ func (a *App) SaveKeyEditor() error {
 			}
 		}
 		if !found {
+			a.Keys = previous
 			return fmt.Errorf("identity no longer exists")
 		}
 	}
+	if err := a.persist(); err != nil {
+		a.Keys = previous
+		return err
+	}
 	a.CancelKeyEditor()
-	return a.persist()
+	return nil
 }
 
 // AddSnippet adds an empty reusable command.

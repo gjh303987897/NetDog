@@ -119,6 +119,162 @@ func TestMarkdownPreviewInsideSessionAndPluginLifecycle(t *testing.T) {
 	}
 }
 
+func TestTerminalPluginToolbarOnlyShowsUsedPlugins(t *testing.T) {
+	for _, tc := range []struct {
+		name, language string
+		compact        bool
+	}{
+		{"normal", domain.LanguageEnglish, false},
+		{"split", domain.LanguageEnglish, true},
+		{"chinese", domain.LanguageChinese, false},
+		{"chinese split", domain.LanguageChinese, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := defaultPluginApp(t)
+			a.Settings.Language = tc.language
+			a.ApplyLanguage()
+			term := extensionTerminal(t, a, "one")
+			_, colors := a.appearance(false)
+			tt := ui.NewTester(func(c *ui.Context) {
+				a.sessionTerminal(c, colors, "one", true, tc.compact)
+			}, 650, 850)
+			tt.Frame()
+			if _, ok := tt.Find(a.T("System resources")); !ok {
+				t.Fatal("permanent system resources button missing")
+			}
+			for _, action := range []string{"Show FFmpeg progress", "Hide FFmpeg progress", "Show rendered Markdown", "Show original terminal"} {
+				if _, ok := tt.Find(a.T(action)); ok {
+					t.Fatalf("unused plugin exposed toolbar action %q", action)
+				}
+			}
+			// Both the panel and the toolbar button appear through real WASM.
+			raw, err := a.Plugins.Call(builtin.FFmpegID, "terminal.snapshot",
+				map[string]any{"session": "one", "text": ffmpegFixture, "locale": a.Locale()}, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.extension("one").FFmpeg, err = decodeExtensionView(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !tt.HasText("ffmpeg-log") {
+				t.Fatal("progress panel did not appear")
+			}
+			if err := tt.Click(a.T("Hide FFmpeg progress")); err != nil {
+				t.Fatal(err)
+			}
+			if !a.extension("one").FFmpegDismissed || tt.HasText("ffmpeg-log") {
+				t.Fatal("toolbar did not hide the progress panel")
+			}
+			if err := tt.Click(a.T("Show FFmpeg progress")); err != nil {
+				t.Fatal(err)
+			}
+			if a.extension("one").FFmpegDismissed || !tt.HasText("ffmpeg-log") {
+				t.Fatal("toolbar did not restore the progress panel")
+			}
+			term.Feed([]byte("$ cat README.md\r\n# Document\r\n$ "))
+			a.observeMarkdownSnapshot("one", term, term.History(), a.Plugins.DefaultEpoch(builtin.MarkdownID))
+			tt.Frame()
+			if !tt.HasText("Document") || !a.extension("one").MarkdownAuto {
+				t.Fatal("cat did not open a rendered document")
+			}
+			history := term.History()
+			for range 2 {
+				if err := tt.Click(a.T("Show original terminal")); err != nil {
+					t.Fatal(err)
+				}
+				if a.extension("one").MarkdownOpen || !a.extension("one").MarkdownAuto {
+					t.Fatal("toolbar did not retain automatic preview in raw mode")
+				}
+				if err := tt.Click(a.T("Show rendered Markdown")); err != nil {
+					t.Fatal(err)
+				}
+				if !a.extension("one").MarkdownOpen || !a.extension("one").MarkdownAuto || !tt.HasText("Document") {
+					t.Fatal("toolbar did not return to the rendered document")
+				}
+			}
+			if a.terminals["one"] != term || !bytes.Equal(term.History(), history) {
+				t.Fatal("toggling plugin displays changed the terminal or history")
+			}
+			a.EnablePlugin(builtin.FFmpegID, false)
+			a.EnablePlugin(builtin.MarkdownID, false)
+			tt.Frame()
+			if _, ok := tt.Find(a.T("System resources")); !ok {
+				t.Fatal("disabling plugins removed native monitoring")
+			}
+			for _, action := range []string{"Show FFmpeg progress", "Hide FFmpeg progress", "Show rendered Markdown", "Show original terminal"} {
+				if _, ok := tt.Find(a.T(action)); ok {
+					t.Fatalf("disabled plugin retained toolbar action %q", action)
+				}
+			}
+		})
+	}
+}
+
+func TestManualMarkdownPreviewFromTabMenu(t *testing.T) {
+	a := defaultPluginApp(t)
+	term := extensionTerminal(t, a, "one")
+	tt := ui.NewTester(a.View, 1180, 760)
+	if err := tt.RightClick("Local Terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Open Markdown"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.extension("one").MarkdownOpen || !tt.HasText("Markdown file path") {
+		t.Fatal("tab menu did not open the manual Markdown panel")
+	}
+	if err := tt.Click("Show original terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if a.extension("one").MarkdownOpen || a.terminals["one"] != term {
+		t.Fatal("closing manual preview affected the terminal")
+	}
+	if _, ok := tt.Find("Show rendered Markdown"); ok {
+		t.Fatal("empty manual preview retained a toolbar button")
+	}
+}
+
+func TestFFmpegObserverClosesTasksAndResetsHiddenState(t *testing.T) {
+	a := defaultPluginApp(t)
+	term := extensionTerminal(t, a, "one")
+	a.watchTerminalExtensions("one", term)
+	term.Feed([]byte(ffmpegFixture))
+	waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg != nil })
+	a.update(func() { a.extension("one").FFmpegDismissed = true })
+	term.Feed([]byte("frame=400 fps=30 time=00:00:40.00 speed=2x\r\n"))
+	waitTerminalExtension(t, a, func() bool {
+		node := a.extension("one").FFmpeg
+		return node != nil && node.Children[1].Value > 0.3
+	})
+	a.stateMu.Lock()
+	hidden := a.extension("one").FFmpegDismissed
+	a.stateMu.Unlock()
+	if !hidden {
+		t.Fatal("progress updates undid manual hiding")
+	}
+	term.Feed([]byte("[out#0/mp4 @ 0x1234] video:123kB audio:1kB muxing overhead: 0.1%\r\n$ "))
+	waitTerminalExtension(t, a, func() bool {
+		return a.extension("one").FFmpeg == nil && !a.extension("one").FFmpegDismissed
+	})
+	tt := ui.NewTester(a.View, 1180, 760)
+	tt.Frame()
+	if tt.HasText("FFmpeg") || !tt.HasText("System resources") {
+		t.Fatal("finished task left a plugin button or removed native monitoring")
+	}
+	term.Feed([]byte(ffmpegFixture))
+	waitTerminalExtension(t, a, func() bool {
+		return a.extension("one").FFmpeg != nil && !a.extension("one").FFmpegDismissed
+	})
+	term.Feed([]byte("Conversion failed!\r\n$ "))
+	waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg == nil })
+	if !bytes.Contains(term.History(), []byte("Conversion failed!")) {
+		t.Fatal("closing progress removed the original error output")
+	}
+}
+
 func TestMarkdownCatObserverAndOriginalDisplay(t *testing.T) {
 	a := defaultPluginApp(t)
 	// Markdown works independently of the other terminal plugin.
@@ -424,6 +580,7 @@ func TestWriteDefaultPluginSnapshots(t *testing.T) {
 		name                                          string
 		width, height                                 int
 		management, narrow, chinese, split, automatic bool
+		idle, ffmpegOnly, hidden                      bool
 	}{
 		{name: "default-plugins-dark.png", width: 1180, height: 760, management: true},
 		{name: "default-plugins-zh-narrow.png", width: 860, height: 560, management: true, chinese: true},
@@ -433,6 +590,10 @@ func TestWriteDefaultPluginSnapshots(t *testing.T) {
 		{name: "terminal-markdown-cat-dark.png", width: 1180, height: 760, automatic: true, narrow: true},
 		{name: "terminal-markdown-cat-zh-narrow.png", width: 860, height: 560, automatic: true, chinese: true, narrow: true},
 		{name: "terminal-markdown-cat-split-dark.png", width: 1180, height: 760, automatic: true, split: true, narrow: true},
+		{name: "terminal-plugins-idle-dark.png", width: 1180, height: 760, idle: true},
+		{name: "terminal-plugins-idle-zh-narrow.png", width: 860, height: 560, idle: true, chinese: true},
+		{name: "terminal-ffmpeg-dark.png", width: 1180, height: 760, ffmpegOnly: true},
+		{name: "terminal-ffmpeg-hidden-dark.png", width: 1180, height: 760, ffmpegOnly: true, hidden: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := defaultPluginApp(t)
@@ -446,8 +607,10 @@ func TestWriteDefaultPluginSnapshots(t *testing.T) {
 			} else {
 				term := extensionTerminal(t, a, "one")
 				term.Feed([]byte("$ ffmpeg -i demo.mp4 result.mp4\r\n"))
-				if err := a.PreviewMarkdownText("one", "README.md", markdownFixture); err != nil {
-					t.Fatal(err)
+				if !tc.idle && !tc.ffmpegOnly {
+					if err := a.PreviewMarkdownText("one", "README.md", markdownFixture); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if tc.automatic {
 					a.extension("one").MarkdownAuto = true
@@ -459,12 +622,13 @@ func TestWriteDefaultPluginSnapshots(t *testing.T) {
 						Children: []*domain.Pane{{SessionID: "one"}, {SessionID: "two"}},
 					}
 				}
-				if !tc.narrow {
+				if !tc.narrow && !tc.idle {
 					raw, err := a.Plugins.Call(builtin.FFmpegID, "terminal.snapshot",
 						map[string]any{"session": "one", "text": ffmpegFixture, "locale": a.Locale()}, time.Second)
 					if err != nil {
 						t.Fatal(err)
 					}
+					a.extension("one").FFmpegDismissed = tc.hidden
 					a.extension("one").FFmpeg, err = decodeExtensionView(raw)
 					if err != nil {
 						t.Fatal(err)

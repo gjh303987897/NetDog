@@ -177,10 +177,16 @@ func TestFFmpegWASMOnlyShowsActualProcessing(t *testing.T) {
 	call(banner, false)
 	call(banner+input, false)
 	call(banner+input+progress, true)
+	call(banner+input+progress+"progress=end\n", false)
+	call(banner+input+progress+"progress=end\n$ echo next\nnext\n$ ", false)
+	call(banner+input+progress+"progress=end\n"+banner+input+progress, true)
+	call(banner+input+progress+"Conversion failed!\n", false)
+	call(banner+input+progress+"frame=600 fps=30 Lsize=2048kB time=00:01:00.00 speed=2x\n", false)
+	call(banner+input+progress+"[out#0/mp4 @ 0x1234] video:123kB audio:1kB muxing overhead: 0.1%\n", false)
 	call(banner+input+progress+banner, false)
 	// Old machine-readable progress in terminal history must also be ignored.
 	call("out_time_us=30000000\nprogress=end\n"+banner, false)
-	call(input+"video:123kB audio:1kB muxing overhead: 0.1%\n", true)
+	call(input+"video:123kB audio:1kB muxing overhead: 0.1%\n", false)
 }
 
 func TestDefaultPluginsCannotBeReplacedByPackagesOrManifests(t *testing.T) {

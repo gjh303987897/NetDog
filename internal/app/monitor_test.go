@@ -79,11 +79,45 @@ func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
 	if a.monitorOpen || a.monitorRun != nil || a.terminals["one"] != term {
 		t.Fatal("closing monitor affected terminal or kept worker")
 	}
+	if err := tt.Click("System resources"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.monitorOpen || !tt.HasText("System monitor") {
+		t.Fatal("terminal toolbar did not open system resources")
+	}
+	if err := tt.Click("System resources"); err != nil {
+		t.Fatal(err)
+	}
+	if a.monitorOpen || tt.HasText("System monitor") {
+		t.Fatal("terminal toolbar did not close system resources")
+	}
 	a.Section = SectionSettings
 	a.monitorOpen = true
 	tt.Frame()
 	if tt.HasText("System monitor") || a.monitorRun != nil {
 		t.Fatal("monitor overlaps settings or keeps sampling hidden panel")
+	}
+}
+
+func TestMonitorToolbarRetargetsSplitSession(t *testing.T) {
+	a := New()
+	t.Cleanup(a.CloseAll)
+	a.Sessions = []domain.Session{
+		{ID: "one", Title: "First", Status: domain.SessionConnecting},
+		{ID: "two", Title: "Second", Status: domain.SessionConnecting},
+	}
+	a.Active = "one"
+	a.toggleSessionMonitor("one")
+	if !a.monitorOpen || a.Active != "one" {
+		t.Fatal("monitor did not open for selected terminal")
+	}
+	a.toggleSessionMonitor("two")
+	if !a.monitorOpen || a.Active != "two" {
+		t.Fatal("another pane's button closed the monitor instead of retargeting")
+	}
+	a.toggleSessionMonitor("two")
+	if a.monitorOpen || a.Active != "two" {
+		t.Fatal("current pane's button did not close the monitor")
 	}
 }
 
