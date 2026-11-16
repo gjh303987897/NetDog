@@ -52,13 +52,23 @@ func TestLanguageSwitchThroughSettingsAndRelaunch(t *testing.T) {
 	if app.Settings.ThemeMode != domain.ThemeDark {
 		t.Fatal("translated theme option did not preserve the stable configuration value")
 	}
+	if err := tt.Click("界面风格"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("液态玻璃"); err != nil {
+		t.Fatal(err)
+	}
+	if app.Settings.UIStyle != domain.UIStyleGlass {
+		t.Fatal("translated UI style did not preserve the stable configuration value")
+	}
 	restored := New()
 	defer restored.CloseAll()
 	if err := restored.AttachStore(s); err != nil {
 		t.Fatal(err)
 	}
-	if restored.Settings.Language != domain.LanguageChinese || restored.T("Settings") != "设置" {
-		t.Fatal("language was not restored at launch")
+	if restored.Settings.Language != domain.LanguageChinese || restored.T("Settings") != "设置" ||
+		restored.Settings.UIStyle != domain.UIStyleGlass {
+		t.Fatal("language and UI style were not restored at launch")
 	}
 	if err := tt.Click("界面语言"); err != nil {
 		t.Fatal(err)

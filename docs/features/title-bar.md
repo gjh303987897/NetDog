@@ -13,6 +13,10 @@ Linux、macOS、Windows 统一使用 Netcatty 绘制的融合标题栏，终端�
 `TitleBarHidden`。关闭、最小化、最大化、调整窗口大小及系统窗口管理行为
 由 MyGo 与操作系统负责，应用不重画这些按钮。
 
+支持系统 Liquid Glass 的 macOS 默认显示玻璃外观，其他 macOS、Windows 和
+Linux 默认使用经典外观。所有平台都可以在设置中手动选择外观；这不改变
+融合标题栏或系统按钮布局。详见 [界面风格](macos-liquid-glass.md)。
+
 界面每帧读取 `Context.TitleBar()` 的左右和垂直预留尺寸，避开系统按钮。
 按钮可随 Linux 桌面配置出现在左侧或右侧；缩放、最大化或全屏时也重新读取
 预留尺寸。Netcatty 名称紧邻系统窗口按钮，按文字本身的宽度占位；

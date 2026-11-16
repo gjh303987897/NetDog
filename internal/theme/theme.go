@@ -78,3 +78,55 @@ func Colors(dark bool) Palette {
 		Status:      ui.Hex("#eef3f8"),
 	}
 }
+
+// ForStyle keeps the original palette in classic mode and uses neutral
+// surfaces and rounder controls alongside glass materials.
+func ForStyle(dark bool, glass bool) *ui.Theme {
+	t := For(dark)
+	if !glass {
+		return t
+	}
+	t.Radius = 10
+	if dark {
+		t.Background = ui.Hex("#1c1c1e")
+		t.Surface = ui.Hex("#2c2c2e")
+		t.SurfaceHover = ui.Hex("#3a3a3c")
+		t.SurfacePressed = ui.Hex("#48484a")
+		t.Border = ui.Hex("#454548")
+		t.Text = ui.Hex("#f5f5f7")
+		t.TextMuted = ui.Hex("#aeaeb2")
+	} else {
+		t.Background = ui.Hex("#f5f5f7")
+		t.Surface = ui.Hex("#ffffff")
+		t.SurfaceHover = ui.Hex("#e9e9ed")
+		t.SurfacePressed = ui.Hex("#dcdce1")
+		t.Border = ui.Hex("#d1d1d6")
+		t.Text = ui.Hex("#1d1d1f")
+		t.TextMuted = ui.Hex("#636366")
+	}
+	return t
+}
+
+// ColorsForStyle returns opaque content colors even when the navigation
+// around them exposes the window's material.
+func ColorsForStyle(dark bool, glass bool) Palette {
+	if !glass {
+		return Colors(dark)
+	}
+	if dark {
+		return Palette{
+			Sidebar:     ui.Hex("#252527"),
+			SidebarLine: ui.Hex("#454548"),
+			Panel:       ui.Hex("#1c1c1e"),
+			PanelRaised: ui.Hex("#2c2c2e"),
+			Status:      ui.Hex("#252527"),
+		}
+	}
+	return Palette{
+		Sidebar:     ui.Hex("#ededf0"),
+		SidebarLine: ui.Hex("#d1d1d6"),
+		Panel:       ui.Hex("#f5f5f7"),
+		PanelRaised: ui.Hex("#ffffff"),
+		Status:      ui.Hex("#ededf0"),
+	}
+}

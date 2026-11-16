@@ -23,6 +23,7 @@ Node.js、npm 和前端构建不属于当前工具链。
 | --- | --- | --- |
 | 原生窗口、菜单、托盘、深链 | `main.go`、`internal/app/deeplink.go` | View/深链测试、窗口冒烟 |
 | 三平台统一的融合标题栏 | `internal/app/window.go`、`internal/app/view.go` | 固定启用、旧配置兼容、原生交互与预留区快照测试；见 [标题栏说明](title-bar.md) |
+| 自动、经典与 Liquid Glass 界面风格 | `internal/app/appearance*.go`、`internal/theme/theme.go`、`internal/domain/settings.go` | 三平台默认与手动切换、旧配置兼容、持久化、透明范围、主题缓存和辅助功能测试及快照；原生合成需实机验收，见 [界面风格说明](macos-liquid-glass.md) |
 | 主机、密钥、片段、设置和导入 | `internal/domain`、`internal/app`、`internal/store` | Domain/Store/View 测试 |
 | 英文和简体中文、系统语言匹配、即时切换和持久化 | `internal/i18n`、`internal/app/i18n.go`、`main.go` | 资源和格式一致性、配置兼容、原生切换、状态更新及中文快照；见 [国际化说明](i18n.md) |
 | SSH、本地终端、Telnet、Serial | `internal/transport`、`internal/app/app.go` | 本地协议服务器、模拟串口和终端测试 |

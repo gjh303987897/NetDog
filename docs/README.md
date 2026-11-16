@@ -17,6 +17,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [SSH jump hosts and multi-hop connections](features/ssh-jump-hosts.md)
 - [Native system monitoring across local and SSH targets](features/system-monitor.md)
 - [Custom title bar and platform differences](features/title-bar.md)
+- [Automatic, Classic and Liquid Glass appearance](features/macos-liquid-glass.md)
 - [English and Simplified Chinese localization](features/i18n.md)
 - [WASM plugin installation, permissions and guest SDK](features/wasm-plugins.md)
 - [Default FFmpeg progress and terminal Markdown plugins](features/default-plugins.md)

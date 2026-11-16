@@ -1,6 +1,8 @@
 package app
 
 import (
+	"runtime"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
@@ -22,6 +24,12 @@ const (
 func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 	a.windowPlatform = platform
 	a.windowButtonsSide = titleBarSideUnknown
+	if mygo.App.IsReady() && platform == runtime.GOOS {
+		a.nativeGlass = nativeLiquidGlassAvailable()
+	}
+	// The macOS material lives behind the native surface. Only navigation
+	// exposes it; terminal and page content always paint an opaque background.
+	a.windowVibrancy = a.desiredVibrancy()
 	opts := mygo.WindowOptions{
 		Title:          "Netcatty",
 		Width:          1180,
@@ -32,6 +40,7 @@ func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 		Content:        ui.View(a.View),
 		TitleBarStyle:  mygo.TitleBarHidden,
 		TitleBarHeight: integratedTitleBarHeight,
+		Vibrancy:       a.windowVibrancy,
 	}
 	if platform == "darwin" {
 		opts.TitleBarStyle = mygo.TitleBarHiddenInset
@@ -82,7 +91,9 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 	header := ui.Row(c.Key("integrated-titlebar")).Label(a.T("Window title bar")).DragWindow().
 		Height(max(integratedTitleBarHeight, bar.Height, bar.Bottom)).
 		Shrink(0).Padding(0, bar.Right+6, 0, bar.Left+6).
-		Background(colors.PanelRaised).AlignItems(ui.Center).Gap(6).Children(func() {
+		AlignItems(ui.Center).Gap(6)
+	a.navigationSurface(c, header, colors.PanelRaised)
+	header.Children(func() {
 		if side == titleBarSideLeft {
 			a.titleBarBrand(c)
 			a.titleBarDragArea(c)

@@ -52,6 +52,7 @@ func main() {
 			}
 		}
 		state.ApplyLanguage()
+		state.ApplyAppearance()
 		win := mygo.NewWindow(state.WindowOptions(runtime.GOOS))
 		state.Window = win
 		if userData != "" {

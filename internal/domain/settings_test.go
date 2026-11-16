@@ -21,6 +21,38 @@ func TestDefaultSettings(t *testing.T) {
 	if !settings.VerifyHostKeys || !settings.ConfirmMultiline || !settings.SSHAutoReconnect {
 		t.Fatalf("settings = %+v", settings)
 	}
+	if settings.UIStyle != UIStyleAuto {
+		t.Fatal("new installations must choose a UI style automatically")
+	}
+}
+
+func TestUIStyleLegacySettingsAndPlatformDefaults(t *testing.T) {
+	for _, input := range []string{
+		`{"themeMode":"dark","terminalFontSize":17}`,
+		`{"uiStyle":"unknown","themeMode":"dark","terminalFontSize":17}`,
+	} {
+		var settings Settings
+		if err := json.Unmarshal([]byte(input), &settings); err != nil {
+			t.Fatal(err)
+		}
+		settings = NormalizeSettings(settings)
+		if settings.UIStyle != UIStyleAuto || settings.ThemeMode != ThemeDark || settings.TerminalFontSize != 17 {
+			t.Fatalf("legacy settings changed unrelated preferences: %+v", settings)
+		}
+		for _, platform := range []string{"darwin", "linux", "windows"} {
+			for _, supported := range []bool{false, true} {
+				glass := ResolveUIStyle(settings.UIStyle, platform, supported) == UIStyleGlass
+				if glass != (platform == "darwin" && supported) {
+					t.Fatalf("auto mode on %s (native=%v) resolved glass=%v", platform, supported, glass)
+				}
+				for _, override := range []UIStyle{UIStyleClassic, UIStyleGlass} {
+					if ResolveUIStyle(override, platform, supported) != override {
+						t.Fatal("platform default overrode an explicit user choice")
+					}
+				}
+			}
+		}
+	}
 }
 
 func TestLanguageNormalization(t *testing.T) {

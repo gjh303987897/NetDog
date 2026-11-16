@@ -11,10 +11,42 @@ const (
 	ThemeDark   ThemeMode = "dark"
 )
 
+// UIStyle selects control styling independently from light/dark appearance.
+type UIStyle string
+
+const (
+	UIStyleAuto    UIStyle = "auto"
+	UIStyleClassic UIStyle = "classic"
+	UIStyleGlass   UIStyle = "glass"
+)
+
+func NormalizeUIStyle(style UIStyle) UIStyle {
+	switch style {
+	case UIStyleClassic, UIStyleGlass:
+		return style
+	default:
+		return UIStyleAuto
+	}
+}
+
+// ResolveUIStyle follows actual system capability in auto mode. Explicit
+// glass uses the host renderer even where the OS has no native material.
+func ResolveUIStyle(style UIStyle, platform string, nativeGlass bool) UIStyle {
+	style = NormalizeUIStyle(style)
+	if style == UIStyleAuto {
+		if platform == "darwin" && nativeGlass {
+			return UIStyleGlass
+		}
+		return UIStyleClassic
+	}
+	return style
+}
+
 // Settings is native application configuration.
 type Settings struct {
 	Language         string    `json:"language,omitempty"`
 	ThemeMode        ThemeMode `json:"themeMode,omitempty"`
+	UIStyle          UIStyle   `json:"uiStyle,omitempty"`
 	VerifyHostKeys   bool      `json:"verifyHostKeys"`
 	ConfirmMultiline bool      `json:"confirmMultilinePaste"`
 	SSHAutoReconnect bool      `json:"sshAutoReconnect"`
@@ -38,6 +70,7 @@ func DefaultSettings() Settings {
 	return Settings{
 		Language:         LanguageSystem,
 		ThemeMode:        ThemeSystem,
+		UIStyle:          UIStyleAuto,
 		VerifyHostKeys:   true,
 		ConfirmMultiline: true,
 		SSHAutoReconnect: true,
@@ -53,6 +86,7 @@ func DefaultSettings() Settings {
 // NormalizeSettings fills missing values and clamps ranges.
 func NormalizeSettings(settings Settings) Settings {
 	settings.Language = NormalizeLanguage(settings.Language)
+	settings.UIStyle = NormalizeUIStyle(settings.UIStyle)
 	switch settings.ThemeMode {
 	case ThemeSystem, ThemeLight, ThemeDark:
 	default:

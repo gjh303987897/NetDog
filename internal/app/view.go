@@ -18,6 +18,7 @@ import (
 const sidebarWidth float32 = 268
 
 func (a *App) shell(c *ui.Context) {
+	a.ApplyAppearance()
 	dark := c.Theme().Dark
 	switch a.Settings.ThemeMode {
 	case domain.ThemeLight:
@@ -26,8 +27,11 @@ func (a *App) shell(c *ui.Context) {
 		dark = true
 	}
 	a.Dark = dark
-	appTheme, colors := a.appearance(dark)
+	appTheme, colors := a.appearanceWithPreferences(dark, c.Preferences())
 	c.SetTheme(appTheme)
+	if a.showsNavigationMaterial(c) {
+		c.Root().Background(ui.Transparent)
+	}
 	a.syncWindowButtonsTheme(dark)
 
 	ui.Column(c).Fill().Children(func() {
@@ -40,7 +44,7 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
 		a.sidebar(c, colors)
 		ui.Divider(c).Background(colors.SidebarLine)
-		ui.Column(c).Grow(1).Children(func() {
+		ui.Column(c).Grow(1).Background(colors.Panel).Children(func() {
 			ui.Box(c).Grow(1).Children(func() {
 				ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 					ui.Box(c).Grow(1).Children(func() {
@@ -443,8 +447,18 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			themeSelect := a.selectValue(c, &themeMode, []string{"system", "light", "dark"}, []string{"System", "Light", "Dark"}, "Theme")
 			a.Settings.ThemeMode = domain.ThemeMode(themeMode)
 			if themeSelect.Changed() {
+				a.ApplyAppearance()
 				_ = a.persist()
 			}
+			ui.Text(c, a.T("Interface style")).FontSize(13).Bold()
+			style := string(domain.NormalizeUIStyle(a.Settings.UIStyle))
+			if a.selectValue(c.Key("ui-style"), &style,
+				[]string{"auto", "classic", "glass"},
+				[]string{"Automatic", "Classic", "Liquid Glass"}, "UI style").Changed() {
+				_ = a.SetUIStyle(domain.UIStyle(style))
+			}
+			ui.Text(c, a.T("Automatic uses Liquid Glass on supported macOS versions and Classic elsewhere.")).
+				FontSize(11).TextColor(c.Theme().TextMuted)
 
 			ui.Text(c, a.T("Connection")).FontSize(13).Bold()
 			a.settingSwitch(c, "Verify SSH host keys", &a.Settings.VerifyHostKeys)
@@ -570,7 +584,9 @@ func (a *App) settingSwitch(c *ui.Context, label string, value *bool) {
 }
 
 func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
-	ui.Column(c.Key("sidebar")).Width(sidebarWidth).Background(colors.Sidebar).Children(func() {
+	sidebar := ui.Column(c.Key("sidebar")).Width(sidebarWidth)
+	a.navigationSurface(c, sidebar, colors.Sidebar)
+	sidebar.Children(func() {
 		ui.Row(c).Padding(16, 18, 12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(28, 28).Radius(8).Background(c.Theme().Accent).Children(func() {
 				ui.Text(c, "N").Bold().TextColor(c.Theme().AccentText).TextAlign(ui.Center)
@@ -586,7 +602,7 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
 			ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).OnChange(func() {
 				a.Selected = ""
 			})
-			if ui.ButtonBase(c).Label(a.T("Add host")).Tooltip(a.T("Add host")).Size(28, 28).Radius(6).Children(func() {
+			if a.toolbarButton(c, ui.ButtonBase(c).Label(a.T("Add host")).Tooltip(a.T("Add host")).Size(28, 28).Radius(6)).Children(func() {
 				ui.Icon(c, iconPlus).FontSize(13)
 			}).Clicked() {
 				a.BeginNewHost()
@@ -594,7 +610,7 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
 		})
 
 		selected := string(a.Section)
-		ui.Sidebar(c, &selected, func() {
+		navigation := ui.Sidebar(c, &selected, func() {
 			ui.SidebarSection(c, a.T("Vault"), nil, func() {
 				ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts")).Children(func() {
 					ui.Badge(c, fmt.Sprint(len(a.Hosts)))
@@ -608,7 +624,11 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
 				ui.SidebarItem(c, string(SectionPlugins), iconPlug, a.T("Plugins"))
 				ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
 			})
-		}).Changed()
+		})
+		if a.glassAppearance() {
+			navigation.Background(ui.Transparent)
+		}
+		navigation.Changed()
 		if selected != string(a.Section) {
 			a.Section = Section(selected)
 			_ = a.persist()
@@ -867,11 +887,14 @@ func (a *App) sessionTabs(c *ui.Context) {
 				}
 				selected := activeRoot == session.ID && a.Section == SectionHosts
 				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Shrink(0).Padding(6, 9).Radius(6).FocusRingOffset(-2)
+				if a.glassAppearance() {
+					tab.Radius(16)
+				}
 				if activeRoot == session.ID && a.revealedTab != activeRoot {
 					tab.ScrollIntoView()
 				}
 				if selected {
-					tab.Background(c.Theme().Surface).Border(1, c.Theme().Border)
+					a.selectedSessionTab(c, tab)
 				} else if tab.Hovered() {
 					tab.Background(c.Theme().SurfaceHover)
 				}
@@ -919,7 +942,7 @@ func (a *App) scrollSessionTabs(ev ui.InputEvent) bool {
 }
 
 func (a *App) newTerminalButton(c *ui.Context) {
-	if ui.ButtonBase(c).Label(a.T("New local terminal")).Tooltip(a.T("New local terminal")).Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2).Children(func() {
+	if a.toolbarButton(c, ui.ButtonBase(c).Label(a.T("New local terminal")).Tooltip(a.T("New local terminal")).Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2)).Children(func() {
 		ui.Icon(c, iconPlus).FontSize(14)
 	}).Clicked() {
 		a.OpenLocalTerminal()

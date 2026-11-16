@@ -29,6 +29,9 @@ func TestWindowTitleBarOptions(t *testing.T) {
 			if opts.TitleBarHeight != integratedTitleBarHeight || opts.Content == nil {
 				t.Fatal("custom title bar configuration is missing")
 			}
+			if opts.Vibrancy != mygo.VibrancyNone {
+				t.Fatal("auto mode enabled a system material without a supported system")
+			}
 			tt := ui.NewTester(app.View, 1180, 760)
 			if _, ok := tt.Find("Window title bar"); !ok {
 				t.Fatal("custom title bar is missing from the default shell")

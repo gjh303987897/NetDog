@@ -64,6 +64,8 @@ type App struct {
 	windowPlatform     string
 	windowButtonsTheme mygo.ThemeSource
 	windowButtonsSide  titleBarSide
+	nativeGlass        bool
+	windowVibrancy     mygo.Vibrancy
 	revealedTab        string
 	sessionTabScroll   ui.ScrollState
 
@@ -79,6 +81,9 @@ type App struct {
 	terminals       map[string]*terminal.Terminal
 	sessionConns    map[string]*sshTransport.Conn
 	themeDark       bool
+	themePlatform   string
+	themeGlass      bool
+	themePrefs      ui.Preferences
 	theme           *ui.Theme
 	colors          theme.Palette
 	store           *store.Store
@@ -1420,10 +1425,27 @@ func (a *App) persist() error {
 }
 
 func (a *App) appearance(dark bool) (*ui.Theme, theme.Palette) {
-	if a.theme == nil || a.themeDark != dark {
+	return a.appearanceWithPreferences(dark, ui.Preferences{})
+}
+
+func (a *App) appearanceWithPreferences(dark bool, prefs ui.Preferences) (*ui.Theme, theme.Palette) {
+	glass := a.glassAppearance()
+	if !glass {
+		prefs = ui.Preferences{}
+	}
+	if a.theme == nil || a.themeDark != dark || a.themePlatform != a.windowPlatform || a.themeGlass != glass || a.themePrefs != prefs {
 		a.themeDark = dark
-		a.theme = theme.For(dark)
-		a.colors = theme.Colors(dark)
+		a.themePlatform = a.windowPlatform
+		a.themeGlass = glass
+		a.themePrefs = prefs
+		a.theme = theme.ForStyle(dark, glass)
+		a.colors = theme.ColorsForStyle(dark, glass)
+		if glass {
+			a.theme = a.theme.WithPreferences(prefs)
+			if prefs.HighContrast {
+				a.colors.SidebarLine = a.theme.Border
+			}
+		}
 	}
 	return a.theme, a.colors
 }

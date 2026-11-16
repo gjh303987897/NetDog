@@ -59,6 +59,10 @@ View code may read domain models, but transport and persistence stay outside it.
   catalogs. Preserve user text, remote output and plugin-provided content.
 - Use the fixed MyGo custom title bar and keep platform window-control placement
   and reserved areas intact; see `docs/features/title-bar.md`.
+- UI style is Auto / Classic / Liquid Glass, independent of light/dark mode.
+  Auto enables glass only on macOS with native glass support; explicit glass
+  works across desktop platforms. Keep content opaque, preserve accessibility
+  fallbacks and cached themes; see `docs/features/macos-liquid-glass.md`.
 
 ## Plugin requirements
 
