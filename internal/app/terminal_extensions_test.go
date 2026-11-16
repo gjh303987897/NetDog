@@ -9,7 +9,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -117,6 +119,107 @@ func TestMarkdownPreviewInsideSessionAndPluginLifecycle(t *testing.T) {
 	}
 }
 
+func TestMarkdownCatObserverAndOriginalDisplay(t *testing.T) {
+	a := defaultPluginApp(t)
+	// Markdown works independently of the other terminal plugin.
+	a.EnablePlugin(builtin.FFmpegID, false)
+	term := extensionTerminal(t, a, "one")
+	a.watchTerminalExtensions("one", term)
+	a.Section = SectionSettings
+	a.Active = "two"
+	// Include a soft-wrapped long line and preserve the shell's raw history.
+	content := "# Auto preview\n\n" + strings.Repeat("long Markdown line ", 12) + "\n\n- Ready\n"
+	term.Feed([]byte("user@host:~$ cat \"Deploy notes.md\"\r\n" + strings.ReplaceAll(content, "\n", "\r\n") + "user@host:~$ "))
+	waitTerminalExtension(t, a, func() bool {
+		return a.extension("one").MarkdownAuto && a.extension("one").MarkdownOpen
+	})
+	a.stateMu.Lock()
+	if a.Section != SectionSettings || a.Active != "two" || a.extension("one").Markdown.Text != content {
+		t.Fatalf("observer changed focus or document: %+v", a.extension("one"))
+	}
+	if a.terminalExtensions["two"] != nil {
+		t.Fatal("automatic document crossed session boundaries")
+	}
+	a.Section, a.Active = SectionHosts, "one"
+	a.stateMu.Unlock()
+	tt := ui.NewTester(a.View, 1180, 760)
+	tt.Frame()
+	if !tt.HasText("Auto preview") || tt.HasText("Markdown file path") {
+		t.Fatal("automatic preview did not replace the terminal surface")
+	}
+	if err := tt.Click("Show original terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if a.extension("one").MarkdownOpen || a.terminals["one"] != term ||
+		!bytes.Contains(term.History(), []byte("# Auto preview")) ||
+		!bytes.Contains(term.History(), []byte(`cat "Deploy notes.md"`)) {
+		t.Fatal("switching to original changed the session or terminal history")
+	}
+	if err := tt.Click("Show rendered Markdown"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.extension("one").MarkdownOpen || !tt.HasText("Auto preview") {
+		t.Fatal("could not return to rendered document")
+	}
+	if err := tt.Click("Show original terminal"); err != nil {
+		t.Fatal(err)
+	}
+	// Seeing the same completed cat again must respect the raw-mode choice.
+	a.observeMarkdownSnapshot("one", term, term.History(), a.Plugins.DefaultEpoch(builtin.MarkdownID))
+	a.stateMu.Lock()
+	if a.extension("one").MarkdownOpen {
+		t.Fatal("observer undid user's display choice")
+	}
+	a.stateMu.Unlock()
+	term.Feed([]byte("cat second.md\r\n# Second document\r\nuser@host:~$ "))
+	waitTerminalExtension(t, a, func() bool {
+		return a.extension("one").MarkdownOpen && a.extension("one").MarkdownName == "second.md"
+	})
+	a.EnablePlugin(builtin.MarkdownID, false)
+	tt.Frame()
+	if a.extension("one").MarkdownOpen || a.extension("one").Markdown != nil {
+		t.Fatal("disabled plugin retained its automatic view")
+	}
+	// The original terminal continues accepting output after rendering/disabling.
+	term.Feed([]byte("echo alive\r\nalive\r\nuser@host:~$ "))
+	if !bytes.Contains(term.History(), []byte("alive")) {
+		t.Fatal("terminal stopped receiving output")
+	}
+}
+
+func TestMarkdownCatRealLocalShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell integration test")
+	}
+	shell, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash unavailable")
+	}
+	a := defaultPluginApp(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Deploy notes.md"), []byte(markdownFixture), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := a.terminalOptions("one")
+	options.Dir = dir
+	options.Env = append(options.Env, "PS1=netcatty-test$ ", "PROMPT_COMMAND=", "HISTFILE=/dev/null")
+	options.Command = []string{shell, "--noprofile", "--norc", "-i"}
+	term, err := terminal.New(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.terminals["one"] = term
+	a.watchTerminalExtensions("one", term)
+	waitTerminalExtension(t, a, func() bool { return bytes.Contains(term.History(), []byte("netcatty-test$ ")) })
+	term.Send([]byte("cat 'Deploy notes.md'\r"))
+	waitTerminalExtension(t, a, func() bool { return a.extension("one").MarkdownOpen })
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
+	if got := a.extension("one"); !got.MarkdownAuto || got.Markdown.Text != markdownFixture {
+		t.Fatalf("real shell cat mismatch: %+v", got)
+	}
+}
+
 func TestMarkdownLocalFilesBoundsAndCancellation(t *testing.T) {
 	a := defaultPluginApp(t)
 	dir := t.TempDir()
@@ -214,6 +317,10 @@ func TestTerminalOSCMarkdownAndFFmpegObserver(t *testing.T) {
 	if node.Children[1].Value != 0.25 {
 		t.Fatalf("terminal observer progress = %v", node.Children[1].Value)
 	}
+	term.Feed([]byte("\r\nPS D:\\st\\test> ffmpeg --version\r\nffmpeg version 9.0.2-full_build\r\nconfiguration: --enable-gpl\r\n"))
+	waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg == nil })
+	term.Feed([]byte(ffmpegFixture))
+	waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg != nil })
 	a.update(func() {
 		a.EnablePlugin(builtin.FFmpegID, false)
 		a.EnablePlugin(builtin.FFmpegID, true)
@@ -314,15 +421,18 @@ func TestDefaultPluginNativeManagement(t *testing.T) {
 
 func TestWriteDefaultPluginSnapshots(t *testing.T) {
 	for _, tc := range []struct {
-		name                               string
-		width, height                      int
-		management, narrow, chinese, split bool
+		name                                          string
+		width, height                                 int
+		management, narrow, chinese, split, automatic bool
 	}{
 		{name: "default-plugins-dark.png", width: 1180, height: 760, management: true},
 		{name: "default-plugins-zh-narrow.png", width: 860, height: 560, management: true, chinese: true},
 		{name: "terminal-plugins-dark.png", width: 1180, height: 900},
 		{name: "terminal-markdown-zh-narrow.png", width: 860, height: 560, narrow: true, chinese: true},
 		{name: "terminal-markdown-split-dark.png", width: 1180, height: 760, split: true, narrow: true},
+		{name: "terminal-markdown-cat-dark.png", width: 1180, height: 760, automatic: true, narrow: true},
+		{name: "terminal-markdown-cat-zh-narrow.png", width: 860, height: 560, automatic: true, chinese: true, narrow: true},
+		{name: "terminal-markdown-cat-split-dark.png", width: 1180, height: 760, automatic: true, split: true, narrow: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := defaultPluginApp(t)
@@ -338,6 +448,9 @@ func TestWriteDefaultPluginSnapshots(t *testing.T) {
 				term.Feed([]byte("$ ffmpeg -i demo.mp4 result.mp4\r\n"))
 				if err := a.PreviewMarkdownText("one", "README.md", markdownFixture); err != nil {
 					t.Fatal(err)
+				}
+				if tc.automatic {
+					a.extension("one").MarkdownAuto = true
 				}
 				if tc.split {
 					extensionTerminal(t, a, "two")

@@ -102,6 +102,31 @@ func TestDefaultPluginsExecuteRealWASMAndKeepUIOnlyGrants(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), "# 中文标题") {
 		t.Fatalf("Markdown WASM response: %s %v", raw, err)
 	}
+	raw, err = m.Call(builtin.MarkdownID, "terminal.snapshot", map[string]any{
+		"text": "$ cat \"中文 文档.md\"\r\n# 自动预览\r\n\r\n- 内容\r\n$ \r\n",
+	}, time.Second)
+	var preview struct {
+		Token string `json:"token"`
+		Name  string `json:"name"`
+		View  struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"view"`
+	}
+	if err != nil || json.Unmarshal(raw, &preview) != nil || preview.Token == "" ||
+		preview.Name != "中文 文档.md" || preview.View.Type != "markdown" || preview.View.Text != "# 自动预览\n\n- 内容\n" {
+		t.Fatalf("automatic cat WASM response: %s %v", raw, err)
+	}
+	for _, text := range []string{
+		"$ cat README.md\r\n# Incomplete\r\n",
+		"$ cat README.txt\r\n# Ordinary cat\r\n$ \r\n",
+		"$ cat missing.md\r\ncat: missing.md: No such file\r\n$ \r\n",
+	} {
+		raw, err = m.Call(builtin.MarkdownID, "terminal.snapshot", map[string]any{"text": text}, time.Second)
+		if err != nil || string(raw) != "null" {
+			t.Fatalf("invalid cat rendered in WASM: %s %v", raw, err)
+		}
+	}
 }
 
 func TestDefaultWASMTextTransfers(t *testing.T) {
@@ -126,6 +151,36 @@ func TestDefaultWASMTextTransfers(t *testing.T) {
 			t.Fatalf("document changed at size %d: %v", len(text), err)
 		}
 	}
+}
+
+func TestFFmpegWASMOnlyShowsActualProcessing(t *testing.T) {
+	m, err := OpenWithDefaults(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.StopAll()
+	call := func(text string, visible bool) {
+		t.Helper()
+		raw, err := m.Call(builtin.FFmpegID, "terminal.snapshot", map[string]any{
+			"session": "version-query", "text": text,
+		}, maxCallDuration)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (strings.TrimSpace(string(raw)) != "null") != visible {
+			t.Fatalf("unexpected progress visibility for %q: %s", text, raw)
+		}
+	}
+	const banner = "ffmpeg version 9.0.2-full_build\nconfiguration: --enable-gpl\n"
+	const input = "Input #0, mov:\nDuration: 00:02:00.00\n"
+	const progress = "frame=300 fps=30 time=00:00:30.00 speed=2x\n"
+	call(banner, false)
+	call(banner+input, false)
+	call(banner+input+progress, true)
+	call(banner+input+progress+banner, false)
+	// Old machine-readable progress in terminal history must also be ignored.
+	call("out_time_us=30000000\nprogress=end\n"+banner, false)
+	call(input+"video:123kB audio:1kB muxing overhead: 0.1%\n", true)
 }
 
 func TestDefaultPluginsCannotBeReplacedByPackagesOrManifests(t *testing.T) {

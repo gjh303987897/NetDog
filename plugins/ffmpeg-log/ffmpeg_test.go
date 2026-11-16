@@ -13,6 +13,62 @@ import (
 const normalLog = "ffmpeg version test\nInput #0, mov, from 'input.mp4':\n  Duration: 00:02:00.00, start: 0.000000, bitrate: 1000 kb/s\n" +
 	"\x1b[32mframe=  300 fps=30.0 q=23.0 size=    1024kB time=00:00:30.00 bitrate=279.6kbits/s speed=2.00x\x1b[0m\r"
 
+func TestFFmpegIgnoresVersionHelpAndInputMetadata(t *testing.T) {
+	const banner = "ffmpeg version 9.0.2-full_build Copyright FFmpeg developers\r\n" +
+		"built with gcc 16.0.0\r\nconfiguration: --enable-gpl --enable-version3\r\n" +
+		"libavutil 60.0.0 / 60.0.0\r\n"
+	for name, output := range map[string]string{
+		"version": "PS D:\\st\\test> ffmpeg --version\r\n" + banner,
+		"help":    banner + "Hyper fast Audio and Video encoder\nusage: ffmpeg [options] output\n",
+		"input":   banner + "Input #0, mov, from 'input.mp4':\nDuration: 00:02:00.00\nAt least one output file must be specified\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var s FFmpegState
+			s.Observe(output)
+			if s.Seen || s.View("zh-Hans") != nil {
+				t.Fatalf("informational output was recognized as encoding: %+v", s)
+			}
+			// A repeated full snapshot must not promote metadata into progress.
+			s.Observe(output)
+			if s.View("en") != nil {
+				t.Fatal("repeated informational output created a task")
+			}
+		})
+	}
+}
+
+func TestFFmpegWaitsForProgressAndKeepsInputDuration(t *testing.T) {
+	var s FFmpegState
+	s.Observe("ffmpeg version test\n")
+	s.Observe("Input #0, mov, from 'input.mp4':\nDuration: 00:02:00.00\n")
+	if s.View("en") != nil || s.Duration != 120 {
+		t.Fatalf("input metadata should be retained without displaying a task: %+v", s)
+	}
+	s.Observe("frame=300 fps=30 time=00:00:30.00 speed=2x\n")
+	if !s.Seen || s.View("en").Children[1].Value != 0.25 {
+		t.Fatalf("real progress lost the input duration: %+v", s)
+	}
+}
+
+func TestFFmpegVersionAfterPreviousJobClearsTask(t *testing.T) {
+	for name, previous := range map[string]string{
+		"normal":  normalLog + "video:123kB audio:1kB muxing overhead: 0.1%\n",
+		"machine": "frame=300\nout_time_us=30000000\nprogress=end\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var s FFmpegState
+			s.Observe(previous)
+			if s.View("en") == nil {
+				t.Fatal("previous real task was not recognized")
+			}
+			s.Observe(previous + "ffmpeg version 9.0.2-full_build\nconfiguration: --enable-gpl\n")
+			if s.Seen || s.Done || s.Failed || s.View("en") != nil {
+				t.Fatalf("previous task leaked into a version query: %+v", s)
+			}
+		})
+	}
+}
+
 func TestFFmpegNormalStatsAndNativeProgress(t *testing.T) {
 	var s FFmpegState
 	s.Observe(normalLog)

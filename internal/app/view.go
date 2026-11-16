@@ -983,16 +983,25 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			}
 			if a.defaultPluginActive(builtin.MarkdownID) {
 				label := a.T("Preview Markdown in %s", session.Title)
+				buttonText := a.T("Markdown")
+				if extra := a.terminalExtensions[id]; extra != nil && extra.MarkdownAuto && !extra.MarkdownOpen {
+					label = a.T("Show rendered Markdown")
+					buttonText = label
+				}
 				clicked := false
 				if compact {
 					clicked = ui.ButtonBase(c).Label(label).Tooltip(a.T("Markdown")).Size(26, 26).Radius(4).Children(func() {
 						ui.Icon(c, iconFile).FontSize(14)
 					}).Clicked()
 				} else {
-					clicked = ui.Button(c, a.T("Markdown")).Label(label).Clicked()
+					clicked = ui.Button(c, buttonText).Label(label).Clicked()
 				}
 				if clicked {
-					a.extension(id).MarkdownOpen = true
+					extra := a.extension(id)
+					if extra.MarkdownOpen {
+						extra.MarkdownAuto = false
+					}
+					extra.MarkdownOpen = true
 				}
 			}
 			if compact {
@@ -1015,6 +1024,10 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 		})
 		ui.Divider(c).Background(c.Theme().Border)
 		a.terminalExtensionViews(c, id, compact)
+		if extra := a.terminalExtensions[id]; extra != nil && extra.MarkdownAuto && extra.MarkdownOpen &&
+			extra.Markdown != nil && a.defaultPluginActive(builtin.MarkdownID) {
+			return
+		}
 		term := a.terminals[session.ID]
 		if term == nil {
 			ui.Column(c).Fill().Center().Children(func() {

@@ -48,4 +48,21 @@ func TestDefaultWASMContentDeadlines(t *testing.T) {
 		t.Fatalf("maximum document changed: %v", err)
 	}
 	t.Logf("256 KiB Markdown: %v", time.Since(start))
+	start = time.Now()
+	raw, err = m.Call(builtin.MarkdownID, "terminal.snapshot", map[string]any{
+		"text": "$ cat max.md\r\n" + text + "$ \r\n",
+	}, maxCallDuration)
+	if err != nil {
+		t.Fatalf("maximum cat snapshot failed: %v", err)
+	}
+	var preview struct {
+		View struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"view"`
+	}
+	if err := json.Unmarshal(raw, &preview); err != nil || preview.View.Type != "markdown" || preview.View.Text != text {
+		t.Fatalf("maximum cat document changed: %v", err)
+	}
+	t.Logf("256 KiB automatic cat: %v", time.Since(start))
 }

@@ -82,6 +82,7 @@ type FFmpegState struct {
 	Seen, Done, Failed                 bool
 	Duration, Time, Speed              float64
 	Frame, FPS, Size, Bitrate, Quality string
+	input                              bool
 }
 
 func seconds(text string) float64 {
@@ -120,28 +121,31 @@ func (s *FFmpegState) Observe(text string) {
 		text = ansi.ReplaceAllString(text, "")
 	}
 	lines := strings.FieldsFunc(text, func(r rune) bool { return r == '\r' || r == '\n' })
-	// Start at the newest explicit invocation/input, ignoring older jobs.
+	// A banner or input header starts a new candidate, not an encoding task.
+	// Version/help commands and input inspection print these without progress.
 	start := 0
 	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "ffmpeg version ") || strings.HasPrefix(strings.TrimSpace(line), "Input #0,") {
-			*s = FFmpegState{Seen: true}
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "ffmpeg version ") || strings.HasPrefix(line, "Input #0,") {
+			*s = FFmpegState{input: strings.HasPrefix(line, "Input #0,")}
 			start = i
 		}
 	}
 	// Machine-readable reports print frame/fps before out_time and progress.
-	// Recognize the complete snapshot before parsing those preceding metrics.
-	machine := strings.Contains(text, "out_time_us=") || strings.Contains(text, "out_time_ms=") ||
-		strings.Contains(text, "progress=continue") || strings.Contains(text, "progress=end")
-	if machine {
-		s.Seen = true
+	// Recognize the current candidate before parsing those preceding metrics.
+	// Older jobs' progress must not turn a later version banner into a task.
+	for _, line := range lines[start:] {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "out_time_us=") || strings.HasPrefix(line, "out_time_ms=") ||
+			line == "progress=continue" || line == "progress=end" {
+			s.Seen = true
+			break
+		}
 	}
 	fullReport := latestFullReport(lines, start)
 	for i, line := range lines[start:] {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "Input #0,") {
-			s.Seen = true
-		}
-		if s.Seen && strings.Contains(line, "Duration:") {
+		if (s.input || s.Seen) && strings.Contains(line, "Duration:") {
 			if match := duration.FindStringSubmatch(line); len(match) == 2 {
 				s.Duration = seconds(match[1])
 			}
@@ -159,7 +163,8 @@ func (s *FFmpegState) Observe(text string) {
 				}
 			}
 		}
-		if strings.HasPrefix(line, "out_time_us=") || line == "progress=continue" || line == "progress=end" {
+		finished := strings.HasPrefix(line, "video:") && strings.Contains(line, "muxing overhead:")
+		if finished {
 			s.Seen = true
 		}
 		if !s.Seen {
@@ -194,7 +199,7 @@ func (s *FFmpegState) Observe(text string) {
 				s.Size = fmt.Sprintf("%.1f MiB", number(value)/(1<<20))
 			}
 		}
-		if line == "progress=end" || strings.HasPrefix(line, "video:") && strings.Contains(line, "muxing overhead:") {
+		if line == "progress=end" || finished {
 			s.Done = true
 		}
 		if line == "progress=continue" {

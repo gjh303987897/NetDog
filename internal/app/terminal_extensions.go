@@ -31,6 +31,8 @@ type terminalExtension struct {
 	MarkdownPath    string
 	MarkdownName    string
 	Markdown        *pluginNode
+	MarkdownAuto    bool
+	markdownToken   string
 	Error           string
 	Loading         bool
 	loadVersion     uint64
@@ -65,7 +67,7 @@ func decodeExtensionView(raw []byte) (*pluginNode, error) {
 }
 
 // The public MyGo terminal keeps PTY ownership. Observe bounded history snapshots
-// without intercepting keystrokes, removing logs or spawning another FFmpeg.
+// without intercepting keystrokes, removing logs or rerunning user commands.
 func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 	if a.Plugins == nil || !a.Plugins.HasDefaults() {
 		return
@@ -86,6 +88,8 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 		var last []byte
 		lastLocale := ""
 		var lastEpoch uint64
+		var lastMarkdown []byte
+		var markdownEpoch uint64
 		for {
 			select {
 			case <-stop:
@@ -94,11 +98,38 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 			case <-term.Done():
 				return
 			}
-			if !manager.DefaultActive(builtin.FFmpegID) {
+			ffmpegActive := manager.DefaultActive(builtin.FFmpegID)
+			markdownActive := manager.DefaultActive(builtin.MarkdownID)
+			if !ffmpegActive && !markdownActive {
 				last = nil
+				lastMarkdown = nil
 				continue
 			}
 			history := term.History()
+			if markdownActive {
+				markdownHistory := history
+				if len(markdownHistory) > builtin.MaxText+(64<<10) {
+					markdownHistory = markdownHistory[len(markdownHistory)-(builtin.MaxText+(64<<10)):]
+					for len(markdownHistory) > 0 && !utf8.RuneStart(markdownHistory[0]) {
+						markdownHistory = markdownHistory[1:]
+					}
+				}
+				epoch := manager.DefaultEpoch(builtin.MarkdownID)
+				// Restarting a plugin establishes a new baseline, so enabling it
+				// does not reopen a cat that ran while it was disabled.
+				restarted := markdownEpoch != 0 && markdownEpoch != epoch
+				if !restarted && (!bytes.Equal(markdownHistory, lastMarkdown) || markdownEpoch != epoch) {
+					a.observeMarkdownSnapshot(id, term, markdownHistory, epoch)
+				}
+				lastMarkdown = bytes.Clone(markdownHistory)
+				markdownEpoch = epoch
+			} else {
+				lastMarkdown = nil
+			}
+			if !ffmpegActive {
+				last = nil
+				continue
+			}
 			if len(history) > 64<<10 {
 				history = history[len(history)-(64<<10):]
 			}
@@ -128,6 +159,53 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 	}()
 }
 
+func (a *App) observeMarkdownSnapshot(id string, term *terminal.Terminal, history []byte, epoch uint64) {
+	a.stateMu.Lock()
+	manager := a.Plugins
+	extra := a.terminalExtensions[id]
+	var version uint64
+	if extra != nil {
+		version = extra.loadVersion
+	}
+	a.stateMu.Unlock()
+	if extra == nil || manager == nil {
+		return
+	}
+	raw, err := manager.Call(builtin.MarkdownID, "terminal.snapshot", map[string]any{"text": string(history)}, 5*time.Second)
+	if err != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return
+	}
+	var result struct {
+		Token string          `json:"token"`
+		Name  string          `json:"name"`
+		View  json.RawMessage `json:"view"`
+	}
+	if json.Unmarshal(raw, &result) != nil || result.Token == "" {
+		return
+	}
+	node, err := decodeExtensionView(result.View)
+	if err != nil || node == nil {
+		return
+	}
+	a.update(func() {
+		current := a.terminalExtensions[id]
+		if a.terminals[id] != term || a.Plugins != manager || current != extra ||
+			current.loadVersion != version || current.markdownToken == result.Token ||
+			!manager.DefaultActive(builtin.MarkdownID) || manager.DefaultEpoch(builtin.MarkdownID) != epoch {
+			return
+		}
+		if current.cancel != nil {
+			current.cancel()
+		}
+		current.loadVersion++
+		current.markdownToken = result.Token
+		current.MarkdownAuto, current.MarkdownOpen = true, true
+		current.MarkdownName, current.Markdown = result.Name, node
+		current.Loading, current.Error = false, ""
+		// Background sessions may update their previews without taking focus.
+	})
+}
+
 func (a *App) closeTerminalExtensions(id string) {
 	if extra := a.terminalExtensions[id]; extra != nil {
 		if extra.stop != nil {
@@ -153,6 +231,8 @@ func (a *App) clearDefaultPluginViews(pluginID string) {
 			extra.loadVersion++
 			extra.MarkdownOpen = false
 			extra.Markdown = nil
+			extra.MarkdownAuto = false
+			extra.markdownToken = ""
 			extra.Loading = false
 		}
 	}
@@ -191,6 +271,7 @@ func (a *App) previewMarkdownText(id, name, text string) error {
 	extra.loadVersion++
 	extra.MarkdownOpen, extra.Loading, extra.Error = true, false, ""
 	extra.MarkdownName, extra.Markdown = name, node
+	extra.MarkdownAuto = false
 	a.Section = SectionHosts
 	a.Active = id
 	a.refresh()
@@ -229,6 +310,7 @@ func (a *App) openMarkdownFile(id, file string) {
 	extra.loadVersion++
 	version := extra.loadVersion
 	extra.MarkdownOpen, extra.Loading, extra.Error = true, true, ""
+	extra.MarkdownAuto = false
 	extra.MarkdownPath = file
 	base := ""
 	if term := a.terminals[id]; term != nil {
@@ -373,7 +455,13 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 	if !extra.MarkdownOpen || !a.defaultPluginActive(builtin.MarkdownID) {
 		return
 	}
-	ui.Column(c.Key("markdown-" + id)).FillWidth().MaxHeightPercent(55).Shrink(1).Gap(6).Padding(10).Background(c.Theme().Surface).Children(func() {
+	panel := ui.Column(c.Key("markdown-" + id)).FillWidth().Gap(6).Padding(10).Background(c.Theme().Surface)
+	if extra.MarkdownAuto {
+		panel.Grow(1)
+	} else {
+		panel.MaxHeightPercent(55).Shrink(1)
+	}
+	panel.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			title := "markdown-preview"
 			if compact {
@@ -381,12 +469,14 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 			}
 			ui.Text(c, title).Bold().SingleLine().Shrink(1)
 			if extra.MarkdownName != "" {
-				ui.Text(c, extra.MarkdownName).FontSize(11).Grow(1).SingleLine()
+				ui.Text(c, extra.MarkdownName).FontSize(11).Grow(1).Shrink(1).SingleLine()
 			} else {
 				ui.Spacer(c)
 			}
 			closePreview := false
-			if compact {
+			if extra.MarkdownAuto {
+				closePreview = ui.Button(c, a.T("Show original terminal")).Clicked()
+			} else if compact {
 				closePreview = ui.ButtonBase(c).Label(a.T("Close preview")).Tooltip(a.T("Close preview")).Size(26, 26).Radius(4).Children(func() {
 					ui.Icon(c, iconClose).FontSize(12)
 				}).Clicked()
@@ -402,6 +492,12 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 				extra.Loading = false
 			}
 		})
+		if extra.MarkdownAuto {
+			ui.Scroll(c).Label(a.T("Markdown document")).Fill().Children(func() {
+				a.pluginViewNode(c, builtin.MarkdownID, extra.Markdown, 0)
+			})
+			return
+		}
 		ui.Row(c).Gap(8).Children(func() {
 			ui.TextInput(c, &extra.MarkdownPath).Label(a.T("Markdown file path")).Placeholder(a.T("Markdown file path")).Grow(1)
 			if session, ok := a.session(id); ok && session.Local {
