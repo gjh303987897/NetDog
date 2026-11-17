@@ -39,6 +39,7 @@ type State struct {
 	Selected                                   map[string]bool
 	Hidden, Busy                               bool
 	PreviewDisabled                            bool
+	LogPreviewHead                             bool
 	Sort                                       domain.FileSort
 	Clipboard                                  int
 }
@@ -74,6 +75,7 @@ type previewRequest struct {
 	sequence uint64
 	hidden   bool
 	order    domain.FileSort
+	logHead  bool
 }
 type previewResult struct {
 	content  *Preview
@@ -96,6 +98,7 @@ type Session struct {
 	done            chan struct{}
 	state           atomic.Pointer[State]
 	previewDisabled atomic.Bool
+	logPreviewHead  atomic.Bool
 	readMu          sync.Mutex
 	unread          []byte
 }
@@ -148,6 +151,14 @@ func (s *Session) Refresh() {
 func (s *Session) SetPreviewEnabled(enabled bool) {
 	disabled := !enabled
 	if s.previewDisabled.Swap(disabled) != disabled {
+		s.Refresh()
+	}
+}
+
+// SetLogPreviewTail switches between a bounded prefix and suffix of logs.
+func (s *Session) SetLogPreviewTail(tail bool) {
+	head := !tail
+	if s.logPreviewHead.Swap(head) != head {
 		s.Refresh()
 	}
 }
@@ -305,6 +316,7 @@ func (s *Session) loop() {
 			m.cols, m.rows = size[0], size[1]
 		case <-s.refresh:
 			m.PreviewDisabled = s.previewDisabled.Load()
+			m.LogPreviewHead = s.logPreviewHead.Load()
 			m.Notice = s.text(m.noticeKey, m.noticeArgs...)
 			m.previewEntry = domain.FileEntry{}
 			s.requestPreview(m)
@@ -456,7 +468,7 @@ func (s *Session) requestPreview(m *model) {
 	m.previewCancel = cancel
 	m.previewEntry, m.previewHidden, m.previewSort = entry, m.Hidden, m.Sort
 	m.PreviewContent = &Preview{Kind: PreviewLoading, Path: entry.Path, Name: entry.Name}
-	request := previewRequest{ctx: ctx, fs: m.fs, path: entry.Path, sequence: m.previewSequence, hidden: m.Hidden, order: m.Sort}
+	request := previewRequest{ctx: ctx, fs: m.fs, path: entry.Path, sequence: m.previewSequence, hidden: m.Hidden, order: m.Sort, logHead: m.LogPreviewHead}
 	select {
 	case <-s.preview:
 	default:
@@ -482,7 +494,7 @@ func (s *Session) previewLoop() {
 				}
 			case <-timer.C:
 			}
-			content, err := request.fs.loadPreview(request.ctx, request.path, request.hidden, request.order)
+			content, err := request.fs.loadPreviewMode(request.ctx, request.path, request.hidden, request.order, request.logHead)
 			if request.ctx.Err() != nil && s.ctx.Err() != nil {
 				return
 			}

@@ -13,23 +13,41 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 	preview := pane.session.CurrentPreview()
 	if preview != pane.preview {
 		pane.preview, pane.previewBitmap = preview, nil
+		pane.previewUI.load(preview)
 		if preview != nil && preview.Kind == filemanager.PreviewImage && preview.Image != nil {
 			pane.previewBitmap = ui.NewBitmap(preview.Image)
 		}
 	}
-	ui.Column(c.Key("file-manager-preview")).Fill().MinWidth(0).MinHeight(0).Clip().
+	// The split owns the viewport size. Intrinsic table column widths must
+	// scroll inside it instead of widening the entire terminal workspace.
+	ui.Column(c.Key("file-manager-preview")).Absolute().Left(0).Right(0).Top(0).Bottom(0).MinWidth(0).MinHeight(0).Clip().
 		Label(a.T("File preview")).Role(ui.RoleGroup).Background(c.Theme().Surface).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(4).Children(func() {
-			ui.Text(c, a.T("Preview")).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Text(c, a.T("Preview")).Grow(1).FontSize(11).TextColor(c.Theme().TextMuted)
+				if ui.Button(c, "↻").Label(a.T("Refresh preview")).Tooltip(a.T("Refresh preview")).Clicked() {
+					pane.session.Refresh()
+				}
+			})
 			if preview != nil {
 				ui.Text(c, preview.Name).FontSize(14).Bold().SingleLine().Tooltip(preview.Path)
 				if preview.Kind == filemanager.PreviewImage {
 					ui.Text(c, a.T("%s image · %d × %d pixels", strings.ToUpper(preview.Format), preview.Width, preview.Height)).
 						FontSize(11).TextColor(c.Theme().TextMuted)
 				}
+				if preview.Kind == filemanager.PreviewArchive {
+					ui.Text(c, a.T("%s archive · %d entries shown", strings.ToUpper(preview.Format), len(preview.Archive))).
+						FontSize(11).TextColor(c.Theme().TextMuted)
+				}
+				if preview.Kind != filemanager.PreviewLoading {
+					a.filePreviewControls(c, pane, preview)
+				}
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
+		if preview != nil && preview.Warning != "" {
+			ui.Text(c, a.T(preview.Warning)).FillWidth().Padding(10).FontSize(11).TextColor(c.Theme().TextMuted)
+		}
 		switch {
 		case preview == nil:
 			ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
@@ -49,6 +67,15 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 			ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
 				ui.Text(c, a.T(preview.Message)).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
+		case preview.Kind == filemanager.PreviewJSON || preview.Kind == filemanager.PreviewJSONLines:
+			a.filePreviewJSON(c, preview, &pane.previewUI)
+		case preview.Kind == filemanager.PreviewTable:
+			a.filePreviewTable(c, preview, &pane.previewUI)
+		case preview.Kind == filemanager.PreviewArchive:
+			a.filePreviewArchive(c, preview, &pane.previewUI)
+		case preview.Kind == filemanager.PreviewLog ||
+			(preview.Kind == filemanager.PreviewText && pane.previewUI.code != nil && pane.previewUI.code.Buffer.Language() != nil):
+			a.filePreviewEditor(c, preview, &pane.previewUI, false)
 		default:
 			ui.Scroll(c.Key("file-preview-scroll-" + preview.Path)).Grow(1).FillWidth().MinHeight(0).Children(func() {
 				ui.Column(c).FillWidth().Padding(16).Children(func() {
@@ -61,13 +88,22 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 					}
 				})
 			})
-			if preview.Truncated {
-				message := "Only the first 256 KiB are shown."
-				if preview.Kind == filemanager.PreviewDirectory {
-					message = "Only the first 200 directory entries are shown."
+		}
+		if preview != nil && preview.Truncated {
+			message := "Only the first 256 KiB are shown."
+			switch preview.Kind {
+			case filemanager.PreviewDirectory:
+				message = "Only the first 200 directory entries are shown."
+			case filemanager.PreviewLog:
+				if preview.Tail {
+					message = "Showing the end of the log (up to 256 KiB)."
 				}
-				ui.Text(c, a.T(message)).FillWidth().Padding(10).FontSize(11).TextColor(c.Theme().TextMuted)
+			case filemanager.PreviewJSONLines, filemanager.PreviewTable:
+				message = "Preview is limited to 200 records and 256 KiB."
+			case filemanager.PreviewArchive:
+				message = "Archive preview is limited to 500 entries and bounded directory reads."
 			}
+			ui.Text(c, a.T(message)).FillWidth().Padding(10).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
 	})
 }

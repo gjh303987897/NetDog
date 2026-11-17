@@ -25,6 +25,7 @@ type fileManagerPane struct {
 	preview        *filemanager.Preview
 	previewBitmap  *ui.Bitmap
 	markdown       markdown.Options
+	previewUI      filePreviewState
 }
 
 func (a *App) canOpenFileManager(id string) bool {
@@ -164,6 +165,7 @@ func (a *App) SetFilePreviewEnabled(enabled bool) error {
 		if !enabled {
 			pane.preview, pane.previewBitmap = nil, nil
 			pane.markdown = markdown.Options{WrapCode: true}
+			pane.previewUI = filePreviewState{}
 		}
 	}
 	err := a.persist()

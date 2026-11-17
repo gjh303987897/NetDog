@@ -37,6 +37,11 @@ const (
 	PreviewText        PreviewKind = "text"
 	PreviewMarkdown    PreviewKind = "markdown"
 	PreviewImage       PreviewKind = "image"
+	PreviewJSON        PreviewKind = "json"
+	PreviewJSONLines   PreviewKind = "json-lines"
+	PreviewLog         PreviewKind = "log"
+	PreviewTable       PreviewKind = "table"
+	PreviewArchive     PreviewKind = "archive"
 	PreviewUnavailable PreviewKind = "unavailable"
 )
 
@@ -50,6 +55,12 @@ type Preview struct {
 	Width, Height int
 	Format        string
 	Truncated     bool
+	Warning       string
+	Formatted     string
+	JSON          []*JSONNode
+	Table         *PreviewTableData
+	Archive       []ArchiveEntry
+	Tail          bool
 }
 
 func (f *FS) readPreview(ctx context.Context, name string, limit int64) ([]byte, bool, error) {
@@ -101,6 +112,10 @@ func (f *FS) previewText(ctx context.Context, name string) (string, bool, error)
 }
 
 func (f *FS) loadPreview(ctx context.Context, name string, hidden bool, order domain.FileSort) (*Preview, error) {
+	return f.loadPreviewMode(ctx, name, hidden, order, false)
+}
+
+func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, order domain.FileSort, logHead bool) (*Preview, error) {
 	p := &Preview{Path: name, Name: f.Base(name), Kind: PreviewUnavailable}
 	if err := ctx.Err(); err != nil {
 		return p, err
@@ -129,6 +144,22 @@ func (f *FS) loadPreview(ctx context.Context, name string, hidden bool, order do
 		return p, nil
 	}
 	ext := strings.ToLower(path.Ext(name))
+	if format := archiveFormat(name); format != "" {
+		return f.archivePreview(ctx, p, info.Size(), format)
+	}
+	if isLogFile(name) {
+		p.Kind, p.Tail = PreviewLog, !logHead
+		text, truncated, err := f.logPreviewText(ctx, name, info.Size(), !logHead)
+		if err != nil {
+			if ctx.Err() != nil {
+				return p, ctx.Err()
+			}
+			p.Kind, p.Message = PreviewUnavailable, "No text preview. Press Enter to open with the default application."
+			return p, nil
+		}
+		p.Text, p.Truncated = text, truncated
+		return p, nil
+	}
 	switch ext {
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff":
 		if info.Size() > ImagePreviewLimit {
@@ -188,6 +219,15 @@ func (f *FS) loadPreview(ctx context.Context, name string, hidden bool, order do
 		switch ext {
 		case ".md", ".markdown", ".mdown", ".mkd":
 			p.Kind = PreviewMarkdown
+		case ".json", ".webmanifest":
+			p.Kind = PreviewJSON
+			p.parseJSON(false)
+		case ".jsonl", ".ndjson":
+			p.Kind = PreviewJSONLines
+			p.parseJSON(true)
+		case ".csv", ".tsv":
+			p.Kind = PreviewTable
+			p.parseTable(ext == ".tsv")
 		}
 		return p, nil
 	}
