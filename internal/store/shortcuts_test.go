@@ -24,6 +24,7 @@ func TestShortcutSettingsRoundTripAndLegacyCompatibility(t *testing.T) {
 	state.Settings.Shortcuts = map[domain.ShortcutAction]domain.Shortcut{
 		domain.ShortcutMonitor:     {Key: "P", Ctrl: true, Alt: true},
 		domain.ShortcutFileManager: {},
+		domain.ShortcutClosePane:   {Key: "F7"},
 	}
 	state.OpenTabs = []domain.Session{{ID: "a", Local: true}, {ID: "b", RootID: "a", Local: true}}
 	root := &domain.Pane{SessionID: "a"}

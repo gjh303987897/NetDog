@@ -43,6 +43,25 @@ func TestShortcutDefaultsAndValidation(t *testing.T) {
 	}
 }
 
+func TestClosePaneShortcutDefaultsAndExistingOverrides(t *testing.T) {
+	for _, platform := range []string{"linux", "windows", "darwin"} {
+		want := Shortcut{Key: "W", Shift: true, Ctrl: platform != "darwin", Super: platform == "darwin"}
+		if got := DefaultShortcuts(platform)[ShortcutClosePane]; got != want {
+			t.Fatalf("%s: close shortcut = %+v, want %+v", platform, got, want)
+		}
+		// A pre-existing user binding keeps priority when a new default is added.
+		overrides := map[ShortcutAction]Shortcut{ShortcutMonitor: want}
+		effective := EffectiveShortcuts(overrides, platform)
+		if effective[ShortcutMonitor] != want || effective[ShortcutClosePane].Key != "" {
+			t.Fatal("new close default took over an existing user binding")
+		}
+		conflicts := ConflictingShortcuts(overrides, platform, ShortcutMonitor, want)
+		if len(conflicts) != 1 || conflicts[0].Action != ShortcutClosePane {
+			t.Fatal("the inactive close default is missing from conflict detection")
+		}
+	}
+}
+
 func TestShortcutOverridesPreserveDisabledAndFutureActions(t *testing.T) {
 	settings := NormalizeSettings(Settings{Shortcuts: map[ShortcutAction]Shortcut{
 		ShortcutMonitor:     {Key: "p", Ctrl: true, Alt: true},

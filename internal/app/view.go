@@ -1032,6 +1032,13 @@ func (a *App) sessionTabs(c *ui.Context) {
 						extra.MarkdownOpen = true
 					}
 					m.Separator()
+					closePane := m.Item(a.T(shortcutLabel(domain.ShortcutClosePane)))
+					if mods, key := shortcutKey(a.shortcuts()[domain.ShortcutClosePane]); key != ui.KeyUnknown {
+						closePane.Shortcut(mods, key)
+					}
+					if closePane.Chosen() {
+						a.closePane(target)
+					}
 					if m.Item(a.T("Close tab")).Chosen() {
 						a.CloseSession(session.ID)
 					}

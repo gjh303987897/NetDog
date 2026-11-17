@@ -12,6 +12,7 @@ const (
 	ShortcutMonitor     ShortcutAction = "toggle-monitor"
 	ShortcutFileManager ShortcutAction = "toggle-file-manager"
 	ShortcutNewTerminal ShortcutAction = "new-terminal"
+	ShortcutClosePane   ShortcutAction = "close-pane"
 	ShortcutSplitLeft   ShortcutAction = "split-left"
 	ShortcutSplitRight  ShortcutAction = "split-right"
 	ShortcutSplitUp     ShortcutAction = "split-up"
@@ -46,6 +47,7 @@ func ShortcutDefinitions() []ShortcutDefinition {
 		{ShortcutMonitor, "Toggle system monitor"},
 		{ShortcutFileManager, "Toggle file manager"},
 		{ShortcutNewTerminal, "New local terminal"},
+		{ShortcutClosePane, "Close current terminal"},
 		{ShortcutSplitLeft, "Split left"},
 		{ShortcutSplitRight, "Split right"},
 		{ShortcutSplitUp, "Split up"},
@@ -82,6 +84,8 @@ func DefaultShortcuts(platform string) map[ShortcutAction]Shortcut {
 			binding.Key = "E"
 		case ShortcutNewTerminal:
 			binding.Key, binding.Shift = "N", false
+		case ShortcutClosePane:
+			binding.Key = "W"
 		case ShortcutSidebar:
 			binding.Key = "B"
 		case ShortcutSplitLeft, ShortcutFocusLeft, ShortcutSwapLeft:

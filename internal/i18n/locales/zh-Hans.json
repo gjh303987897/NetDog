@@ -305,6 +305,7 @@
   "New forward": "新转发",
   "New key": "新密钥",
   "New local terminal": "新建本地终端",
+  "Close current terminal": "关闭当前终端/分屏",
   "New snippet": "新命令片段",
   "No file selected": "尚未选择文件",
   "No hosts found": "未找到主机",

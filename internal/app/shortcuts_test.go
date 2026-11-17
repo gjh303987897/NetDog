@@ -604,6 +604,7 @@ func TestCustomSidebarShortcutAndAIInputScope(t *testing.T) {
 	}
 	pressShortcut(tt, a.shortcuts()[domain.ShortcutMonitor])
 	pressShortcut(tt, a.shortcuts()[domain.ShortcutSplitRight])
+	pressShortcut(tt, a.shortcuts()[domain.ShortcutClosePane])
 	tt.Type("my prompt")
 	if a.monitorOpen || len(a.Sessions) != 1 || a.aiPrompt != "my prompt" {
 		t.Fatal("terminal actions intercepted the AI input")

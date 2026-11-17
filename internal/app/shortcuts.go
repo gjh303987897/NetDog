@@ -158,6 +158,8 @@ func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
 		a.ToggleMonitor()
 	case domain.ShortcutFileManager:
 		a.toggleFileManager(a.Active)
+	case domain.ShortcutClosePane:
+		a.closePane(a.Active)
 	default:
 		direction := map[domain.ShortcutAction]domain.PaneDirection{
 			domain.ShortcutSplitLeft: domain.PaneLeft, domain.ShortcutFocusLeft: domain.PaneLeft,
