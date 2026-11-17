@@ -245,14 +245,15 @@ func (a *App) shortcutConflict(action domain.ShortcutAction, binding domain.Shor
 	if normalized.Key == "" {
 		return i18n.Message{}
 	}
-	if domain.ReservedShortcut(normalized, a.windowPlatform) {
-		return i18n.M("This key combination is reserved by the system or an application menu.")
+	if label := domain.ReservedShortcutLabel(normalized, a.windowPlatform); label != "" {
+		return i18n.M("%s is reserved for %s.", a.shortcutText(normalized), a.T(label))
 	}
-	bindings := a.shortcuts()
-	for _, definition := range domain.ShortcutDefinitions() {
-		if definition.Action != action && bindings[definition.Action] == normalized {
-			return i18n.M("This shortcut is already assigned to %s.", a.T(definition.Label))
-		}
+	var labels []string
+	for _, conflict := range domain.ConflictingShortcuts(a.Settings.Shortcuts, a.windowPlatform, action, normalized) {
+		labels = append(labels, a.T(conflict.Label))
+	}
+	if len(labels) != 0 {
+		return i18n.M("This shortcut is already assigned to %s.", strings.Join(labels, " / "))
 	}
 	return i18n.Message{}
 }

@@ -77,3 +77,35 @@ func TestSwappedLayoutAndShortcutRoundTrip(t *testing.T) {
 		t.Fatal("swap changed sessions, proportions or shortcut overrides on disk")
 	}
 }
+
+func TestShortcutConflictsRemainInspectableAfterLoad(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := State{Settings: domain.DefaultSettings()}
+	state.Settings.Shortcuts = map[domain.ShortcutAction]domain.Shortcut{
+		domain.ShortcutMonitor:     {Key: "F8"},
+		domain.ShortcutFileManager: {Key: "F8"},
+		domain.ShortcutSidebar:     {},
+	}
+	if err := s.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	loaded, found, err := s.Load()
+	if err != nil || !found {
+		t.Fatalf("load: found=%v err=%v", found, err)
+	}
+	if !reflect.DeepEqual(loaded.Settings.Shortcuts, state.Settings.Shortcuts) {
+		t.Fatal("loading silently removed a conflicting or disabled binding")
+	}
+	conflicts := domain.ConflictingShortcuts(loaded.Settings.Shortcuts, "linux",
+		domain.ShortcutMonitor, domain.Shortcut{Key: "F8"})
+	if len(conflicts) != 1 || conflicts[0].Action != domain.ShortcutFileManager {
+		t.Fatalf("loaded conflict cannot be identified: %+v", conflicts)
+	}
+	effective := domain.EffectiveShortcuts(loaded.Settings.Shortcuts, "linux")
+	if effective[domain.ShortcutMonitor].Key != "F8" || effective[domain.ShortcutFileManager].Key != "" {
+		t.Fatal("conflicting keys can dispatch more than one action")
+	}
+}

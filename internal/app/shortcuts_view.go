@@ -31,7 +31,8 @@ func (a *App) shortcutsPage(c *ui.Context, colors theme.Palette) {
 			ui.Text(c, a.T("Terminal actions use the focused pane. Split, focus or swap panes in any direction to arrange your workspace.")).
 				FontSize(12).TextColor(c.Theme().TextMuted)
 			ui.Divider(c).Background(c.Theme().Border)
-			bindings := a.shortcuts()
+			bindings := domain.ConfiguredShortcuts(a.Settings.Shortcuts, a.windowPlatform)
+			effective := a.shortcuts()
 			for _, definition := range domain.ShortcutDefinitions() {
 				action, label := definition.Action, a.T(definition.Label)
 				ui.Column(c.Key("shortcut-row-" + string(action))).FillWidth().Gap(8).Children(func() {
@@ -54,6 +55,12 @@ func (a *App) shortcutsPage(c *ui.Context, colors theme.Palette) {
 					})
 					if !a.shortcutEdit.Open && !a.shortcutError.Empty() && a.shortcutErrorAction == action {
 						ui.Text(c, a.shortcutError.Text(a.Locale())).FontSize(12).TextColor(c.Theme().Danger)
+					} else if conflict := a.shortcutConflict(action, bindings[action]); !conflict.Empty() {
+						ui.Text(c, conflict.Text(a.Locale())).FontSize(12).TextColor(c.Theme().Danger)
+					}
+					if bindings[action].Key != "" && effective[action].Key == "" {
+						ui.Text(c, a.T("This shortcut is inactive until its conflict is resolved.")).
+							FontSize(12).TextColor(c.Theme().Danger)
 					}
 				})
 			}
@@ -77,6 +84,9 @@ func (a *App) shortcutEditorView(c *ui.Context) {
 		ui.Column(c).Width(420).Gap(14).Children(func() {
 			ui.Text(c, a.T("Edit shortcut")).FontSize(20).Bold()
 			ui.Text(c, a.T(shortcutLabel(editor.Action))).Bold()
+			ui.Text(c, a.T("Current shortcut: %s", a.shortcutText(
+				domain.ConfiguredShortcuts(a.Settings.Shortcuts, a.windowPlatform)[editor.Action]))).
+				FontSize(12).TextColor(c.Theme().TextMuted)
 			ui.Text(c, a.T("Press your key combination. Escape cancels; Backspace or Delete clears it.")).
 				FontSize(12).TextColor(c.Theme().TextMuted)
 			text := a.T("Press a shortcut…")
@@ -126,7 +136,11 @@ func (a *App) recordShortcut(ev ui.InputEvent) bool {
 	if ev.Kind != ui.InputKeyDown {
 		if ev.Kind == ui.InputCommand {
 			a.shortcutEdit.Recorded = false
-			a.shortcutError = i18n.M("This key combination is reserved by the system or an application menu.")
+			if label := shortcutCommandLabel(ev.Text); label != "" {
+				a.shortcutError = i18n.M("This key combination is reserved for %s.", a.T(label))
+			} else {
+				a.shortcutError = i18n.M("This key combination is reserved by the system or an application menu.")
+			}
 		}
 		return ev.Kind == ui.InputText || ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand
 	}
@@ -158,10 +172,7 @@ func (a *App) recordShortcut(ev ui.InputEvent) bool {
 		Key: name, Ctrl: ev.Mods&ui.Ctrl != 0, Alt: ev.Mods&ui.Alt != 0,
 		Shift: ev.Mods&ui.Shift != 0, Super: ev.Mods&ui.Super != 0,
 	}
-	if domain.ReservedShortcut(binding, a.windowPlatform) {
-		a.shortcutEdit.Recorded = false
-		a.shortcutError = i18n.M("This key combination is reserved by the system or an application menu.")
-	} else if normalized, valid := domain.NormalizeShortcut(binding); valid {
+	if normalized, valid := domain.NormalizeShortcut(binding); valid {
 		a.shortcutEdit.Binding, a.shortcutEdit.Recorded = normalized, true
 		a.shortcutError = i18n.Message{}
 	} else {
@@ -169,4 +180,28 @@ func (a *App) recordShortcut(ev ui.InputEvent) bool {
 		a.shortcutError = i18n.M("Use Ctrl, Alt, Command or Super with a key, or use F1–F12.")
 	}
 	return true
+}
+
+// Native edit menus can deliver a command instead of the original key event.
+// Keep the operation identifiable even when the platform omits its key codes.
+func shortcutCommandLabel(command string) string {
+	switch command {
+	case "copy":
+		return "Copy"
+	case "cut":
+		return "Cut"
+	case "paste":
+		return "Paste"
+	case "pasteAndMatchStyle":
+		return "Paste and match style"
+	case "selectAll":
+		return "Select all"
+	case "undo":
+		return "Undo"
+	case "redo":
+		return "Redo"
+	case "delete":
+		return "Delete"
+	}
+	return ""
 }

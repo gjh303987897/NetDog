@@ -153,6 +153,165 @@ func TestShortcutResetConflictAndSaveFailure(t *testing.T) {
 	}
 }
 
+func TestShortcutConflictNamesEveryConfigurableAction(t *testing.T) {
+	for _, platform := range []string{"linux", "windows", "darwin"} {
+		for _, language := range []string{domain.LanguageEnglish, domain.LanguageChinese} {
+			a := New()
+			a.WindowOptions(platform)
+			a.Settings.Language = language
+			for _, definition := range domain.ShortcutDefinitions() {
+				for _, custom := range []bool{false, true} {
+					a.Settings.Shortcuts = nil
+					binding := a.shortcuts()[definition.Action]
+					if custom {
+						binding = domain.Shortcut{Key: "F8"}
+						if !a.setShortcut(definition.Action, binding, false) {
+							t.Fatal("custom binding was rejected")
+						}
+					}
+					edited := domain.ShortcutMonitor
+					if definition.Action == edited {
+						edited = domain.ShortcutFileManager
+					}
+					want := a.T("This shortcut is already assigned to %s.", a.T(definition.Label))
+					if got := a.shortcutConflict(edited, binding).Text(a.Locale()); got != want {
+						t.Fatalf("%s %s %s custom=%v: conflict = %q, want %q",
+							platform, language, definition.Action, custom, got, want)
+					}
+					if a.setShortcut(edited, binding, false) {
+						t.Fatal("a duplicate binding was saved")
+					}
+					if !a.shortcutConflict(definition.Action, binding).Empty() {
+						t.Fatal("an action conflicts with itself")
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestShortcutReservedConflictShowsOperationAndClears(t *testing.T) {
+	for _, tc := range []struct {
+		platform string
+		language string
+		binding  domain.Shortcut
+		label    string
+	}{
+		{"linux", domain.LanguageEnglish, domain.Shortcut{Key: "F4", Alt: true}, "Close window"},
+		{"windows", domain.LanguageChinese, domain.Shortcut{Key: "F4", Alt: true}, "Close window"},
+		{"darwin", domain.LanguageEnglish, domain.Shortcut{Key: "C", Super: true}, "Copy"},
+		{"darwin", domain.LanguageChinese, domain.Shortcut{Key: "Z", Super: true, Shift: true}, "Redo"},
+	} {
+		t.Run(tc.platform+"/"+tc.label, func(t *testing.T) {
+			a := New()
+			a.WindowOptions(tc.platform)
+			a.Settings.Language = tc.language
+			a.Section, a.settingsShortcuts = SectionSettings, true
+			tt := ui.NewTester(a.View, 1000, 760)
+			if err := tt.Click(a.T("Edit shortcut for %s", a.T("Toggle system monitor"))); err != nil {
+				t.Fatal(err)
+			}
+			original := a.shortcuts()[domain.ShortcutMonitor]
+			if !tt.HasText(a.T("Current shortcut: %s", a.shortcutText(original))) {
+				t.Fatal("editor does not identify the current binding")
+			}
+			pressShortcut(tt, tc.binding)
+			message := a.T("%s is reserved for %s.", a.shortcutText(tc.binding), a.T(tc.label))
+			if !tt.HasText(message) || !tt.HasText(a.shortcutText(tc.binding)) {
+				t.Fatal("reserved conflict does not identify the combination and operation")
+			}
+			if save, ok := tt.Access(a.T("Save shortcut")); !ok || !save.Disabled {
+				t.Fatal("reserved binding can be saved")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if !a.shortcutEdit.Open || a.shortcuts()[domain.ShortcutMonitor] != original {
+				t.Fatal("Enter saved a reserved binding")
+			}
+			tt.Key(0, ui.KeyF7)
+			if tt.HasText(message) {
+				t.Fatal("conflict remained after recording a free combination")
+			}
+			if err := tt.Click(a.T("Save shortcut")); err != nil {
+				t.Fatal(err)
+			}
+			if a.shortcutEdit.Open || a.shortcuts()[domain.ShortcutMonitor].Key != "F7" {
+				t.Fatal("valid custom binding was not saved")
+			}
+		})
+	}
+}
+
+func TestShortcutNativeMenuCommandConflictNames(t *testing.T) {
+	a := New()
+	a.Section, a.settingsShortcuts = SectionSettings, true
+	tt := ui.NewTester(a.View, 1000, 760)
+	if err := tt.Click("Edit shortcut for Toggle system monitor"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ command, label string }{
+		{"copy", "Copy"}, {"cut", "Cut"}, {"paste", "Paste"},
+		{"pasteAndMatchStyle", "Paste and match style"}, {"selectAll", "Select all"},
+		{"undo", "Undo"}, {"redo", "Redo"}, {"delete", "Delete"},
+	} {
+		tt.Key(0, ui.KeyF8)
+		if !a.recordShortcut(ui.InputEvent{Kind: ui.InputCommand, Text: tc.command}) {
+			t.Fatal("native menu command was not consumed")
+		}
+		tt.Frame()
+		if !tt.HasText(a.T("This key combination is reserved for %s.", a.T(tc.label))) {
+			t.Fatalf("%s command has no named conflict", tc.command)
+		}
+		if save, ok := tt.Access("Save shortcut"); !ok || !save.Disabled {
+			t.Fatal("native menu command left the previous recording saveable")
+		}
+	}
+}
+
+func TestShortcutInactiveConflictIsVisibleAndRepairable(t *testing.T) {
+	a := New()
+	a.WindowOptions("linux")
+	a.Section, a.settingsShortcuts = SectionSettings, true
+	a.Settings.Shortcuts = map[domain.ShortcutAction]domain.Shortcut{
+		domain.ShortcutMonitor:     {Key: "F8"},
+		domain.ShortcutFileManager: {Key: "F8"},
+	}
+	tt := ui.NewTester(a.View, 1000, 760)
+	for _, message := range []string{
+		"This shortcut is already assigned to Toggle system monitor.",
+		"This shortcut is already assigned to Toggle file manager.",
+		"This shortcut is inactive until its conflict is resolved.",
+	} {
+		if !tt.HasText(message) {
+			t.Fatalf("loaded conflict is hidden: %s", message)
+		}
+	}
+	if a.shortcuts()[domain.ShortcutFileManager].Key != "" {
+		t.Fatal("inactive duplicate is dispatched")
+	}
+	if err := tt.Click("Edit shortcut for Toggle file manager"); err != nil {
+		t.Fatal(err)
+	}
+	if a.shortcutEdit.Binding.Key != "F8" || !tt.HasText("Current shortcut: F8") {
+		t.Fatal("editor lost the inactive binding")
+	}
+	tt.Key(0, ui.KeyF9)
+	if err := tt.Click("Save shortcut"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("This shortcut is inactive until its conflict is resolved.") ||
+		a.shortcuts()[domain.ShortcutMonitor].Key != "F8" ||
+		a.shortcuts()[domain.ShortcutFileManager].Key != "F9" {
+		t.Fatal("editing an inactive binding did not resolve its conflict")
+	}
+	// A third action must also see conflicts that dispatch filtering hides.
+	a.Settings.Shortcuts[domain.ShortcutFileManager] = domain.Shortcut{Key: "F8"}
+	got := a.shortcutConflict(domain.ShortcutNewTerminal, domain.Shortcut{Key: "F8"}).Text(a.Locale())
+	want := "This shortcut is already assigned to Toggle system monitor / Toggle file manager."
+	if got != want {
+		t.Fatalf("multiple conflicts = %q, want %q", got, want)
+	}
+}
+
 func TestShortcutRecorderKeyboardSaveAndTabNavigation(t *testing.T) {
 	a := New()
 	a.WindowOptions("linux")

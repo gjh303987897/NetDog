@@ -149,27 +149,92 @@ func NormalizeShortcutOverrides(overrides map[ShortcutAction]Shortcut) map[Short
 	return result
 }
 
-// ReservedShortcut covers commands taken by the app's native menus or window
-// system before MyGo's terminal shortcuts can receive them.
-func ReservedShortcut(binding Shortcut, platform string) bool {
+// ReservedShortcutLabel identifies commands taken by the app's native menus or
+// window system before MyGo's terminal shortcuts can receive them. Labels are
+// source messages; the app translates them when displaying a conflict.
+func ReservedShortcutLabel(binding Shortcut, platform string) string {
+	binding, valid := NormalizeShortcut(binding)
+	if !valid || binding.Key == "" {
+		return ""
+	}
 	if binding.Alt && !binding.Ctrl && !binding.Super && binding.Key == "F4" {
-		return true
+		return "Close window"
 	}
 	if platform == "darwin" && binding.Super && !binding.Ctrl {
 		switch binding.Key {
 		case "C", "X", "A", "Q":
-			return !binding.Shift && !binding.Alt
+			if !binding.Shift && !binding.Alt {
+				return map[string]string{"C": "Copy", "X": "Cut", "A": "Select all", "Q": "Quit"}[binding.Key]
+			}
 		case "V":
-			return binding.Shift == binding.Alt
+			if binding.Shift == binding.Alt {
+				if binding.Shift {
+					return "Paste and match style"
+				}
+				return "Paste"
+			}
 		case "Z":
-			return !binding.Alt
-		case "W", "H", "M":
-			return !binding.Shift
+			if !binding.Alt {
+				if binding.Shift {
+					return "Redo"
+				}
+				return "Undo"
+			}
+		case "W":
+			if !binding.Shift {
+				return "Close window"
+			}
+		case "H":
+			if !binding.Shift {
+				if binding.Alt {
+					return "Hide other applications"
+				}
+				return "Hide application"
+			}
+		case "M":
+			if !binding.Shift {
+				return "Minimize window"
+			}
 		case "Tab":
-			return true
+			return "Switch applications"
 		}
 	}
-	return false
+	return ""
+}
+
+func ReservedShortcut(binding Shortcut, platform string) bool {
+	return ReservedShortcutLabel(binding, platform) != ""
+}
+
+// ConfiguredShortcuts includes requested bindings even when duplicates or
+// reserved keys keep them inactive at dispatch time. Editors must validate this
+// configuration, not the filtered effective map, so no hidden assignment can
+// unexpectedly reactivate after another action is changed.
+func ConfiguredShortcuts(overrides map[ShortcutAction]Shortcut, platform string) map[ShortcutAction]Shortcut {
+	result := DefaultShortcuts(platform)
+	for action, binding := range NormalizeShortcutOverrides(overrides) {
+		if KnownShortcutAction(action) {
+			result[action] = binding
+		}
+	}
+	return result
+}
+
+// ConflictingShortcuts returns all other actions requesting the same binding,
+// in definition order. An action's own binding and disabled actions are ignored.
+func ConflictingShortcuts(overrides map[ShortcutAction]Shortcut, platform string, action ShortcutAction, binding Shortcut) []ShortcutDefinition {
+	binding, valid := NormalizeShortcut(binding)
+	if !valid || binding.Key == "" {
+		return nil
+	}
+	configured := ConfiguredShortcuts(overrides, platform)
+	var conflicts []ShortcutDefinition
+	for _, definition := range ShortcutDefinitions() {
+		if definition.Action != action && configured[definition.Action] == binding {
+			conflicts = append(conflicts, definition)
+		}
+	}
+	return conflicts
 }
 
 // EffectiveShortcuts gives explicit overrides priority over defaults. Damaged

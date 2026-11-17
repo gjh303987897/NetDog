@@ -110,3 +110,72 @@ func TestNativeMenuShortcutsCannotBecomeUnreachableBindings(t *testing.T) {
 		}
 	}
 }
+
+func TestShortcutConflictsIncludeInactiveAndDefaultBindings(t *testing.T) {
+	binding := Shortcut{Key: "E", Ctrl: true, Shift: true}
+	overrides := map[ShortcutAction]Shortcut{
+		ShortcutMonitor:   binding,
+		ShortcutSplitLeft: binding,
+		ShortcutSidebar:   {},
+		"future-action":   binding,
+	}
+	configured := ConfiguredShortcuts(overrides, "linux")
+	effective := EffectiveShortcuts(overrides, "linux")
+	if configured[ShortcutFileManager] != binding || effective[ShortcutFileManager].Key != "" ||
+		configured[ShortcutSplitLeft] != binding || effective[ShortcutSplitLeft].Key != "" {
+		t.Fatal("configured bindings lost the default or inactive duplicate")
+	}
+	got := ConflictingShortcuts(overrides, "linux", ShortcutMonitor, Shortcut{Key: " e ", Ctrl: true, Shift: true})
+	want := []ShortcutDefinition{
+		{ShortcutFileManager, "Toggle file manager"},
+		{ShortcutSplitLeft, "Split left"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("conflicts = %+v, want %+v", got, want)
+	}
+	for _, binding := range []Shortcut{{}, {Key: "F8"}, {Key: "invalid"}} {
+		if got := ConflictingShortcuts(overrides, "linux", ShortcutMonitor, binding); len(got) != 0 {
+			t.Fatalf("empty, unused or invalid binding has conflicts: %+v", got)
+		}
+	}
+	configured[ShortcutMonitor] = Shortcut{Key: "F7"}
+	if overrides[ShortcutMonitor] != binding || len(overrides) != 4 {
+		t.Fatal("conflict inspection changed persisted settings")
+	}
+	if got := ConflictingShortcuts(nil, "linux", ShortcutMonitor, DefaultShortcuts("linux")[ShortcutMonitor]); len(got) != 0 {
+		t.Fatal("an action conflicts with its own binding")
+	}
+}
+
+func TestReservedShortcutConflictNames(t *testing.T) {
+	for _, tc := range []struct {
+		platform string
+		binding  Shortcut
+		want     string
+	}{
+		{"windows", Shortcut{Key: "F4", Alt: true}, "Close window"},
+		{"linux", Shortcut{Key: "F4", Alt: true}, "Close window"},
+		{"darwin", Shortcut{Key: " c ", Super: true}, "Copy"},
+		{"darwin", Shortcut{Key: "X", Super: true}, "Cut"},
+		{"darwin", Shortcut{Key: "A", Super: true}, "Select all"},
+		{"darwin", Shortcut{Key: "Q", Super: true}, "Quit"},
+		{"darwin", Shortcut{Key: "V", Super: true}, "Paste"},
+		{"darwin", Shortcut{Key: "V", Super: true, Alt: true, Shift: true}, "Paste and match style"},
+		{"darwin", Shortcut{Key: "Z", Super: true}, "Undo"},
+		{"darwin", Shortcut{Key: "Z", Super: true, Shift: true}, "Redo"},
+		{"darwin", Shortcut{Key: "W", Super: true}, "Close window"},
+		{"darwin", Shortcut{Key: "H", Super: true}, "Hide application"},
+		{"darwin", Shortcut{Key: "H", Super: true, Alt: true}, "Hide other applications"},
+		{"darwin", Shortcut{Key: "M", Super: true}, "Minimize window"},
+		{"darwin", Shortcut{Key: "Tab", Super: true}, "Switch applications"},
+		{"darwin", Shortcut{Key: "Tab", Super: true, Shift: true}, "Switch applications"},
+		{"darwin", Shortcut{Key: "C", Super: true, Shift: true}, ""},
+		{"linux", Shortcut{Key: "C", Ctrl: true}, ""},
+		{"windows", Shortcut{Key: "F4", Ctrl: true, Alt: true}, ""},
+		{"darwin", Shortcut{}, ""},
+	} {
+		if got := ReservedShortcutLabel(tc.binding, tc.platform); got != tc.want {
+			t.Errorf("%s %+v: reserved label = %q, want %q", tc.platform, tc.binding, got, tc.want)
+		}
+	}
+}
