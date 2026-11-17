@@ -154,6 +154,7 @@ type App struct {
 	pluginFilter          int
 	pluginDetailsID       string
 	terminalExtensions    map[string]*terminalExtension
+	fileManagers          map[string]*fileManagerPane
 	pluginMarkdownOptions markdown.Options
 }
 
@@ -175,6 +176,7 @@ func New() *App {
 		monitorData:        make(map[string]monitorState),
 		pluginViews:        make(map[string]*pluginView),
 		terminalExtensions: make(map[string]*terminalExtension),
+		fileManagers:       make(map[string]*fileManagerPane),
 	}
 }
 
@@ -555,6 +557,7 @@ func (a *App) CloseSession(id string) {
 }
 
 func (a *App) closeTerminal(id string) {
+	a.closeFileManager(id)
 	a.closeTerminalExtensions(id)
 	a.stopMonitor(id)
 	delete(a.monitorData, id)
@@ -585,6 +588,9 @@ func (a *App) CloseAll() {
 	a.StopAllPortForwards()
 	a.StopAutoSync()
 	a.StopBridge()
+	for id := range a.fileManagers {
+		a.closeFileManager(id)
+	}
 	if a.Plugins != nil {
 		a.Plugins.StopAll()
 	}
@@ -1495,6 +1501,10 @@ func (a *App) View(c *ui.Context) {
 	a.language.Store(&language)
 	if c.Shortcut(a.sidebarShortcutModifiers(), ui.KeyB) && !c.ShortcutRepeated() {
 		_ = a.ToggleSidebar()
+	}
+	if a.Section == SectionHosts && !a.sftpOpen && !a.hostEditor &&
+		c.Shortcut(a.sidebarShortcutModifiers(), ui.KeyE) && !c.ShortcutRepeated() {
+		a.toggleFileManager(a.Active)
 	}
 	a.reconcileMonitor()
 	a.shell(c)

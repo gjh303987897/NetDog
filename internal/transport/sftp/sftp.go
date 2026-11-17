@@ -130,6 +130,32 @@ func (c *Client) MkdirAll(remotePath string) error {
 	return c.sftp.MkdirAll(remotePath)
 }
 
+// File manager operations use protocol requests, never shell commands.
+func (c *Client) Stat(name string) (os.FileInfo, error)  { return c.sftp.Stat(name) }
+func (c *Client) Lstat(name string) (os.FileInfo, error) { return c.sftp.Lstat(name) }
+func (c *Client) RealPath(name string) (string, error)   { return c.sftp.RealPath(name) }
+func (c *Client) Mkdir(name string) error                { return c.sftp.Mkdir(name) }
+func (c *Client) Rename(old, name string) error          { return c.sftp.Rename(old, name) }
+func (c *Client) Remove(name string, directory bool) error {
+	if directory {
+		return c.sftp.RemoveDirectory(name)
+	}
+	return c.sftp.Remove(name)
+}
+func (c *Client) Open(name string) (io.ReadCloser, error) { return c.sftp.Open(name) }
+func (c *Client) CreateExclusive(name string, mode os.FileMode) (io.WriteCloser, error) {
+	file, err := c.sftp.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY)
+	if err != nil {
+		return nil, err
+	}
+	if err := file.Chmod(mode.Perm()); err != nil {
+		_ = file.Close()
+		_ = c.sftp.Remove(name)
+		return nil, err
+	}
+	return file, nil
+}
+
 // OpenUpload opens a remote file for writing at offset.
 func (c *Client) OpenUpload(remotePath string, offset int64) (io.WriteCloser, error) {
 	flags := os.O_WRONLY | os.O_CREATE

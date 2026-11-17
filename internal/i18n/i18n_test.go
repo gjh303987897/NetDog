@@ -92,6 +92,11 @@ func TestLiteralMessageCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources = append(sources, "../../main.go")
+	fileManagerSources, err := filepath.Glob("../filemanager/*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources = append(sources, fileManagerSources...)
 	for _, file := range sources {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
@@ -107,10 +112,20 @@ func TestLiteralMessageCoverage(t *testing.T) {
 				return true
 			}
 			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || (selector.Sel.Name != "T" && selector.Sel.Name != "M") {
+			managerNotice := ok && strings.Contains(file, "filemanager") && selector.Sel.Name == "notice"
+			if !ok || (selector.Sel.Name != "T" && selector.Sel.Name != "M" &&
+				!(strings.Contains(file, "filemanager") && (selector.Sel.Name == "text" || selector.Sel.Name == "label")) &&
+				!managerNotice) {
 				return true
 			}
-			literal, ok := call.Args[0].(*ast.BasicLit)
+			arg := 0
+			if managerNotice {
+				arg = 1
+			}
+			if len(call.Args) <= arg {
+				return true
+			}
+			literal, ok := call.Args[arg].(*ast.BasicLit)
 			if !ok || literal.Kind != token.STRING {
 				return true
 			}

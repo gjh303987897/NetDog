@@ -996,6 +996,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 					})
 				})
 				tab.ContextMenu(func(m *ui.Menu) {
+					a.fileManagerMenu(m, a.fileManagerTabTarget(session.ID))
 					if m.Item(a.T("Split right")).Chosen() {
 						a.SplitSession(session.ID, domain.SplitVertical)
 					}
@@ -1126,6 +1127,9 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
+		if a.fileManagerView(c, id, autoFocus) {
+			return
+		}
 		a.terminalExtensionViews(c, id, compact)
 		if extra := a.terminalExtensions[id]; extra != nil && extra.MarkdownAuto && extra.MarkdownOpen &&
 			extra.Markdown != nil && a.defaultPluginActive(builtin.MarkdownID) {

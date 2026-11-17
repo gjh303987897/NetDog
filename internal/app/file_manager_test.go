@@ -1,0 +1,267 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"image/png"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/testutil/sshtest"
+	sftptransport "netcatty/internal/transport/sftp"
+	sshtransport "netcatty/internal/transport/ssh"
+)
+
+type fileManagerTestConn struct {
+	reader *io.PipeReader
+	writer *io.PipeWriter
+	mu     sync.Mutex
+	sent   string
+}
+
+func (p *fileManagerTestConn) Read(b []byte) (int, error) { return p.reader.Read(b) }
+func (p *fileManagerTestConn) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sent += string(b)
+	return len(b), nil
+}
+func (p *fileManagerTestConn) Close() error {
+	_ = p.writer.Close()
+	return p.reader.Close()
+}
+func testFileManagerApp(t *testing.T, directory string) (*App, *fileManagerTestConn) {
+	t.Helper()
+	a := New()
+	a.Sessions = []domain.Session{{ID: "local-files", Title: "Local files", Local: true, Status: domain.SessionConnected}}
+	a.Active = "local-files"
+	reader, writer := io.Pipe()
+	conn := &fileManagerTestConn{reader: reader, writer: writer}
+	options := a.terminalOptions(a.Active)
+	options.Conn = conn
+	term, err := terminal.New(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.terminals[a.Active] = term
+	t.Cleanup(a.CloseAll)
+	go func() {
+		uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(directory)}).String()
+		_, _ = writer.Write([]byte("\x1b]7;" + uri + "\aoriginal shell history\r\n"))
+	}()
+	deadline := time.Now().Add(3 * time.Second)
+	for term.Dir() != directory && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if term.Dir() != directory {
+		t.Fatal("test terminal did not receive its working directory")
+	}
+	return a, conn
+}
+func waitManager(t *testing.T, a *App, id string) *fileManagerPane {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		a.stateMu.Lock()
+		pane := a.fileManagers[id]
+		a.stateMu.Unlock()
+		if pane != nil {
+			state := pane.session.Snapshot()
+			if !state.Busy && state.Path != "" {
+				return pane
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("file manager did not become ready")
+	return nil
+}
+
+func TestFileManagerShortcutPreservesShellAndFocus(t *testing.T) {
+	for _, platform := range []string{"linux", "windows", "darwin"} {
+		t.Run(platform, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte("# notes"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			a, conn := testFileManagerApp(t, dir)
+			a.WindowOptions(platform)
+			id, original := a.Active, a.terminals[a.Active]
+			tt := ui.NewTester(a.View, 1180, 760)
+			tt.Frame()
+			tt.Key(a.sidebarShortcutModifiers(), ui.KeyE)
+			pane := waitManager(t, a, id)
+			tt.Frame()
+			if _, ok := tt.Find("File manager"); !ok {
+				t.Fatal("file manager is not visible")
+			}
+			tt.KeyRepeat(a.sidebarShortcutModifiers(), ui.KeyE)
+			if a.fileManagers[id] != pane {
+				t.Fatal("key repeat closed the file manager")
+			}
+			if err := a.SetLanguage(domain.LanguageChinese); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			deadline := time.Now().Add(3 * time.Second)
+			for !strings.Contains(pane.terminal.Text(), "文件管理器") && time.Now().Before(deadline) {
+				time.Sleep(5 * time.Millisecond)
+				tt.Frame()
+			}
+			if !strings.Contains(pane.terminal.Text(), "文件管理器") || a.fileManagers[id] != pane {
+				t.Fatal("language switch did not update the existing file manager")
+			}
+			tt.Key(a.sidebarShortcutModifiers(), ui.KeyE)
+			tt.Frame()
+			if a.terminals[id] != original || !strings.Contains(original.Text(), "original shell history") {
+				t.Fatal("file manager replaced or cleared the shell")
+			}
+			tt.Type("shell-input")
+			conn.mu.Lock()
+			sent := conn.sent
+			conn.mu.Unlock()
+			if !strings.Contains(sent, "shell-input") {
+				t.Fatalf("shell input focus was not restored: %q", sent)
+			}
+		})
+	}
+}
+
+func TestFileManagerMenuAndQuit(t *testing.T) {
+	a, _ := testFileManagerApp(t, t.TempDir())
+	tt := ui.NewTester(a.View, 1180, 760)
+	tt.Frame()
+	if err := tt.RightClick("Local files"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Open file manager"); err != nil {
+		t.Fatal(err)
+	}
+	pane := waitManager(t, a, a.Active)
+	tt.Frame()
+	tt.Type("q")
+	select {
+	case <-pane.session.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("q did not close the file manager")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		a.stateMu.Lock()
+		closed := len(a.fileManagers) == 0
+		a.stateMu.Unlock()
+		if closed {
+			tt.Frame()
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("closed file manager was not detached")
+}
+
+func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
+	target := sshtest.Start(t, "file-target", nil)
+	jump := sshtest.Start(t, "file-jump", map[string]string{
+		"files.internal:22": net.JoinHostPort(target.Host.Hostname, strconv.Itoa(target.Host.Port)),
+	})
+	host := target.Host
+	host.Hostname, host.Port, host.JumpHostID = "files.internal", 22, jump.Host.ID
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client, err := sftptransport.DialRouteWithApproval(ctx, []domain.Host{jump.Host, host}, "", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Write("/final-target.txt", []byte("final target")); err != nil {
+		t.Fatal(err)
+	}
+	_ = client.Close()
+	conn, err := sshtransport.DialRouteWithApproval(ctx, []domain.Host{jump.Host, host}, "", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New()
+	a.Settings.VerifyHostKeys = false
+	a.Sessions = []domain.Session{{ID: "remote", HostID: host.ID, Title: "Remote files", Status: domain.SessionConnected}}
+	a.Active = "remote"
+	a.openConnection("remote", conn)
+	t.Cleanup(a.CloseAll)
+	// Editing the vault to a different server must not redirect this tab.
+	changed := host
+	changed.Hostname, changed.Port = "127.0.0.1", 1
+	a.Hosts = []domain.Host{jump.Host, changed}
+	a.openFileManager("remote")
+	pane := waitManager(t, a, "remote")
+	state := pane.session.Snapshot()
+	if len(state.Entries) != 1 || state.Entries[0].Name != "final-target.txt" {
+		t.Fatalf("wrong SSH target: %+v", state)
+	}
+	a.CloseSession("remote")
+	select {
+	case <-pane.session.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("closing the tab left the file connection running")
+	}
+}
+
+func TestFileManagerUnsupportedTransportAndSplitTarget(t *testing.T) {
+	a := New()
+	a.Sessions = []domain.Session{{ID: "serial", Status: domain.SessionConnected}}
+	if a.canOpenFileManager("serial") {
+		t.Fatal("serial session was treated as a filesystem")
+	}
+	a.Sessions = append(a.Sessions, domain.Session{ID: "root"}, domain.Session{ID: "child", RootID: "root"})
+	a.Active = "child"
+	if a.fileManagerTabTarget("root") != "child" {
+		t.Fatal("tab menu ignored the focused split pane")
+	}
+}
+
+func TestFileManagerSnapshots(t *testing.T) {
+	for _, language := range []string{domain.LanguageEnglish, domain.LanguageChinese} {
+		dir := t.TempDir()
+		_ = os.Mkdir(filepath.Join(dir, "projects"), 0o755)
+		_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("# Netcatty\n\nA terminal file manager.\n\nLocal files and SSH / SFTP.\n"), 0o600)
+		_ = os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("Tasks\n- Browse files\n- Connect through a jump host\n"), 0o600)
+		a, _ := testFileManagerApp(t, dir)
+		a.Settings.Language = language
+		a.ApplyLanguage()
+		a.Dark = language == domain.LanguageEnglish
+		a.openFileManager(a.Active)
+		pane := waitManager(t, a, a.Active)
+		_, _ = pane.session.Write([]byte("G"))
+		deadline := time.Now().Add(3 * time.Second)
+		for !strings.Contains(pane.session.Snapshot().Preview, "# Netcatty") && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		if !strings.Contains(pane.session.Snapshot().Preview, "# Netcatty") {
+			t.Fatal("file preview did not load")
+		}
+		tt := ui.NewTesterWith(a.View, 1180, 760, ui.TesterOptions{Dark: a.Dark})
+		for range 3 {
+			tt.Frame()
+			time.Sleep(10 * time.Millisecond)
+		}
+		name := fmt.Sprintf("testdata/file-manager-%s.png", language)
+		file, err := os.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(file, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+		_ = file.Close()
+	}
+}

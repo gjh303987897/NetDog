@@ -1,6 +1,6 @@
 # 原生迁移状态与发布验收
 
-更新日期：2026-11-16
+更新日期：2026-11-17
 
 ## 技术栈状态
 
@@ -32,6 +32,7 @@ Node.js、npm 和前端构建不属于当前工具链。
 | Mosh、ET | `internal/transport/external` | 命令构造与依赖缺失测试；需系统客户端 |
 | 分屏、比例调整和恢复 | `internal/domain/pane.go`、`internal/app/view.go` | 拖拽、键盘、比例持久化、旧布局兼容和损坏布局回退测试 |
 | SFTP、传输队列、目录传输和转发 | `internal/transport/sftp`、`internal/app/transfers.go`、`portforward.go` | 内存 SFTP 服务器与本地 SSH 转发测试 |
+| 终端内文件管理器 | `internal/filemanager`、`internal/app/file_manager*.go`、`internal/domain/file.go` | 本地文件操作、实际 SSH 跳板 SFTP、三平台快捷键/菜单与焦点恢复、删除确认和外部打开副本测试；见 [文件管理器说明](file-manager.md) |
 | 凭据加密和旧密文迁移 | `internal/store/secrets.go`、`legacy*.go` | 加密存储、导入和迁移测试 |
 | Gist 同步、三方合并、历史恢复 | `internal/app/sync*.go`、`internal/sync` | 客户端、合并和历史存储测试 |
 | AI 流式输出和终端写入审批 | `internal/ai`、`internal/app/agent.go` | SSE 解析与工具测试；真实对话需端到端验收 |

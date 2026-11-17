@@ -1,0 +1,615 @@
+package filemanager
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"netcatty/internal/domain"
+)
+
+type Options struct {
+	Connect   func(context.Context) (*FS, error)
+	Directory string
+	Title     string
+	CacheDir  string
+	Translate func(string, ...any) string
+	Open      func(string) error
+	Upload    func(context.Context, *FS, string) error
+	Download  func(context.Context, *FS, []string) error
+	OnExit    func()
+}
+
+// State is an immutable snapshot; no UI or terminal objects enter this model.
+type State struct {
+	Path, Title, Filter, Notice, Prompt, Input string
+	Entries, Parent                            []domain.FileEntry
+	Preview                                    string
+	Cursor                                     int
+	Selected                                   map[string]bool
+	Hidden, Busy                               bool
+	Sort                                       domain.FileSort
+	Clipboard                                  int
+}
+
+type model struct {
+	State
+	fs                  *FS
+	all                 []domain.FileEntry
+	clipboard           []string
+	cut                 bool
+	cols, rows, offset  int
+	previewSequence     uint64
+	pending, inputBytes string
+	pasting             bool
+	previousFilter      string
+	help                bool
+	noticeKey           string
+	noticeArgs          []any
+}
+
+type result struct {
+	apply func(*model)
+	err   error
+}
+type previewRequest struct {
+	fs       *FS
+	path     string
+	sequence uint64
+}
+type previewResult struct {
+	text     string
+	sequence uint64
+}
+
+// Session is a virtual terminal connection. A single loop owns interaction
+// state; filesystem jobs run outside it, and screen updates are coalesced.
+type Session struct {
+	options  Options
+	ctx      context.Context
+	cancel   context.CancelFunc
+	input    chan []byte
+	sizes    chan [2]int
+	refresh  chan struct{}
+	results  chan result
+	preview  chan previewRequest
+	previews chan previewResult
+	frames   chan []byte
+	done     chan struct{}
+	state    atomic.Pointer[State]
+	readMu   sync.Mutex
+	unread   []byte
+}
+
+func New(options Options) *Session {
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Session{
+		options: options, ctx: ctx, cancel: cancel,
+		input: make(chan []byte, 64), sizes: make(chan [2]int, 1),
+		refresh: make(chan struct{}, 1),
+		results: make(chan result, 8), preview: make(chan previewRequest, 1),
+		previews: make(chan previewResult, 1), frames: make(chan []byte, 1),
+		done: make(chan struct{}),
+	}
+	go s.previewLoop()
+	go s.loop()
+	return s
+}
+
+func (s *Session) text(source string, args ...any) string {
+	if s.options.Translate != nil {
+		return s.options.Translate(source, args...)
+	}
+	return fmt.Sprintf(source, args...)
+}
+
+func (s *Session) label(source string) string {
+	if s.options.Translate != nil {
+		return s.options.Translate(source)
+	}
+	return source
+}
+
+func (s *Session) notice(m *model, key string, args ...any) {
+	m.noticeKey, m.noticeArgs = key, args
+	m.Notice = s.text(key, args...)
+}
+
+// Refresh redraws translated labels and the current preview.
+func (s *Session) Refresh() {
+	select {
+	case s.refresh <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Session) Snapshot() State {
+	state := s.state.Load()
+	if state == nil {
+		return State{Busy: true}
+	}
+	copy := *state
+	copy.Entries = slices.Clone(state.Entries)
+	copy.Parent = slices.Clone(state.Parent)
+	copy.Selected = make(map[string]bool, len(state.Selected))
+	for name, selected := range state.Selected {
+		copy.Selected[name] = selected
+	}
+	return copy
+}
+func (s *Session) Done() <-chan struct{} { return s.done }
+func (s *Session) Close() error {
+	s.cancel()
+	return nil
+}
+func (s *Session) Read(p []byte) (int, error) {
+	s.readMu.Lock()
+	defer s.readMu.Unlock()
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if len(s.unread) == 0 {
+		select {
+		case s.unread = <-s.frames:
+			if s.unread == nil {
+				return 0, io.EOF
+			}
+		case <-s.ctx.Done():
+			return 0, io.EOF
+		}
+	}
+	n := copy(p, s.unread)
+	s.unread = s.unread[n:]
+	return n, nil
+}
+func (s *Session) Write(p []byte) (int, error) {
+	// Terminal paste is bounded, too. Never let a clipboard allocate unbounded
+	// input or block the UI while a remote directory is loading.
+	if len(p) > 64<<10 {
+		return 0, fmt.Errorf("file manager input is too large")
+	}
+	select {
+	case <-s.ctx.Done():
+		return 0, io.ErrClosedPipe
+	default:
+	}
+	select {
+	case s.input <- slices.Clone(p):
+		return len(p), nil
+	case <-s.ctx.Done():
+		return 0, io.ErrClosedPipe
+	default:
+		return 0, fmt.Errorf("file manager input queue is full")
+	}
+}
+func (s *Session) Resize(cols, rows int) error {
+	size := [2]int{max(1, min(cols, 500)), max(1, min(rows, 200))}
+	select {
+	case <-s.sizes:
+	default:
+	}
+	select {
+	case s.sizes <- size:
+	default:
+	}
+	return nil
+}
+
+func (s *Session) loop() {
+	m := &model{State: State{Title: s.options.Title, Selected: map[string]bool{}}, cols: 80, rows: 24}
+	defer close(s.done)
+	defer close(s.frames)
+	defer func() {
+		if m.fs != nil {
+			_ = m.fs.Close()
+		}
+		if s.options.OnExit != nil {
+			s.options.OnExit()
+		}
+	}()
+	s.job(m, func(ctx context.Context) (func(*model), error) {
+		fs, err := s.options.Connect(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if ctx.Err() != nil {
+			_ = fs.Close()
+			return nil, ctx.Err()
+		}
+		// Every operation shares a dedicated, cancellable file connection.
+		context.AfterFunc(ctx, func() { _ = fs.Close() })
+		home, err := fs.Home()
+		if err != nil {
+			_ = fs.Close()
+			return nil, err
+		}
+		dir := s.options.Directory
+		if dir == "" {
+			dir = home
+		}
+		dir, err = fs.Resolve(home, dir)
+		if err != nil {
+			_ = fs.Close()
+			return nil, err
+		}
+		entries, err := fs.List(dir)
+		fallback := false
+		if err != nil && dir != home {
+			dir, entries, err, fallback = home, nil, nil, true
+			entries, err = fs.List(home)
+		}
+		if err != nil {
+			_ = fs.Close()
+			return nil, err
+		}
+		parent, _ := fs.List(fs.Parent(dir))
+		return func(m *model) {
+			m.fs, m.Path, m.all, m.Parent = fs, dir, entries, parent
+			if fallback {
+				s.notice(m, "The terminal directory is unavailable; showing the home directory.")
+			}
+			s.filter(m, "")
+		}, nil
+	})
+	s.publish(m)
+	escapeTimer := time.NewTimer(time.Hour)
+	escapeTimer.Stop()
+	defer escapeTimer.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case size := <-s.sizes:
+			m.cols, m.rows = size[0], size[1]
+		case <-s.refresh:
+			m.Notice = s.text(m.noticeKey, m.noticeArgs...)
+			s.requestPreview(m)
+		case bytes := <-s.input:
+			s.keys(m, string(bytes))
+			if m.inputBytes == "\x1b" {
+				escapeTimer.Reset(30 * time.Millisecond)
+			}
+		case <-escapeTimer.C:
+			if m.inputBytes == "\x1b" {
+				m.inputBytes = ""
+				s.key(m, "escape")
+			}
+		case r := <-s.results:
+			m.Busy = false
+			if r.err != nil {
+				s.notice(m, "File operation failed: %s", r.err)
+			} else {
+				s.notice(m, "Ready")
+				if r.apply != nil {
+					r.apply(m)
+				}
+			}
+			s.requestPreview(m)
+		case r := <-s.previews:
+			if r.sequence == m.previewSequence {
+				m.Preview = r.text
+			}
+		}
+		s.publish(m)
+	}
+}
+
+func (s *Session) job(m *model, f func(context.Context) (func(*model), error)) {
+	m.Busy = true
+	s.notice(m, "Working… Press q to close and cancel.")
+	go func() {
+		apply, err := f(s.ctx)
+		select {
+		case s.results <- result{apply, err}:
+		case <-s.ctx.Done():
+		}
+	}()
+}
+
+func (s *Session) publish(m *model) {
+	state := m.State
+	state.Entries, state.Parent = slices.Clone(m.Entries), slices.Clone(m.Parent)
+	state.Selected = make(map[string]bool, len(m.Selected))
+	for p, selected := range m.Selected {
+		state.Selected[p] = selected
+	}
+	state.Clipboard = len(m.clipboard)
+	s.state.Store(&state)
+	frame := []byte(s.render(m))
+	select {
+	case <-s.frames:
+	default:
+	}
+	select {
+	case s.frames <- frame:
+	default:
+	}
+}
+
+func (s *Session) current(m *model) (domain.FileEntry, bool) {
+	if m.Cursor < 0 || m.Cursor >= len(m.Entries) {
+		return domain.FileEntry{}, false
+	}
+	return m.Entries[m.Cursor], true
+}
+func (s *Session) filter(m *model, selected string) {
+	m.Entries = domain.FileEntries(m.all, m.Filter, m.Hidden, m.Sort)
+	m.Cursor = min(max(0, m.Cursor), max(0, len(m.Entries)-1))
+	for i, e := range m.Entries {
+		if e.Path == selected {
+			m.Cursor = i
+			break
+		}
+	}
+	s.requestPreview(m)
+}
+func (s *Session) selected(m *model) []string {
+	out := []string{}
+	for _, entry := range m.all {
+		if m.Selected[entry.Path] {
+			out = append(out, entry.Path)
+		}
+	}
+	if len(out) == 0 {
+		if e, ok := s.current(m); ok {
+			out = append(out, e.Path)
+		}
+	}
+	return out
+}
+func (s *Session) navigate(m *model, directory, selected string) {
+	fs, base := m.fs, m.Path
+	s.job(m, func(ctx context.Context) (func(*model), error) {
+		dir, err := fs.Resolve(base, directory)
+		if err != nil {
+			return nil, err
+		}
+		entries, err := fs.List(dir)
+		if err != nil {
+			return nil, err
+		}
+		parent, _ := fs.List(fs.Parent(dir))
+		return func(m *model) {
+			m.Path, m.all, m.Parent = dir, entries, parent
+			m.Filter, m.Cursor, m.offset = "", 0, 0
+			m.Selected = map[string]bool{}
+			s.filter(m, selected)
+		}, nil
+	})
+}
+func (s *Session) reload(m *model) {
+	current := ""
+	if entry, ok := s.current(m); ok {
+		current = entry.Path
+	}
+	s.navigate(m, m.Path, current)
+}
+
+func (s *Session) requestPreview(m *model) {
+	m.previewSequence++
+	m.Preview = ""
+	entry, ok := s.current(m)
+	if !ok || m.fs == nil {
+		return
+	}
+	request := previewRequest{m.fs, entry.Path, m.previewSequence}
+	select {
+	case <-s.preview:
+	default:
+	}
+	select {
+	case s.preview <- request:
+	default:
+	}
+}
+func (s *Session) previewLoop() {
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case request := <-s.preview:
+			info, err := request.fs.Lstat(request.path)
+			text := ""
+			if err == nil && info.IsDir() {
+				entries, e := request.fs.List(request.path)
+				err = e
+				entries = domain.FileEntries(entries, "", false, domain.FileSortName)
+				for _, entry := range entries[:min(len(entries), 200)] {
+					text += entry.Name + "\n"
+				}
+			} else if err == nil {
+				text, err = request.fs.Preview(s.ctx, request.path)
+			}
+			if err != nil {
+				text = s.text("No text preview. Press Enter to open with the default application.")
+			}
+			select {
+			case s.previews <- previewResult{text, request.sequence}:
+			case <-s.ctx.Done():
+				return
+			}
+		}
+	}
+}
+
+func (s *Session) open(m *model) {
+	entry, ok := s.current(m)
+	if !ok {
+		return
+	}
+	fs := m.fs
+	s.job(m, func(ctx context.Context) (func(*model), error) {
+		info, err := fs.Stat(entry.Path)
+		if err != nil {
+			return nil, err
+		}
+		if info.IsDir() {
+			entries, err := fs.List(entry.Path)
+			if err != nil {
+				return nil, err
+			}
+			parent, _ := fs.List(fs.Parent(entry.Path))
+			return func(m *model) {
+				m.Path, m.all, m.Parent = entry.Path, entries, parent
+				m.Filter, m.Cursor, m.offset, m.Selected = "", 0, 0, map[string]bool{}
+				s.filter(m, "")
+			}, nil
+		}
+		if s.options.Open == nil {
+			return nil, fmt.Errorf("desktop file opening is unavailable")
+		}
+		err = fs.OpenExternal(ctx, entry.Path, s.options.CacheDir, s.options.Open)
+		return func(m *model) {
+			if fs.IsRemote() {
+				s.notice(m, "Opened a local copy. External changes are not uploaded.")
+			} else {
+				s.notice(m, "Opened with the default application.")
+			}
+		}, err
+	})
+}
+
+func (s *Session) paste(m *model) {
+	if len(m.clipboard) == 0 {
+		return
+	}
+	fs, paths, directory, cut := m.fs, slices.Clone(m.clipboard), m.Path, m.cut
+	s.job(m, func(ctx context.Context) (func(*model), error) {
+		completed := map[string]bool{}
+		var operationErr error
+		for _, source := range paths {
+			if operationErr = ctx.Err(); operationErr != nil {
+				break
+			}
+			to := fs.Join(directory, fs.Base(source))
+			if source == to {
+				operationErr = fmt.Errorf("source and destination are the same")
+				break
+			}
+			if cut {
+				operationErr = fs.Rename(source, to)
+			} else {
+				operationErr = Copy(ctx, fs, source, fs, to)
+			}
+			if operationErr != nil {
+				break
+			}
+			completed[source] = true
+		}
+		entries, listErr := fs.List(directory)
+		return func(m *model) {
+			m.all, m.Selected = entries, map[string]bool{}
+			if cut {
+				m.clipboard = slices.DeleteFunc(m.clipboard, func(p string) bool { return completed[p] })
+			}
+			s.filter(m, "")
+			if err := errorsJoin(operationErr, listErr); err != nil {
+				s.notice(m, "File operation failed: %s", err)
+			}
+		}, nil
+	})
+}
+
+// Keep the original operation error even when a post-operation refresh fails.
+func errorsJoin(operation, refresh error) error {
+	if operation != nil {
+		return operation
+	}
+	return refresh
+}
+
+func (s *Session) prompt(m *model, kind, value string) {
+	m.Prompt, m.Input, m.pending = kind, value, ""
+	if kind == "filter" {
+		m.previousFilter = m.Filter
+	}
+}
+func (s *Session) submit(m *model) {
+	kind, input := m.Prompt, m.Input
+	m.Prompt, m.Input = "", ""
+	if kind == "filter" {
+		return
+	}
+	if kind == "goto" {
+		s.navigate(m, input, "")
+		return
+	}
+	fs, directory := m.fs, m.Path
+	paths := s.selected(m)
+	entry, _ := s.current(m)
+	if kind == "delete" && input != "yes" {
+		s.notice(m, "Canceled")
+		return
+	}
+	if kind != "delete" && !domain.ValidFileName(input) {
+		s.notice(m, "Enter a valid file name without path separators.")
+		return
+	}
+	s.job(m, func(ctx context.Context) (func(*model), error) {
+		var operationErr error
+		switch kind {
+		case "mkdir":
+			operationErr = fs.Mkdir(fs.Join(directory, input))
+		case "rename":
+			operationErr = fs.Rename(entry.Path, fs.Join(directory, input))
+		case "delete":
+			for _, path := range paths {
+				if operationErr = fs.Remove(ctx, path); operationErr != nil {
+					break
+				}
+			}
+		}
+		entries, listErr := fs.List(directory)
+		return func(m *model) {
+			m.all, m.Selected = entries, map[string]bool{}
+			s.filter(m, fs.Join(directory, input))
+			if err := errorsJoin(operationErr, listErr); err != nil {
+				s.notice(m, "File operation failed: %s", err)
+			}
+		}, nil
+	})
+}
+
+func (s *Session) transfer(m *model, upload bool) {
+	fs, directory, paths := m.fs, m.Path, s.selected(m)
+	if !fs.IsRemote() {
+		s.notice(m, "Upload and download are available in SSH sessions.")
+		return
+	}
+	s.job(m, func(ctx context.Context) (func(*model), error) {
+		var err error
+		if upload && s.options.Upload != nil {
+			err = s.options.Upload(ctx, fs, directory)
+		} else if !upload && s.options.Download != nil {
+			err = s.options.Download(ctx, fs, paths)
+		}
+		entries, listErr := fs.List(directory)
+		return func(m *model) {
+			m.all = entries
+			s.filter(m, "")
+			if err := errorsJoin(err, listErr); err != nil {
+				s.notice(m, "File operation failed: %s", err)
+			}
+		}, nil
+	})
+}
+
+func promptSource(kind string) string {
+	switch kind {
+	case "filter":
+		return "Filter"
+	case "goto":
+		return "Go to directory"
+	case "mkdir":
+		return "New directory"
+	case "rename":
+		return "Rename"
+	case "delete":
+		return "Delete permanently: type yes to confirm"
+	}
+	return kind
+}

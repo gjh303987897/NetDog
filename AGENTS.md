@@ -17,6 +17,8 @@ not a dependency on the old runtime; preserve them when editing persistence.
 - `internal/app/`: application state, commands and MyGo frame builders.
 - `internal/transport/ssh`: SSH client, host-key verification and PTY sessions.
 - `internal/transport/sftp`: SFTP listing and transfers.
+- `internal/filemanager/`: built-in terminal file manager, Go filesystem and SFTP
+  backends, bounded previews and desktop file staging. This is a core capability.
 - `internal/transport/telnet`, `serial`, `external`: Telnet, serial and Mosh/ET.
 - `internal/monitor/`: read-only system sampling for local and final SSH targets,
   with Linux, macOS and Windows adapters. Monitoring is a native app capability,
@@ -55,6 +57,9 @@ View code may read domain models, but transport and persistence stay outside it.
 - Cache theme identities; rebuilding a `ui.Theme` every frame forces terminals to
   reapply colors.
 - Release terminals on tab close and window close.
+- Keep file-manager input/output separate from the original shell. File access
+  uses Go or SFTP, never interpolated shell commands. Remote desktop opens use
+  private local copies with no automatic write-back; see `docs/features/file-manager.md`.
 - Translate host-owned text through `App.T` / `internal/i18n` and update both
   catalogs. Preserve user text, remote output and plugin-provided content.
 - Use the fixed MyGo custom title bar and keep platform window-control placement

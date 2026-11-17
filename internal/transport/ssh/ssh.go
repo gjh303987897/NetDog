@@ -30,6 +30,7 @@ type Conn struct {
 	stdin   io.WriteCloser
 	stdout  io.Reader
 	once    sync.Once
+	route   []domain.Host
 }
 
 // Dial opens an SSH connection and requests a PTY shell.
@@ -79,8 +80,12 @@ func DialRouteWithApproval(ctx context.Context, route []domain.Host, knownHostsP
 		client.Close()
 		return nil, fmt.Errorf("start shell: %w", err)
 	}
-	return &Conn{client: client, session: session, stdin: stdin, stdout: stdout}, nil
+	return &Conn{client: client, session: session, stdin: stdin, stdout: stdout, route: append([]domain.Host(nil), route...)}, nil
 }
+
+// Route is the route actually used by this session. Auxiliary file connections
+// must not silently retarget when the saved host is edited after connecting.
+func (c *Conn) Route() []domain.Host { return append([]domain.Host(nil), c.route...) }
 
 // DialClient opens an authenticated SSH client without a PTY.
 func DialClient(ctx context.Context, host domain.Host, knownHostsPath string, verify bool) (*ssh.Client, error) {
