@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestRetiredTitleBarPreference(t *testing.T) {
 			t.Fatal("retired title bar preference was saved again")
 		}
 		reloaded, _, err := s.Load()
-		if err != nil || reloaded.Settings != loaded.Settings || len(reloaded.Hosts) != 1 || reloaded.Hosts[0].Label != "One" {
+		if err != nil || !reflect.DeepEqual(reloaded.Settings, loaded.Settings) || len(reloaded.Hosts) != 1 || reloaded.Hosts[0].Label != "One" {
 			t.Fatalf("vault did not survive removal of the retired preference: %v", err)
 		}
 	}

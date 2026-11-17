@@ -10,6 +10,16 @@ const (
 	SplitVertical   SplitDirection = "vertical"
 )
 
+// PaneDirection locates a new pane or a neighbor relative to a terminal.
+type PaneDirection string
+
+const (
+	PaneLeft  PaneDirection = "left"
+	PaneRight PaneDirection = "right"
+	PaneUp    PaneDirection = "up"
+	PaneDown  PaneDirection = "down"
+)
+
 // Pane is a terminal leaf or a split node.
 type Pane struct {
 	SessionID string         `json:"sessionId,omitempty"`
@@ -57,6 +67,27 @@ func (p *Pane) Leaf() bool { return len(p.Children) == 0 }
 
 // SplitPane replaces a leaf with two children and returns the new root.
 func SplitPane(root **Pane, sessionID, newSessionID string, direction SplitDirection) bool {
+	if direction != SplitVertical && direction != SplitHorizontal {
+		return false
+	}
+	return splitPane(root, sessionID, newSessionID, direction, false)
+}
+
+func SplitPaneToward(root **Pane, sessionID, newSessionID string, direction PaneDirection) bool {
+	switch direction {
+	case PaneLeft, PaneRight:
+		return splitPane(root, sessionID, newSessionID, SplitVertical, direction == PaneLeft)
+	case PaneUp, PaneDown:
+		return splitPane(root, sessionID, newSessionID, SplitHorizontal, direction == PaneUp)
+	default:
+		return false
+	}
+}
+
+func splitPane(root **Pane, sessionID, newSessionID string, direction SplitDirection, before bool) bool {
+	if root == nil || newSessionID == "" || newSessionID == sessionID || findPane(*root, newSessionID) != nil {
+		return false
+	}
 	target := findPane(*root, sessionID)
 	if target == nil {
 		return false
@@ -66,7 +97,92 @@ func SplitPane(root **Pane, sessionID, newSessionID string, direction SplitDirec
 	target.Direction = direction
 	target.Percent = 50
 	target.Children = []*Pane{leaf, {SessionID: newSessionID}}
+	if before {
+		target.Children[0], target.Children[1] = target.Children[1], target.Children[0]
+	}
 	return true
+}
+
+// AdjacentPane uses the layout proportions to select a spatial neighbor.
+// Navigation stops at the workspace edge and never crosses into another tab.
+func AdjacentPane(root *Pane, sessionID string, direction PaneDirection) string {
+	type rect struct {
+		id         string
+		x, y, w, h float64
+	}
+	var leaves []rect
+	var walk func(*Pane, rect)
+	walk = func(node *Pane, r rect) {
+		if node == nil {
+			return
+		}
+		if node.Leaf() {
+			r.id = node.SessionID
+			leaves = append(leaves, r)
+			return
+		}
+		if len(node.Children) != 2 {
+			return
+		}
+		percent := float64(node.Percent) / 100
+		if percent <= 0 || percent >= 1 || math.IsNaN(percent) {
+			percent = .5
+		}
+		first, second := r, r
+		if node.Direction == SplitVertical {
+			first.w, second.x, second.w = r.w*percent, r.x+r.w*percent, r.w*(1-percent)
+		} else {
+			first.h, second.y, second.h = r.h*percent, r.y+r.h*percent, r.h*(1-percent)
+		}
+		walk(node.Children[0], first)
+		walk(node.Children[1], second)
+	}
+	walk(root, rect{w: 1, h: 1})
+	var origin rect
+	found := false
+	for _, r := range leaves {
+		if r.id == sessionID {
+			origin, found = r, true
+			break
+		}
+	}
+	if !found {
+		return ""
+	}
+	best, distance, offset := "", math.Inf(1), math.Inf(1)
+	for _, r := range leaves {
+		if r.id == sessionID {
+			continue
+		}
+		var gap, overlap, center float64
+		switch direction {
+		case PaneLeft:
+			gap = origin.x - r.x - r.w
+			overlap = min(origin.y+origin.h, r.y+r.h) - max(origin.y, r.y)
+			center = math.Abs(origin.y + origin.h/2 - r.y - r.h/2)
+		case PaneRight:
+			gap = r.x - origin.x - origin.w
+			overlap = min(origin.y+origin.h, r.y+r.h) - max(origin.y, r.y)
+			center = math.Abs(origin.y + origin.h/2 - r.y - r.h/2)
+		case PaneUp:
+			gap = origin.y - r.y - r.h
+			overlap = min(origin.x+origin.w, r.x+r.w) - max(origin.x, r.x)
+			center = math.Abs(origin.x + origin.w/2 - r.x - r.w/2)
+		case PaneDown:
+			gap = r.y - origin.y - origin.h
+			overlap = min(origin.x+origin.w, r.x+r.w) - max(origin.x, r.x)
+			center = math.Abs(origin.x + origin.w/2 - r.x - r.w/2)
+		default:
+			return ""
+		}
+		if gap < -1e-6 || overlap <= 1e-6 {
+			continue
+		}
+		if gap < distance-1e-6 || math.Abs(gap-distance) < 1e-6 && center < offset {
+			best, distance, offset = r.id, gap, center
+		}
+	}
+	return best
 }
 
 // RemovePane removes a leaf and collapses single-child nodes. It returns

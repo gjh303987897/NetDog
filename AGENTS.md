@@ -60,6 +60,9 @@ View code may read domain models, but transport and persistence stay outside it.
 - Keep file-manager input/output separate from the original shell. File access
   uses Go or SFTP, never interpolated shell commands. Remote desktop opens use
   private local copies with no automatic write-back; see `docs/features/file-manager.md`.
+- Route configurable terminal actions through the native shortcut registry.
+  Preserve device-local overrides, terminal input, focus and binary split layouts;
+  see `docs/features/keyboard-shortcuts.md`.
 - Translate host-owned text through `App.T` / `internal/i18n` and update both
   catalogs. Preserve user text, remote output and plugin-provided content.
 - Use the fixed MyGo custom title bar and keep platform window-control placement

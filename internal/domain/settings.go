@@ -44,26 +44,27 @@ func ResolveUIStyle(style UIStyle, platform string, nativeGlass bool) UIStyle {
 
 // Settings is native application configuration.
 type Settings struct {
-	Language         string    `json:"language,omitempty"`
-	ThemeMode        ThemeMode `json:"themeMode,omitempty"`
-	UIStyle          UIStyle   `json:"uiStyle,omitempty"`
-	SidebarHidden    bool      `json:"sidebarHidden,omitempty"`
-	VerifyHostKeys   bool      `json:"verifyHostKeys"`
-	ConfirmMultiline bool      `json:"confirmMultilinePaste"`
-	SSHAutoReconnect bool      `json:"sshAutoReconnect"`
-	RestoreSessions  bool      `json:"restoreSessions"`
-	DefaultShell     string    `json:"defaultShell,omitempty"`
-	ScrollbackLines  int       `json:"scrollbackLines"`
-	TerminalFontSize float32   `json:"terminalFontSize"`
-	SyncToken        string    `json:"syncToken,omitempty"`
-	SyncGistID       string    `json:"syncGistId,omitempty"`
-	AutoSync         bool      `json:"autoSync,omitempty"`
-	SyncMinutes      int       `json:"syncMinutes,omitempty"`
-	SyncUpdatedAt    int64     `json:"syncUpdatedAt,omitempty"`
-	AIBaseURL        string    `json:"aiBaseUrl,omitempty"`
-	AIModel          string    `json:"aiModel,omitempty"`
-	AIAPIKey         string    `json:"aiApiKey,omitempty"`
-	AIWriteApproval  bool      `json:"aiWriteApproval"`
+	Language         string                      `json:"language,omitempty"`
+	ThemeMode        ThemeMode                   `json:"themeMode,omitempty"`
+	UIStyle          UIStyle                     `json:"uiStyle,omitempty"`
+	SidebarHidden    bool                        `json:"sidebarHidden,omitempty"`
+	Shortcuts        map[ShortcutAction]Shortcut `json:"shortcuts,omitempty"`
+	VerifyHostKeys   bool                        `json:"verifyHostKeys"`
+	ConfirmMultiline bool                        `json:"confirmMultilinePaste"`
+	SSHAutoReconnect bool                        `json:"sshAutoReconnect"`
+	RestoreSessions  bool                        `json:"restoreSessions"`
+	DefaultShell     string                      `json:"defaultShell,omitempty"`
+	ScrollbackLines  int                         `json:"scrollbackLines"`
+	TerminalFontSize float32                     `json:"terminalFontSize"`
+	SyncToken        string                      `json:"syncToken,omitempty"`
+	SyncGistID       string                      `json:"syncGistId,omitempty"`
+	AutoSync         bool                        `json:"autoSync,omitempty"`
+	SyncMinutes      int                         `json:"syncMinutes,omitempty"`
+	SyncUpdatedAt    int64                       `json:"syncUpdatedAt,omitempty"`
+	AIBaseURL        string                      `json:"aiBaseUrl,omitempty"`
+	AIModel          string                      `json:"aiModel,omitempty"`
+	AIAPIKey         string                      `json:"aiApiKey,omitempty"`
+	AIWriteApproval  bool                        `json:"aiWriteApproval"`
 }
 
 // DefaultSettings returns safe defaults matching the former renderer.
@@ -86,6 +87,7 @@ func DefaultSettings() Settings {
 
 // NormalizeSettings fills missing values and clamps ranges.
 func NormalizeSettings(settings Settings) Settings {
+	settings.Shortcuts = NormalizeShortcutOverrides(settings.Shortcuts)
 	settings.Language = NormalizeLanguage(settings.Language)
 	settings.UIStyle = NormalizeUIStyle(settings.UIStyle)
 	switch settings.ThemeMode {

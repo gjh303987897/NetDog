@@ -70,14 +70,18 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 						} else if len(a.Sessions) == 0 {
 							a.emptyWorkSurface(c, colors)
 						} else {
-							if a.monitorVisible() {
-								ui.SplitPercent(c.Key("system-monitor-split"), &a.monitorPercent,
-									func() { a.monitorPanel(c, colors) },
-									func() { a.terminalWorkspace(c, colors) },
-								).Fill().SplitReset(50)
-							} else {
-								a.terminalWorkspace(c, colors)
-							}
+							surface := ui.Column(c.Key("terminal-surface")).Fill()
+							a.terminalShortcuts(c, surface)
+							surface.Children(func() {
+								if a.monitorVisible() {
+									ui.SplitPercent(c.Key("system-monitor-split"), &a.monitorPercent,
+										func() { a.monitorPanel(c, colors) },
+										func() { a.terminalWorkspace(c, colors) },
+									).Fill().SplitReset(50)
+								} else {
+									a.terminalWorkspace(c, colors)
+								}
+							})
 						}
 					})
 					if a.AIOpen() {
@@ -454,9 +458,18 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
+	if a.settingsShortcuts {
+		a.shortcutsPage(c, colors)
+		return
+	}
 	ui.Scroll(c.Key("settings-scroll")).Fill().Background(colors.Panel).Children(func() {
 		ui.Column(c).MaxWidth(680).FillWidth().Padding(28).Gap(18).Children(func() {
-			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
+			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, a.T("Settings")).FontSize(24).Bold().Grow(1)
+				if ui.Button(c, a.T("Keyboard shortcuts")).Clicked() {
+					a.settingsShortcuts = true
+				}
+			})
 			ui.Text(c, a.T("Application behavior is stored in the native vault file.")).TextColor(c.Theme().TextMuted)
 			ui.Divider(c).Background(c.Theme().Border)
 
@@ -996,13 +1009,9 @@ func (a *App) sessionTabs(c *ui.Context) {
 					})
 				})
 				tab.ContextMenu(func(m *ui.Menu) {
-					a.fileManagerMenu(m, a.fileManagerTabTarget(session.ID))
-					if m.Item(a.T("Split right")).Chosen() {
-						a.SplitSession(session.ID, domain.SplitVertical)
-					}
-					if m.Item(a.T("Split down")).Chosen() {
-						a.SplitSession(session.ID, domain.SplitHorizontal)
-					}
+					target := a.fileManagerTabTarget(session.ID)
+					a.fileManagerMenu(m, target)
+					a.splitMenu(m, target)
 					if a.defaultPluginActive(builtin.MarkdownID) && m.Item(a.T("Open Markdown")).Chosen() {
 						a.SelectSession(session.ID)
 						extra := a.extension(session.ID)
@@ -1099,12 +1108,15 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 		a.emptyWorkSurface(c, colors)
 		return
 	}
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+	surface := ui.Column(c).Fill().Background(colors.Panel)
+	surface.Children(func() {
 		ui.Row(c).Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, session.Title).Bold().SingleLine().Shrink(1)
 			ui.Badge(c, a.sessionStatusLabel(session))
 			ui.Spacer(c)
-			if ui.Button(c, a.T("System resources")).Shrink(0).Clicked() {
+			monitorButton := ui.Button(c, a.T("System resources")).Shrink(0).KeepFocus()
+			a.shortcutHint(monitorButton, a.T("System resources"), domain.ShortcutMonitor)
+			if monitorButton.Clicked() {
 				a.toggleSessionMonitor(id)
 			}
 			a.terminalPluginButtons(c, id, compact)
@@ -1133,6 +1145,9 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 		a.terminalExtensionViews(c, id, compact)
 		if extra := a.terminalExtensions[id]; extra != nil && extra.MarkdownAuto && extra.MarkdownOpen &&
 			extra.Markdown != nil && a.defaultPluginActive(builtin.MarkdownID) {
+			// Rendered Markdown has no terminal input, but its pane still
+			// needs a keyboard target for pane navigation and toggles.
+			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
 			return
 		}
 		term := a.terminals[session.ID]
@@ -1146,17 +1161,13 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 					ui.Text(c, a.T("Connecting...")).TextColor(c.Theme().TextMuted)
 				}
 			})
+			// Connecting and failed panes also participate in keyboard
+			// navigation while their PTY is not available.
+			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
 			return
 		}
 		view := terminal.View(c, term).Fill()
-		if view.FocusWithin() && a.focusedTerminal != id {
-			a.focusedTerminal = id
-			a.Active = id
-			a.reconcileMonitor()
-		}
-		if autoFocus {
-			view.AutoFocus()
-		}
+		a.terminalFocus(view, id, autoFocus)
 	})
 }
 

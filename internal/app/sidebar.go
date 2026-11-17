@@ -1,6 +1,10 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
+)
 
 // ToggleSidebar remembers this device's navigation visibility without changing
 // the current page, session, filters or split layout.
@@ -27,7 +31,8 @@ func (a *App) sidebarToggleButton(c *ui.Context) {
 	}
 	button := ui.ButtonBase(c.Key("sidebar-toggle")).Label(label).Tooltip(label).
 		Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2).KeepFocus().
-		Expanded(!a.Settings.SidebarHidden).KeyShortcuts(a.sidebarShortcutModifiers(), ui.KeyB)
+		Expanded(!a.Settings.SidebarHidden)
+	a.shortcutHint(button, label, domain.ShortcutSidebar)
 	if a.glassAppearance() {
 		button.Size(32, 32).Radius(16)
 		a.navigationFeedback(c, button, false)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -26,7 +27,7 @@ func TestFirstLaunchStartsAndStaysEmpty(t *testing.T) {
 	}
 	app := New()
 	assertEmptyVault(t, app)
-	if app.Selected != "" || len(app.Sessions) != 0 || app.Settings != domain.DefaultSettings() {
+	if app.Selected != "" || len(app.Sessions) != 0 || !reflect.DeepEqual(app.Settings, domain.DefaultSettings()) {
 		t.Fatal("new app has unexpected selection, sessions or settings")
 	}
 	if err := app.AttachStore(s); err != nil {

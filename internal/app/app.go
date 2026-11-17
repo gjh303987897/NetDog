@@ -45,21 +45,26 @@ const (
 type App struct {
 	Window *mygo.Window
 
-	Section         Section
-	Query           string
-	Selected        string
-	Hosts           []domain.Host
-	Sessions        []domain.Session
-	Active          string
-	focusedTerminal string
-	splitTrees      map[string]*domain.Pane
-	Dark            bool
-	Settings        domain.Settings
-	language        atomic.Pointer[string]
-	Keys            []domain.SSHKey
-	Snippets        []domain.Snippet
-	Known           []domain.KnownHost
-	Ports           []domain.PortForward
+	Section              Section
+	Query                string
+	Selected             string
+	Hosts                []domain.Host
+	Sessions             []domain.Session
+	Active               string
+	focusedTerminal      string
+	splitTrees           map[string]*domain.Pane
+	Dark                 bool
+	Settings             domain.Settings
+	settingsShortcuts    bool
+	shortcutEdit         shortcutEditor
+	shortcutError        i18n.Message
+	shortcutErrorAction  domain.ShortcutAction
+	pendingTerminalFocus string
+	language             atomic.Pointer[string]
+	Keys                 []domain.SSHKey
+	Snippets             []domain.Snippet
+	Known                []domain.KnownHost
+	Ports                []domain.PortForward
 
 	windowPlatform     string
 	windowButtonsTheme mygo.ThemeSource
@@ -208,6 +213,7 @@ func (a *App) OpenHost(host domain.Host) {
 	})
 	a.Sessions = append(a.Sessions, session)
 	a.Active = id
+	a.pendingTerminalFocus = id
 	a.Section = SectionHosts
 	a.startHostSession(id, host)
 	a.persist()
@@ -284,6 +290,16 @@ func (a *App) openExternalSession(id string, host domain.Host, protocol domain.P
 
 // SplitSession splits a pane and opens the same host beside it.
 func (a *App) SplitSession(id string, direction domain.SplitDirection) {
+	switch direction {
+	case domain.SplitVertical:
+		a.SplitSessionToward(id, domain.PaneRight)
+	case domain.SplitHorizontal:
+		a.SplitSessionToward(id, domain.PaneDown)
+	}
+}
+
+// SplitSessionToward adds a terminal in the selected direction within this tab.
+func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	if !a.inView.Load() {
 		a.stateMu.Lock()
 		defer a.stateMu.Unlock()
@@ -315,10 +331,9 @@ func (a *App) SplitSession(id string, direction domain.SplitDirection) {
 	root := a.splitTrees[rootID]
 	if root == nil {
 		root = &domain.Pane{SessionID: rootID}
-		a.splitTrees[rootID] = root
 	}
 	newID := a.newSessionID()
-	if !domain.SplitPane(&root, id, newID, direction) {
+	if !domain.SplitPaneToward(&root, id, newID, direction) {
 		return
 	}
 	a.splitTrees[rootID] = root
@@ -328,6 +343,7 @@ func (a *App) SplitSession(id string, direction domain.SplitDirection) {
 	})
 	a.Sessions = append(a.Sessions, child)
 	a.Active = newID
+	a.pendingTerminalFocus = newID
 	a.startHostSession(newID, host)
 	_ = a.persist()
 }
@@ -557,6 +573,9 @@ func (a *App) CloseSession(id string) {
 }
 
 func (a *App) closeTerminal(id string) {
+	if a.pendingTerminalFocus == id {
+		a.pendingTerminalFocus = ""
+	}
 	a.closeFileManager(id)
 	a.closeTerminalExtensions(id)
 	a.stopMonitor(id)
@@ -606,6 +625,7 @@ func (a *App) CloseAll() {
 	a.Sessions = nil
 	a.Active = ""
 	a.focusedTerminal = ""
+	a.pendingTerminalFocus = ""
 	a.splitTrees = make(map[string]*domain.Pane)
 	a.monitorData = make(map[string]monitorState)
 }
@@ -1271,6 +1291,7 @@ func (a *App) SelectSession(id string) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
 	a.Active = id
+	a.pendingTerminalFocus = id
 	a.Section = SectionHosts
 	a.reconcileMonitor()
 }
@@ -1499,13 +1520,7 @@ func (a *App) View(c *ui.Context) {
 	}()
 	language := domain.NormalizeLanguage(a.Settings.Language)
 	a.language.Store(&language)
-	if c.Shortcut(a.sidebarShortcutModifiers(), ui.KeyB) && !c.ShortcutRepeated() {
-		_ = a.ToggleSidebar()
-	}
-	if a.Section == SectionHosts && !a.sftpOpen && !a.hostEditor &&
-		c.Shortcut(a.sidebarShortcutModifiers(), ui.KeyE) && !c.ShortcutRepeated() {
-		a.toggleFileManager(a.Active)
-	}
+	a.windowShortcuts(c)
 	a.reconcileMonitor()
 	a.shell(c)
 }

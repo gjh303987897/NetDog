@@ -16,6 +16,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [First launch, imports and legacy demo cleanup](features/first-launch.md)
 - [SSH jump hosts and multi-hop connections](features/ssh-jump-hosts.md)
 - [Built-in terminal file manager for local and SSH files](features/file-manager.md)
+- [Custom keyboard shortcuts, directional splits and pane navigation](features/keyboard-shortcuts.md)
 - [Importing SSH key files and encrypted private keys](features/ssh-key-files.md)
 - [Native system monitoring across local and SSH targets](features/system-monitor.md)
 - [Custom title bar and platform differences](features/title-bar.md)

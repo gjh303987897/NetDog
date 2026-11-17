@@ -137,7 +137,7 @@ func installMenu(app *app.App) {
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
 		{Label: app.T("File"), Submenu: []*mygo.MenuItem{
-			{Label: app.T("New Local Terminal"), Accelerator: "CmdOrCtrl+N", Click: func(*mygo.MenuItem, *mygo.Window) {
+			{Label: app.T("New Local Terminal"), Click: func(*mygo.MenuItem, *mygo.Window) {
 				app.OpenLocalTerminal()
 			}},
 			mygo.Separator(),

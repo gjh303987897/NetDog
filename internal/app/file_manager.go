@@ -156,13 +156,19 @@ func (a *App) fileManagerTabTarget(id string) string {
 }
 
 func (a *App) fileManagerMenu(m *ui.Menu, id string) {
+	var item *ui.MenuItem
 	if a.fileManagers[id] != nil {
-		if m.Item(a.T("Return to shell")).Chosen() {
-			a.closeFileManager(id)
-		}
+		item = m.Item(a.T("Return to shell"))
 	} else if a.canOpenFileManager(id) {
-		if m.Item(a.T("Open file manager")).Shortcut(a.sidebarShortcutModifiers(), ui.KeyE).Chosen() {
-			a.openFileManager(id)
+		item = m.Item(a.T("Open file manager"))
+	}
+	if item != nil {
+		mods, key := shortcutKey(a.shortcuts()[domain.ShortcutFileManager])
+		if key != ui.KeyUnknown {
+			item.Shortcut(mods, key)
+		}
+		if item.Chosen() {
+			a.toggleFileManager(id)
 		}
 	}
 }
@@ -177,13 +183,7 @@ func (a *App) fileManagerView(c *ui.Context, id string, autoFocus bool) bool {
 		pane.session.Refresh()
 	}
 	view := terminal.View(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
-	if autoFocus {
-		view.AutoFocus()
-	}
-	if view.FocusWithin() && a.focusedTerminal != id {
-		a.focusedTerminal, a.Active = id, id
-		a.reconcileMonitor()
-	}
+	a.terminalFocus(view, id, autoFocus)
 	view.ContextMenu(func(m *ui.Menu) {
 		a.fileManagerMenu(m, id)
 	})

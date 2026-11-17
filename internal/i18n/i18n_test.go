@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	mygoi18n "github.com/egoist/mygo/i18n"
+
+	"netcatty/internal/domain"
 )
 
 func TestTranslationsAndFallback(t *testing.T) {
@@ -38,6 +40,16 @@ func TestTranslationsAndFallback(t *testing.T) {
 	message := M("Opened %s", "用户主机")
 	if message.Text("en") != "Opened 用户主机" || message.Text("zh-Hans") != "已打开 用户主机" {
 		t.Fatal("stored status cannot be redisplayed in another language")
+	}
+}
+
+func TestShortcutActionTranslations(t *testing.T) {
+	for _, definition := range domain.ShortcutDefinitions() {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			if _, _, found := catalog.Message(locale, definition.Label); !found {
+				t.Errorf("%s: missing shortcut label %q", locale, definition.Label)
+			}
+		}
 	}
 }
 

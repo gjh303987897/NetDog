@@ -65,3 +65,63 @@ func TestRemoveMissingPane(t *testing.T) {
 		t.Fatalf("next = %+v, ok = %v", next, ok)
 	}
 }
+
+func TestDirectionalSplitsAndNeighbors(t *testing.T) {
+	for _, tc := range []struct {
+		direction PaneDirection
+		opposite  PaneDirection
+		axis      SplitDirection
+		before    bool
+	}{
+		{PaneLeft, PaneRight, SplitVertical, true},
+		{PaneRight, PaneLeft, SplitVertical, false},
+		{PaneUp, PaneDown, SplitHorizontal, true},
+		{PaneDown, PaneUp, SplitHorizontal, false},
+	} {
+		t.Run(string(tc.direction), func(t *testing.T) {
+			root := &Pane{SessionID: "original"}
+			if !SplitPaneToward(&root, "original", "new", tc.direction) {
+				t.Fatal("directional split failed")
+			}
+			if root.Direction != tc.axis || (root.Children[0].SessionID == "new") != tc.before || root.Percent != 50 {
+				t.Fatalf("wrong axis, ordering or proportions: %+v", root)
+			}
+			if AdjacentPane(root, "original", tc.direction) != "new" || AdjacentPane(root, "new", tc.opposite) != "original" {
+				t.Fatal("spatial navigation does not match visual placement")
+			}
+			if AdjacentPane(root, "new", tc.direction) != "" || AdjacentPane(root, "missing", tc.direction) != "" {
+				t.Fatal("navigation wrapped or accepted a missing pane")
+			}
+			if SplitPaneToward(&root, "original", "new", tc.direction) ||
+				SplitPaneToward(&root, "original", "original", tc.direction) ||
+				SplitPaneToward(&root, "original", "bad", "unknown") {
+				t.Fatal("invalid split changed the layout")
+			}
+		})
+	}
+}
+
+func TestAdjacentPaneWithNestedUnequalSplits(t *testing.T) {
+	root := &Pane{Direction: SplitVertical, Percent: 65, Children: []*Pane{
+		{Direction: SplitHorizontal, Percent: 30, Children: []*Pane{{SessionID: "top-left"}, {SessionID: "bottom-left"}}},
+		{Direction: SplitHorizontal, Percent: 60, Children: []*Pane{{SessionID: "top-right"}, {SessionID: "bottom-right"}}},
+	}}
+	for _, tc := range []struct {
+		from      string
+		direction PaneDirection
+		want      string
+	}{
+		{"top-left", PaneRight, "top-right"},
+		{"bottom-left", PaneRight, "bottom-right"},
+		{"top-right", PaneLeft, "top-left"},
+		{"bottom-right", PaneLeft, "bottom-left"},
+		{"top-left", PaneDown, "bottom-left"},
+		{"bottom-right", PaneUp, "top-right"},
+		{"bottom-right", PaneDown, ""},
+		{"top-left", PaneLeft, ""},
+	} {
+		if got := AdjacentPane(root, tc.from, tc.direction); got != tc.want {
+			t.Fatalf("%s -> %s = %q, want %q", tc.from, tc.direction, got, tc.want)
+		}
+	}
+}

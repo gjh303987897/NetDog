@@ -19,7 +19,7 @@ func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
 		ui.Row(c).FillWidth().Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("System monitor")).Bold().SingleLine().Shrink(1)
 			ui.Spacer(c)
-			if ui.ButtonBase(c).Label(a.T("Close monitor")).Tooltip(a.T("Close monitor")).Size(26, 26).Radius(5).Children(func() {
+			if ui.ButtonBase(c).Label(a.T("Close monitor")).Tooltip(a.T("Close monitor")).KeepFocus().Size(26, 26).Radius(5).Children(func() {
 				ui.Icon(c, iconClose).FontSize(12)
 			}).Clicked() {
 				a.ToggleMonitor()
