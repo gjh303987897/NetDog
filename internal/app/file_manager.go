@@ -14,19 +14,20 @@ import (
 
 	"netcatty/internal/domain"
 	"netcatty/internal/filemanager"
+	"netcatty/internal/theme"
 	sftptransport "netcatty/internal/transport/sftp"
 )
 
 type fileManagerPane struct {
-	session         *filemanager.Session
-	terminal        *terminal.Terminal
-	locale          string
-	previewDisabled bool
-	previewPercent  float32
-	preview         *filemanager.Preview
-	previewBitmap   *ui.Bitmap
-	markdown        markdown.Options
-	previewUI       filePreviewState
+	session       *filemanager.Session
+	terminal      *terminal.Terminal
+	locale        string
+	previewOpen   bool
+	panelPercent  float32
+	preview       *filemanager.Preview
+	previewBitmap *ui.Bitmap
+	markdown      markdown.Options
+	previewUI     filePreviewState
 }
 
 func (a *App) canOpenFileManager(id string) bool {
@@ -37,8 +38,7 @@ func (a *App) canOpenFileManager(id string) bool {
 
 func (a *App) toggleFileManager(id string) {
 	if a.fileManagers[id] != nil {
-		a.closeFileManager(id)
-		a.refresh()
+		a.dismissFileManager(id)
 		return
 	}
 	a.openFileManager(id)
@@ -72,13 +72,12 @@ func (a *App) openFileManager(id string) {
 	cache = filepath.Join(cache, "file-manager")
 	parent := a.Window
 	pane := &fileManagerPane{
-		locale: a.Locale(), previewDisabled: a.Settings.FilePreviewDisabled,
-		previewPercent: 50, markdown: markdown.Options{WrapCode: true},
+		locale: a.Locale(), panelPercent: 50, markdown: markdown.Options{WrapCode: true},
 	}
 	a.fileManagers[id] = pane
 	pane.session = filemanager.New(filemanager.Options{
 		Title: session.Title, Directory: directory, CacheDir: cache, Translate: a.T,
-		NativePreview: true, PreviewDisabled: a.Settings.FilePreviewDisabled, OnChange: a.refresh,
+		NativePreview: true, PreviewDisabled: true, OnChange: a.refresh,
 		Connect: func(ctx context.Context) (*filemanager.FS, error) {
 			if session.Local {
 				return filemanager.Local(), nil
@@ -131,7 +130,7 @@ func (a *App) openFileManager(id string) {
 		OnExit: func() {
 			a.update(func() {
 				if a.fileManagers[id] == pane {
-					a.closeFileManager(id)
+					a.dismissFileManager(id)
 				}
 			})
 		},
@@ -145,6 +144,7 @@ func (a *App) openFileManager(id string) {
 		return
 	}
 	a.Active, a.Section = id, SectionHosts
+	a.pendingTerminalFocus, a.pendingFileFocus = "", id
 	go filemanager.CleanOpenCache(cache, time.Now())
 	a.refresh()
 }
@@ -157,25 +157,45 @@ func (a *App) closeFileManager(id string) {
 			go pane.terminal.Close()
 		}
 	}
+	if a.focusedFileManager == id {
+		a.focusedFileManager = ""
+	}
+	if a.pendingFileFocus == id {
+		a.pendingFileFocus = ""
+	}
 }
 
-// SetFilePreviewEnabled applies to every open file manager and future sessions.
+func (a *App) dismissFileManager(id string) {
+	a.closeFileManager(id)
+	if a.Active == id {
+		a.pendingTerminalFocus = id
+	}
+	a.refresh()
+}
+
+// SetFilePreviewEnabled controls availability. Enabling keeps the file list
+// visible until the user explicitly opens a preview.
 func (a *App) SetFilePreviewEnabled(enabled bool) error {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
 	a.Settings.FilePreviewDisabled = !enabled
-	for _, pane := range a.fileManagers {
-		pane.setPreviewEnabled(enabled)
+	if !enabled {
+		for id, pane := range a.fileManagers {
+			if pane.previewOpen && a.focusedFileManager == id {
+				a.pendingFileFocus = id
+			}
+			pane.setPreviewOpen(false)
+		}
 	}
 	err := a.persist()
 	a.refresh()
 	return err
 }
 
-func (pane *fileManagerPane) setPreviewEnabled(enabled bool) {
-	pane.previewDisabled = !enabled
-	pane.session.SetPreviewEnabled(enabled)
-	if !enabled {
+func (pane *fileManagerPane) setPreviewOpen(open bool) {
+	pane.previewOpen = open
+	pane.session.SetPreviewEnabled(open)
+	if !open {
 		pane.preview, pane.previewBitmap = nil, nil
 		pane.markdown = markdown.Options{WrapCode: true}
 		pane.previewUI = filePreviewState{}
@@ -187,13 +207,17 @@ func (a *App) fileManagerPreviewButton(c *ui.Context, id string) {
 	if pane == nil {
 		return
 	}
-	label := a.T("Hide preview")
-	if pane.previewDisabled {
-		label = a.T("Show preview")
+	label := a.T("Show preview")
+	if pane.previewOpen {
+		label = a.T("Hide preview")
 	}
-	if ui.Button(c, label).Tooltip(label).Shrink(0).KeepFocus().Clicked() {
-		pane.setPreviewEnabled(pane.previewDisabled)
-		a.pendingTerminalFocus = id
+	tooltip := label
+	if a.Settings.FilePreviewDisabled {
+		tooltip = a.T("Enable file previews in Settings.")
+	}
+	if ui.Button(c, label).Tooltip(tooltip).Disabled(a.Settings.FilePreviewDisabled).Shrink(0).KeepFocus().Clicked() {
+		pane.setPreviewOpen(!pane.previewOpen)
+		a.pendingTerminalFocus, a.pendingFileFocus = "", id
 		a.refresh()
 	}
 }
@@ -208,7 +232,7 @@ func (a *App) fileManagerTabTarget(id string) string {
 func (a *App) fileManagerMenu(m *ui.Menu, id string) {
 	var item *ui.MenuItem
 	if a.fileManagers[id] != nil {
-		item = m.Item(a.T("Return to shell"))
+		item = m.Item(a.T("Close file manager"))
 	} else if a.canOpenFileManager(id) {
 		item = m.Item(a.T("Open file manager"))
 	}
@@ -223,33 +247,57 @@ func (a *App) fileManagerMenu(m *ui.Menu, id string) {
 	}
 }
 
-func (a *App) fileManagerView(c *ui.Context, id string, autoFocus bool) bool {
+func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 	pane := a.fileManagers[id]
 	if pane == nil || pane.terminal == nil {
-		return false
+		return
 	}
 	if locale := a.Locale(); pane.locale != locale {
 		pane.locale = locale
 		pane.session.Refresh()
 	}
-	list := func() {
-		view := terminal.View(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
-		a.terminalFocus(view, id, autoFocus)
-	}
-	var surface ui.Element
-	if pane.previewDisabled {
-		surface = ui.Box(c.Key("file-manager-list-" + id)).Fill().MinWidth(0).MinHeight(0).Children(list)
-	} else {
-		surface = ui.SplitPercent(c.Key("file-manager-split-"+id), &pane.previewPercent, list, func() {
-			a.fileManagerPreviewView(c, pane)
-		}).Fill().MinWidth(0).MinHeight(0).SplitReset(50)
-	}
-	if surface.FocusWithin() && a.Active != id {
-		a.Active = id
+	surface := ui.Column(c.Key("file-manager-panel-" + id)).Fill().MinWidth(0).MinHeight(0).Clip().
+		Label(a.T("File manager pane")).Role(ui.RoleGroup).Background(colors.PanelRaised)
+	a.panelIntro(c, surface)
+	surface.Children(func() {
+		ui.Row(c).FillWidth().Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, a.T("Files")).Bold().SingleLine().Grow(1).MinWidth(0)
+			a.fileManagerPreviewButton(c, id)
+			if ui.ButtonBase(c).Label(a.T("Close file manager")).Tooltip(a.T("Close file manager")).
+				KeepFocus().Size(26, 26).Shrink(0).Radius(5).Children(func() {
+				ui.Icon(c, iconClose).FontSize(12)
+			}).Clicked() {
+				a.dismissFileManager(id)
+			}
+		})
+		ui.Divider(c).Background(c.Theme().Border)
+		if pane.previewOpen {
+			content := ui.Box(c.Key("file-manager-preview-body-" + id)).Grow(1).FillWidth().MinWidth(0).MinHeight(0).
+				Focusable().FocusRing(false).Label(a.T("File preview surface"))
+			a.fileManagerFocus(content, id)
+			content.Children(func() { a.fileManagerPreviewView(c, pane) })
+			if content.Shortcut(0, ui.KeyEscape) {
+				pane.setPreviewOpen(false)
+				a.pendingFileFocus = id
+			}
+		} else {
+			view := terminal.View(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
+			a.fileManagerFocus(view, id)
+		}
+	})
+	if surface.FocusWithin() && a.pendingTerminalFocus == "" && a.pendingFileFocus == "" {
+		a.Active, a.focusedTerminal, a.focusedFileManager = id, id, id
 		a.reconcileMonitor()
 	}
 	surface.ContextMenu(func(m *ui.Menu) {
 		a.fileManagerMenu(m, id)
 	})
-	return true
+}
+
+func (a *App) fileManagerFocus(view ui.Element, id string) {
+	if a.pendingFileFocus == id && a.pendingTerminalFocus == "" {
+		view.Focus()
+		a.pendingFileFocus = ""
+		a.Active, a.focusedTerminal, a.focusedFileManager = id, id, id
+	}
 }

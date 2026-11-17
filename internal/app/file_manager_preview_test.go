@@ -14,6 +14,7 @@ import (
 
 	"netcatty/internal/domain"
 	"netcatty/internal/filemanager"
+	"netcatty/internal/i18n"
 	"netcatty/internal/store"
 )
 
@@ -60,6 +61,16 @@ func waitFilePreview(t *testing.T, tt *ui.Tester, pane *fileManagerPane, kind fi
 	return nil
 }
 
+func showFilePreview(t *testing.T, tt *ui.Tester, pane *fileManagerPane) {
+	t.Helper()
+	tt.Frame()
+	if !pane.previewOpen {
+		if err := tt.Click(i18n.Tr(pane.locale, "Show preview")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestFileManagerNativePreviewSelectionAndShellIsolation(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.md"),
@@ -73,17 +84,13 @@ func TestFileManagerNativePreviewSelectionAndShellIsolation(t *testing.T) {
 	a.openFileManager(id)
 	pane := waitManager(t, a, id)
 	tt := ui.NewTester(a.View, 1180, 760)
-	waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
-	if !tt.HasText("Native preview") || !tt.HasText("Formatted Markdown") || !tt.Focused("File manager") {
-		t.Fatal("selection did not automatically show native Markdown or retained no keyboard focus")
-	}
+	tt.Frame()
 	left, ok := tt.Find("File manager")
-	right, rightOK := tt.Find("File preview")
-	if !ok || !rightOK || left.W < 100 || right.W < 100 ||
-		right.X < left.X+left.W-1 || math.Abs(float64(left.W-right.W)) > 8 {
-		t.Fatalf("file manager is not split into equal list and preview regions: %+v / %+v", left, right)
+	shell, shellOK := tt.Find("Terminal")
+	if !ok || !shellOK || left.W < 100 || shell.W < 100 || shell.X < left.X+left.W-1 ||
+		!tt.Focused("File manager") || pane.previewOpen || pane.session.CurrentPreview() != nil {
+		t.Fatalf("file manager and shell are not independent, initially browsable panes: %+v / %+v", left, shell)
 	}
-	originalPreview := pane.session.CurrentPreview()
 	for _, selected := range []bool{true, false} {
 		tt.Type(" ")
 		deadline := time.Now().Add(3 * time.Second)
@@ -91,14 +98,29 @@ func TestFileManagerNativePreviewSelectionAndShellIsolation(t *testing.T) {
 			time.Sleep(5 * time.Millisecond)
 		}
 		state := pane.session.Snapshot()
-		if state.Selected[filepath.Join(dir, "a.md")] != selected || state.Cursor != 0 ||
-			pane.session.CurrentPreview() != originalPreview {
-			t.Fatal("Space moved the cursor, reloaded the preview or failed to toggle the current file")
+		if state.Selected[filepath.Join(dir, "a.md")] != selected || state.Cursor != 0 || pane.session.CurrentPreview() != nil {
+			t.Fatal("Space moved the cursor or started a hidden preview")
 		}
 	}
-	// Click the second file's row through the real native terminal widget.
+	showFilePreview(t, tt, pane)
+	waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
+	preview, previewOK := tt.Find("File preview")
+	if !previewOK || math.Abs(float64(preview.W-left.W)) > 2 || !tt.HasText("Formatted Markdown") {
+		t.Fatalf("preview does not fill the file-manager pane: list=%+v preview=%+v", left, preview)
+	}
+	if _, ok := tt.Find("File manager"); ok {
+		t.Fatal("the file list is still mounted behind its full-pane preview")
+	}
+	if err := tt.Click("Hide preview"); err != nil {
+		t.Fatal(err)
+	}
+	waitFilePreviewDisabled(t, pane)
+	tt.Frame()
+	left, _ = tt.Find("File manager")
+	// Click the second file's row through the actual file-list terminal.
 	_, rows := pane.terminal.Size()
 	tt.ClickAt(left.X+24, left.Y+left.H/float32(rows)*4.5)
+	showFilePreview(t, tt, pane)
 	p := waitFilePreview(t, tt, pane, filemanager.PreviewImage)
 	if p.Name != "b.png" || p.Width != 480 || p.Height != 300 {
 		t.Fatalf("mouse selection did not update the image preview: %+v", p)
@@ -112,11 +134,15 @@ func TestFileManagerNativePreviewSelectionAndShellIsolation(t *testing.T) {
 	if bitmap == nil || pane.previewBitmap != bitmap {
 		t.Fatal("image bitmap is rebuilt on every frame")
 	}
-	tt.Key(0, ui.KeyUp)
-	waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
-	if pane.previewBitmap != nil {
-		t.Fatal("switching away from an image retained its native bitmap")
+	tt.Key(0, ui.KeyEscape)
+	waitFilePreviewDisabled(t, pane)
+	tt.Frame()
+	if !tt.Focused("File manager") || pane.previewBitmap != nil {
+		t.Fatal("leaving the preview lost list focus or retained its bitmap")
 	}
+	tt.Key(0, ui.KeyUp)
+	showFilePreview(t, tt, pane)
+	waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
 	tt.Key(a.sidebarShortcutModifiers(), ui.KeyE)
 	tt.Type("after-preview")
 	waitShortcutInput(t, conn, "after-preview")
@@ -162,19 +188,17 @@ func TestFileManagerPreviewButtonPreservesSelectionAndSession(t *testing.T) {
 			a.openFileManager(id)
 			pane := waitManager(t, a, id)
 			tt := ui.NewTester(a.View, tc.width, 760)
-			if !tc.disabled {
-				waitFilePreview(t, tt, pane, filemanager.PreviewImage)
-				if pane.previewBitmap == nil {
-					t.Fatal("image preview did not allocate its bitmap")
-				}
-				if err := tt.Click(a.T("Hide preview")); err != nil {
-					t.Fatal(err)
-				}
-			}
 			waitFilePreviewDisabled(t, pane)
 			tt.Frame()
-			if _, ok := tt.Find(a.T("File preview")); ok || pane.preview != nil || pane.previewBitmap != nil {
-				t.Fatal("hiding the preview retained the pane or its resources")
+			if tc.disabled {
+				button, ok := tt.Access(a.T("Show preview"))
+				if !ok || !button.Disabled {
+					t.Fatal("the preview button ignored the disabled setting")
+				}
+				if err := a.SetFilePreviewEnabled(true); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
 			}
 			list, ok := tt.Find(a.T("File manager"))
 			button, buttonOK := tt.Find(a.T("Show preview"))
@@ -182,7 +206,6 @@ func TestFileManagerPreviewButtonPreservesSelectionAndSession(t *testing.T) {
 				!tt.Focused(a.T("File manager")) {
 				t.Fatal("the preview button is clipped or the file list lost keyboard focus")
 			}
-			// Space selects in place; movement is explicit even while preview is hidden.
 			tt.Type(" yj ")
 			deadline := time.Now().Add(3 * time.Second)
 			for time.Now().Before(deadline) {
@@ -196,38 +219,44 @@ func TestFileManagerPreviewButtonPreservesSelectionAndSession(t *testing.T) {
 			if state.Cursor != 1 || len(state.Selected) != 2 || state.Clipboard != 1 || state.PreviewContent != nil {
 				t.Fatal("selection, clipboard or hidden preview changed unexpectedly")
 			}
-			pane.previewPercent = 62
+			pane.panelPercent = 62
+			tt.Frame()
+			list, _ = tt.Find(a.T("File manager"))
 			for range 2 {
-				if err := tt.Click(a.T("Show preview")); err != nil {
-					t.Fatal(err)
-				}
+				showFilePreview(t, tt, pane)
 				preview := waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
-				narrowList, ok := tt.Find(a.T("File manager"))
-				if !ok || narrowList.W >= list.W*0.8 || preview.Name != "b.md" ||
-					!tt.HasText("Still selected") || !tt.Focused(a.T("File manager")) {
-					t.Fatal("showing the preview did not restore the current file, split layout or input focus")
+				full, ok := tt.Find(a.T("File preview"))
+				if !ok || math.Abs(float64(full.W-list.W)) > 2 || preview.Name != "b.md" ||
+					!tt.HasText("Still selected") || !tt.Focused(a.T("File preview surface")) {
+					t.Fatal("preview did not fill its pane, show the current file or receive input focus")
+				}
+				if _, ok := tt.Find(a.T("File manager")); ok {
+					t.Fatal("the file list is still visible during a full-pane preview")
 				}
 				if err := tt.Click(a.T("Hide preview")); err != nil {
 					t.Fatal(err)
 				}
 				waitFilePreviewDisabled(t, pane)
 				tt.Frame()
+				if !tt.Focused(a.T("File manager")) || pane.preview != nil || pane.previewBitmap != nil {
+					t.Fatal("hiding the preview retained resources or lost list focus")
+				}
 			}
 			state = pane.session.Snapshot()
 			if state.Cursor != 1 || len(state.Selected) != 2 || state.Clipboard != 1 ||
-				state.Path != dir || pane.previewPercent != 62 || a.fileManagers[id] != pane ||
-				a.terminals[id] != shell || a.Settings.FilePreviewDisabled != tc.disabled {
-				t.Fatal("preview toggles changed the file state, live shell or saved default")
+				state.Path != dir || pane.panelPercent != 62 || a.fileManagers[id] != pane ||
+				a.terminals[id] != shell || a.Settings.FilePreviewDisabled {
+				t.Fatal("preview toggles changed the file state, live shell or saved setting")
 			}
 			waitShortcutInput(t, conn, "")
-			// Reopening honors the default instead of the previous instance's toggle.
 			a.update(func() {
 				a.closeFileManager(id)
 				a.openFileManager(id)
 			})
 			reopened := waitManager(t, a, id)
-			if reopened.previewDisabled != tc.disabled {
-				t.Fatal("a local preview toggle changed the default for future managers")
+			waitFilePreviewDisabled(t, reopened)
+			if reopened.previewOpen {
+				t.Fatal("reopening skipped the file list")
 			}
 		})
 	}
@@ -252,13 +281,14 @@ func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
 			id, shell := a.Active, a.terminals[a.Active]
 			a.openFileManager(id)
 			pane := waitManager(t, a, id)
+			pane.panelPercent = 62
 			tt := ui.NewTester(a.View, 1180, 760)
+			showFilePreview(t, tt, pane)
 			waitFilePreview(t, tt, pane, filemanager.PreviewImage)
-			list, ok := tt.Find(a.T("File manager"))
+			list, ok := tt.Find(a.T("File preview"))
 			if !ok || pane.previewBitmap == nil {
 				t.Fatal("default file preview did not load")
 			}
-			pane.previewPercent = 62
 			// Exercise the actual settings switch, including its localized label.
 			toggle := func() {
 				t.Helper()
@@ -286,8 +316,8 @@ func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
 				t.Fatal("the disabled preview is still visible")
 			}
 			wideList, ok := tt.Find(a.T("File manager"))
-			if !ok || wideList.W < list.W*1.8 {
-				t.Fatalf("file list did not use the released preview space: before=%+v after=%+v", list, wideList)
+			if !ok || math.Abs(float64(wideList.W-list.W)) > 2 {
+				t.Fatalf("file list did not reclaim the complete preview area: before=%+v after=%+v", list, wideList)
 			}
 			tt.Key(0, ui.KeyDown)
 			deadline := time.Now().Add(3 * time.Second)
@@ -306,9 +336,13 @@ func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
 				t.Fatal("relaunch did not restore the disabled preview preference")
 			}
 			toggle()
+			if pane.previewOpen || pane.session.CurrentPreview() != nil {
+				t.Fatal("enabling the setting skipped the file list or started a hidden preview")
+			}
+			showFilePreview(t, tt, pane)
 			p := waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
 			if a.Settings.FilePreviewDisabled || p.Name != "b.md" || !tt.HasText("Current selection") ||
-				pane.previewPercent != 62 || a.fileManagers[id] != pane || a.terminals[id] != shell {
+				pane.panelPercent != 62 || a.fileManagers[id] != pane || a.terminals[id] != shell {
 				t.Fatal("re-enabling previews lost the selection, split ratio or live session")
 			}
 			saved, _, err := s.Load()
@@ -358,6 +392,7 @@ func TestFileManagerImagePreviewSnapshots(t *testing.T) {
 			a.openFileManager(a.Active)
 			pane := waitManager(t, a, a.Active)
 			tt := ui.NewTesterWith(a.View, tc.width, 760, ui.TesterOptions{Dark: tc.dark})
+			showFilePreview(t, tt, pane)
 			waitFilePreview(t, tt, pane, filemanager.PreviewImage)
 			bounds, ok := tt.Find(a.T("Image preview of %s", "Palette.png"))
 			if !ok || bounds.W <= 0 || bounds.H <= 0 || bounds.X+bounds.W > float32(tc.width) {

@@ -60,6 +60,8 @@ type App struct {
 	shortcutError        i18n.Message
 	shortcutErrorAction  domain.ShortcutAction
 	pendingTerminalFocus string
+	focusedFileManager   string
+	pendingFileFocus     string
 	language             atomic.Pointer[string]
 	Keys                 []domain.SSHKey
 	Snippets             []domain.Snippet
@@ -626,6 +628,8 @@ func (a *App) CloseAll() {
 	a.Active = ""
 	a.focusedTerminal = ""
 	a.pendingTerminalFocus = ""
+	a.focusedFileManager = ""
+	a.pendingFileFocus = ""
 	a.splitTrees = make(map[string]*domain.Pane)
 	a.monitorData = make(map[string]monitorState)
 }

@@ -159,7 +159,11 @@ func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
 	case domain.ShortcutFileManager:
 		a.toggleFileManager(a.Active)
 	case domain.ShortcutClosePane:
-		a.closePane(a.Active)
+		if a.focusedFileManager == a.Active && a.fileManagers[a.Active] != nil {
+			a.dismissFileManager(a.Active)
+		} else {
+			a.closePane(a.Active)
+		}
 	default:
 		direction := map[domain.ShortcutAction]domain.PaneDirection{
 			domain.ShortcutSplitLeft: domain.PaneLeft, domain.ShortcutFocusLeft: domain.PaneLeft,
@@ -201,7 +205,12 @@ func (a *App) swapPane(id string, direction domain.PaneDirection) {
 		a.notice = i18n.M("Could not save pane layout. Please try again.")
 		return
 	}
-	a.Active, a.pendingTerminalFocus = id, id
+	a.Active = id
+	if a.focusedFileManager == id {
+		a.pendingTerminalFocus, a.pendingFileFocus = "", id
+	} else {
+		a.pendingTerminalFocus = id
+	}
 	a.reconcileMonitor()
 	a.refresh()
 }
@@ -210,6 +219,16 @@ func (a *App) focusPane(direction domain.PaneDirection) {
 	session, ok := a.session(a.Active)
 	if !ok {
 		return
+	}
+	if a.fileManagers[a.Active] != nil {
+		if a.focusedFileManager == a.Active && direction == domain.PaneRight {
+			a.pendingFileFocus, a.pendingTerminalFocus = "", a.Active
+			return
+		}
+		if a.focusedFileManager != a.Active && direction == domain.PaneLeft {
+			a.pendingTerminalFocus, a.pendingFileFocus = "", a.Active
+			return
+		}
 	}
 	rootID := session.RootID
 	if rootID == "" {
@@ -225,13 +244,15 @@ func (a *App) focusPane(direction domain.PaneDirection) {
 func (a *App) terminalFocus(view ui.Element, id string, autoFocus bool) {
 	if a.pendingTerminalFocus == id {
 		view.Focus()
-		a.pendingTerminalFocus = ""
-	} else if autoFocus {
+		a.pendingTerminalFocus, a.pendingFileFocus = "", ""
+		a.focusedTerminal, a.Active, a.focusedFileManager = id, id, ""
+	} else if autoFocus && a.focusedFileManager != id && a.pendingFileFocus != id {
 		view.AutoFocus()
 	}
 	if a.pendingTerminalFocus == "" && view.FocusWithin() &&
-		(a.focusedTerminal != id || a.Active != id) {
+		(a.focusedTerminal != id || a.Active != id || a.focusedFileManager != "") {
 		a.focusedTerminal, a.Active = id, id
+		a.focusedFileManager = ""
 		a.reconcileMonitor()
 	}
 }

@@ -18,8 +18,8 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 			pane.previewBitmap = ui.NewBitmap(preview.Image)
 		}
 	}
-	// The split owns the viewport size. Intrinsic table column widths must
-	// scroll inside it instead of widening the entire terminal workspace.
+	// The file-manager body owns the viewport. Intrinsic table column widths
+	// scroll inside it instead of widening the terminal workspace.
 	ui.Column(c.Key("file-manager-preview")).Absolute().Left(0).Right(0).Top(0).Bottom(0).MinWidth(0).MinHeight(0).Clip().
 		Label(a.T("File preview")).Role(ui.RoleGroup).Background(c.Theme().Surface).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(4).Children(func() {

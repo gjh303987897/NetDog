@@ -197,7 +197,7 @@ func TestClosePaneSaveFailurePreservesLiveSessionAndLayout(t *testing.T) {
 	}
 }
 
-func TestClosePaneFromFileManagerReleasesOwnedResources(t *testing.T) {
+func TestClosePaneFromFileManagerPreservesShellThenReleasesOwnedResources(t *testing.T) {
 	a, conn := testFileManagerApp(t, t.TempDir())
 	id := a.Active
 	a.openFileManager(id)
@@ -205,6 +205,11 @@ func TestClosePaneFromFileManagerReleasesOwnedResources(t *testing.T) {
 	a.extension(id).MarkdownName = "Owned preview"
 	tt := ui.NewTester(a.View, 1000, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	pressShortcut(tt, a.shortcuts()[domain.ShortcutClosePane])
+	if a.fileManagers[id] != nil || a.terminals[id] == nil || a.terminalExtensions[id] == nil ||
+		len(a.Sessions) != 1 || !tt.Focused("Terminal") {
+		t.Fatal("closing the focused file-manager pane affected its original terminal")
+	}
 	pressShortcut(tt, a.shortcuts()[domain.ShortcutClosePane])
 	if a.fileManagers[id] != nil || a.terminals[id] != nil || a.terminalExtensions[id] != nil || len(a.Sessions) != 0 {
 		t.Fatal("closed terminal retained file-manager, terminal or plugin state")

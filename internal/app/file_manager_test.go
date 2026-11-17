@@ -129,13 +129,11 @@ func TestFileManagerShortcutPreservesShellAndFocus(t *testing.T) {
 			if a.terminals[id] != original || !strings.Contains(original.Text(), "original shell history") {
 				t.Fatal("file manager replaced or cleared the shell")
 			}
-			tt.Type("shell-input")
-			conn.mu.Lock()
-			sent := conn.sent
-			conn.mu.Unlock()
-			if !strings.Contains(sent, "shell-input") {
-				t.Fatalf("shell input focus was not restored: %q", sent)
+			if !tt.Focused("Terminal") {
+				t.Fatal("shell input focus was not restored")
 			}
+			tt.Type("shell-input")
+			waitShortcutInput(t, conn, "shell-input")
 		})
 	}
 }
@@ -210,6 +208,7 @@ func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
 		t.Fatalf("wrong SSH target: %+v", state)
 	}
 	tt := ui.NewTester(a.View, 1180, 760)
+	showFilePreview(t, tt, pane)
 	preview := waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
 	if preview.Path != "/final-target.md" || !tt.HasText("Final target") || !tt.HasText("Remote Markdown.") {
 		t.Fatal("native preview did not read Markdown from the connected final target")
@@ -221,6 +220,7 @@ func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
 	if err := a.SetFilePreviewEnabled(true); err != nil {
 		t.Fatal(err)
 	}
+	showFilePreview(t, tt, pane)
 	preview = waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
 	if preview.Path != "/final-target.md" || !tt.HasText("Remote Markdown.") {
 		t.Fatal("preview setting lost the connected jump target")
@@ -258,15 +258,15 @@ func TestFileManagerSnapshots(t *testing.T) {
 		a.Dark = language == domain.LanguageEnglish
 		a.openFileManager(a.Active)
 		pane := waitManager(t, a, a.Active)
-		_, _ = pane.session.Write([]byte("G"))
+		tt := ui.NewTesterWith(a.View, 1180, 760, ui.TesterOptions{Dark: a.Dark})
+		tt.Type("G ")
 		deadline := time.Now().Add(3 * time.Second)
-		for !strings.Contains(pane.session.Snapshot().Preview, "# Netcatty") && time.Now().Before(deadline) {
+		for pane.session.Snapshot().Cursor != 2 && time.Now().Before(deadline) {
 			time.Sleep(5 * time.Millisecond)
 		}
-		if !strings.Contains(pane.session.Snapshot().Preview, "# Netcatty") {
-			t.Fatal("file preview did not load")
+		if state := pane.session.Snapshot(); state.Cursor != 2 || len(state.Selected) != 1 {
+			t.Fatal("file list did not retain its highlighted and selected Markdown entry")
 		}
-		tt := ui.NewTesterWith(a.View, 1180, 760, ui.TesterOptions{Dark: a.Dark})
 		for range 3 {
 			tt.Frame()
 			time.Sleep(10 * time.Millisecond)

@@ -22,6 +22,7 @@ func nativePreviewFile(t *testing.T, tt *ui.Tester, pane *fileManagerPane, name 
 	if _, err := pane.session.Write([]byte("/\x15" + name + "\r")); err != nil {
 		t.Fatal(err)
 	}
+	showFilePreview(t, tt, pane)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tt.Frame()

@@ -516,7 +516,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 				}
 				ui.Text(c, a.T("Enable file previews"))
 			})
-			ui.Text(c, a.T("Automatically preview selected files in the file manager. Changes take effect immediately.")).
+			ui.Text(c, a.T("Allow full-pane previews from the file manager's preview button. Disabling closes open previews.")).
 				FontSize(11).TextColor(c.Theme().TextMuted)
 
 			ui.Text(c, a.T("Sync")).FontSize(13).Bold()
@@ -1110,7 +1110,6 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			if monitorButton.Clicked() {
 				a.toggleSessionMonitor(id)
 			}
-			a.fileManagerPreviewButton(c, id)
 			a.terminalPluginButtons(c, id, compact)
 			if compact {
 				if ui.ButtonBase(c).Label(a.T("Split %s right", session.Title)).Padding(2, 6).Radius(4).Children(func() {
@@ -1131,36 +1130,51 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
-		if a.fileManagerView(c, id, autoFocus) {
+		if pane := a.fileManagers[id]; pane != nil {
+			ui.SplitPercent(c.Key("file-manager-dock-"+id), &pane.panelPercent,
+				func() { a.fileManagerView(c, id, colors) },
+				func() {
+					content := ui.Column(c.Key("file-manager-terminal-" + id)).Fill().MinWidth(0).MinHeight(0)
+					content.Children(func() { a.sessionTerminalContent(c, content, id, autoFocus, compact) })
+				},
+			).Fill().MinWidth(0).MinHeight(0).SplitReset(50)
 			return
 		}
-		a.terminalExtensionViews(c, id, compact)
-		if extra := a.terminalExtensions[id]; extra != nil && extra.MarkdownAuto && extra.MarkdownOpen &&
-			extra.Markdown != nil && a.defaultPluginActive(builtin.MarkdownID) {
-			// Rendered Markdown has no terminal input, but its pane still
-			// needs a keyboard target for pane navigation and toggles.
-			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
-			return
-		}
-		term := a.terminals[session.ID]
-		if term == nil {
-			ui.Column(c).Fill().Center().Children(func() {
-				ui.Icon(c, iconTerminal).FontSize(24).TextColor(c.Theme().TextMuted)
-				if session.Error != "" {
-					ui.Text(c, a.T("Connection failed")).Bold()
-					ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).TextAlign(ui.Center).MaxWidth(560)
-				} else {
-					ui.Text(c, a.T("Connecting...")).TextColor(c.Theme().TextMuted)
-				}
-			})
-			// Connecting and failed panes also participate in keyboard
-			// navigation while their PTY is not available.
-			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
-			return
-		}
-		view := terminal.View(c, term).Fill()
-		a.terminalFocus(view, id, autoFocus)
+		a.sessionTerminalContent(c, surface, id, autoFocus, compact)
 	})
+}
+
+func (a *App) sessionTerminalContent(c *ui.Context, surface ui.Element, id string, autoFocus, compact bool) {
+	session, ok := a.session(id)
+	if !ok {
+		return
+	}
+	a.terminalExtensionViews(c, id, compact)
+	if extra := a.terminalExtensions[id]; extra != nil && extra.MarkdownAuto && extra.MarkdownOpen &&
+		extra.Markdown != nil && a.defaultPluginActive(builtin.MarkdownID) {
+		// Rendered Markdown has no terminal input, but its pane still
+		// needs a keyboard target for pane navigation and toggles.
+		a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
+		return
+	}
+	term := a.terminals[session.ID]
+	if term == nil {
+		ui.Column(c).Fill().Center().Children(func() {
+			ui.Icon(c, iconTerminal).FontSize(24).TextColor(c.Theme().TextMuted)
+			if session.Error != "" {
+				ui.Text(c, a.T("Connection failed")).Bold()
+				ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).TextAlign(ui.Center).MaxWidth(560)
+			} else {
+				ui.Text(c, a.T("Connecting...")).TextColor(c.Theme().TextMuted)
+			}
+		})
+		// Connecting and failed panes also participate in keyboard
+		// navigation while their PTY is not available.
+		a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
+		return
+	}
+	view := terminal.View(c, term).Fill()
+	a.terminalFocus(view, id, autoFocus)
 }
 
 func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
