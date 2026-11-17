@@ -1110,6 +1110,7 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			if monitorButton.Clicked() {
 				a.toggleSessionMonitor(id)
 			}
+			a.fileManagerPreviewButton(c, id)
 			a.terminalPluginButtons(c, id, compact)
 			if compact {
 				if ui.ButtonBase(c).Label(a.T("Split %s right", session.Title)).Padding(2, 6).Radius(4).Children(func() {

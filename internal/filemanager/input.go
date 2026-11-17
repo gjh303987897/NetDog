@@ -219,7 +219,6 @@ func (s *Session) key(m *model, key string) {
 			} else {
 				m.Selected[e.Path] = true
 			}
-			m.Cursor = min(max(0, len(m.Entries)-1), m.Cursor+1)
 		}
 	case "v":
 		for _, e := range m.Entries {

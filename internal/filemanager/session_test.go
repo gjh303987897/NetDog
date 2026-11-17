@@ -88,13 +88,21 @@ func TestKeysSelectionUTF8PasteAndTerminalEscapeSanitizing(t *testing.T) {
 	writeFixture(t, filepath.Join(root, ".hidden"), "secret")
 	s := localSession(t, root)
 	send(t, s, " ")
-	awaitState(t, s, func(state State) bool { return len(state.Selected) == 1 && state.Cursor == 1 })
+	awaitState(t, s, func(state State) bool {
+		return len(state.Selected) == 1 && state.Selected[filepath.Join(root, "a.txt")] && state.Cursor == 0
+	})
+	send(t, s, " ")
+	awaitState(t, s, func(state State) bool { return len(state.Selected) == 0 && state.Cursor == 0 })
+	send(t, s, " ")
+	awaitState(t, s, func(state State) bool { return len(state.Selected) == 1 && state.Cursor == 0 })
 	send(t, s, "v")
 	awaitState(t, s, func(state State) bool {
 		return len(state.Selected) == 1 && state.Selected[filepath.Join(root, "b.txt")]
 	})
 	send(t, s, "u.")
 	awaitState(t, s, func(state State) bool { return state.Hidden && len(state.Entries) == 3 && len(state.Selected) == 0 })
+	send(t, s, "j")
+	awaitState(t, s, func(state State) bool { return state.Cursor == 1 })
 	send(t, s, "\x1b")
 	send(t, s, "[A")
 	awaitState(t, s, func(state State) bool { return state.Cursor == 0 })

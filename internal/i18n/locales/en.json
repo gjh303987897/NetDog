@@ -525,6 +525,8 @@
   "Parent directory": "Parent directory",
   "Press any key to return.": "Press any key to return.",
   "Preview": "Preview",
+  "Show preview": "Show preview",
+  "Hide preview": "Hide preview",
   "Ready": "Ready",
   "Remote files open as local copies; changes are not uploaded.": "Remote files open as local copies; changes are not uploaded.",
   "Rename": "Rename",

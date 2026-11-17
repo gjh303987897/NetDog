@@ -307,7 +307,7 @@ func TestPreviewSettingPreservesFileOperationsAndResumesCurrentSelection(t *test
 	if !state.PreviewDisabled || state.PreviewContent != nil || state.Preview != "" {
 		t.Fatal("a disabled file manager loaded a preview on startup")
 	}
-	send(t, s, " y")
+	send(t, s, " jy")
 	state = awaitState(t, s, func(state State) bool {
 		return state.Cursor == 1 && len(state.Selected) == 1 && state.Clipboard == 1
 	})

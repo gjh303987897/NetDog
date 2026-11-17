@@ -525,6 +525,8 @@
   "Parent directory": "父目录",
   "Press any key to return.": "按任意键返回。",
   "Preview": "预览",
+  "Show preview": "显示预览",
+  "Hide preview": "隐藏预览",
   "Ready": "就绪",
   "Remote files open as local copies; changes are not uploaded.": "远程文件以本地副本打开，修改不会回传。",
   "Rename": "重命名",

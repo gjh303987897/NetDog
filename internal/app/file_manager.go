@@ -18,14 +18,15 @@ import (
 )
 
 type fileManagerPane struct {
-	session        *filemanager.Session
-	terminal       *terminal.Terminal
-	locale         string
-	previewPercent float32
-	preview        *filemanager.Preview
-	previewBitmap  *ui.Bitmap
-	markdown       markdown.Options
-	previewUI      filePreviewState
+	session         *filemanager.Session
+	terminal        *terminal.Terminal
+	locale          string
+	previewDisabled bool
+	previewPercent  float32
+	preview         *filemanager.Preview
+	previewBitmap   *ui.Bitmap
+	markdown        markdown.Options
+	previewUI       filePreviewState
 }
 
 func (a *App) canOpenFileManager(id string) bool {
@@ -70,7 +71,10 @@ func (a *App) openFileManager(id string) {
 	}
 	cache = filepath.Join(cache, "file-manager")
 	parent := a.Window
-	pane := &fileManagerPane{locale: a.Locale(), previewPercent: 50, markdown: markdown.Options{WrapCode: true}}
+	pane := &fileManagerPane{
+		locale: a.Locale(), previewDisabled: a.Settings.FilePreviewDisabled,
+		previewPercent: 50, markdown: markdown.Options{WrapCode: true},
+	}
 	a.fileManagers[id] = pane
 	pane.session = filemanager.New(filemanager.Options{
 		Title: session.Title, Directory: directory, CacheDir: cache, Translate: a.T,
@@ -161,16 +165,37 @@ func (a *App) SetFilePreviewEnabled(enabled bool) error {
 	defer unlock()
 	a.Settings.FilePreviewDisabled = !enabled
 	for _, pane := range a.fileManagers {
-		pane.session.SetPreviewEnabled(enabled)
-		if !enabled {
-			pane.preview, pane.previewBitmap = nil, nil
-			pane.markdown = markdown.Options{WrapCode: true}
-			pane.previewUI = filePreviewState{}
-		}
+		pane.setPreviewEnabled(enabled)
 	}
 	err := a.persist()
 	a.refresh()
 	return err
+}
+
+func (pane *fileManagerPane) setPreviewEnabled(enabled bool) {
+	pane.previewDisabled = !enabled
+	pane.session.SetPreviewEnabled(enabled)
+	if !enabled {
+		pane.preview, pane.previewBitmap = nil, nil
+		pane.markdown = markdown.Options{WrapCode: true}
+		pane.previewUI = filePreviewState{}
+	}
+}
+
+func (a *App) fileManagerPreviewButton(c *ui.Context, id string) {
+	pane := a.fileManagers[id]
+	if pane == nil {
+		return
+	}
+	label := a.T("Hide preview")
+	if pane.previewDisabled {
+		label = a.T("Show preview")
+	}
+	if ui.Button(c, label).Tooltip(label).Shrink(0).KeepFocus().Clicked() {
+		pane.setPreviewEnabled(pane.previewDisabled)
+		a.pendingTerminalFocus = id
+		a.refresh()
+	}
 }
 
 func (a *App) fileManagerTabTarget(id string) string {
@@ -212,7 +237,7 @@ func (a *App) fileManagerView(c *ui.Context, id string, autoFocus bool) bool {
 		a.terminalFocus(view, id, autoFocus)
 	}
 	var surface ui.Element
-	if a.Settings.FilePreviewDisabled {
+	if pane.previewDisabled {
 		surface = ui.Box(c.Key("file-manager-list-" + id)).Fill().MinWidth(0).MinHeight(0).Children(list)
 	} else {
 		surface = ui.SplitPercent(c.Key("file-manager-split-"+id), &pane.previewPercent, list, func() {
