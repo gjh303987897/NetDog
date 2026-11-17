@@ -102,11 +102,13 @@ func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette) {
 	if active, ok := a.session(rootID); ok && active.RootID != "" {
 		rootID = active.RootID
 	}
-	if root := a.splitTrees[rootID]; root != nil {
-		a.paneView(c, root, colors)
-	} else {
-		a.activeTerminal(c, colors)
-	}
+	ui.Box(c.Key("terminal-workspace")).Fill().Clip().Children(func() {
+		if root := a.splitTrees[rootID]; root != nil {
+			a.paneView(c, root, colors)
+		} else {
+			a.activeTerminal(c, colors)
+		}
+	})
 }
 
 func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
@@ -1070,36 +1072,7 @@ func (a *App) emptyWorkSurface(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) activeTerminal(c *ui.Context, colors theme.Palette) {
-	a.sessionTerminal(c, colors, a.Active, true, false)
-}
-
-func (a *App) paneView(c *ui.Context, pane *domain.Pane, colors theme.Palette) {
-	if pane == nil {
-		return
-	}
-	if pane.Leaf() {
-		active := pane.SessionID == a.Active
-		box := ui.Column(c).Key("pane-" + pane.SessionID).Grow(1)
-		if active {
-			box.Border(1, c.Theme().Accent)
-		}
-		box.Children(func() {
-			a.sessionTerminal(c, colors, pane.SessionID, active, true)
-		})
-		return
-	}
-	first := func() { a.paneView(c, pane.Children[0], colors) }
-	second := func() { a.paneView(c, pane.Children[1], colors) }
-	// Split nodes have no session ID. The first leaf gives each nested
-	// divider a stable identity even when a sibling is closed.
-	key := "pane-split-" + domain.PaneSessions(pane)[0]
-	split := ui.SplitPercent
-	if pane.Direction == domain.SplitHorizontal {
-		split = ui.SplitVerticalPercent
-	}
-	if split(c.Key(key), &pane.Percent, first, second).Fill().SplitReset(50).Changed() {
-		_ = a.persist()
-	}
+	a.terminalPane(c, a.Active, colors, false)
 }
 
 func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool) {

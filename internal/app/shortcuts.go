@@ -164,14 +164,44 @@ func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
 			domain.ShortcutSplitRight: domain.PaneRight, domain.ShortcutFocusRight: domain.PaneRight,
 			domain.ShortcutSplitUp: domain.PaneUp, domain.ShortcutFocusUp: domain.PaneUp,
 			domain.ShortcutSplitDown: domain.PaneDown, domain.ShortcutFocusDown: domain.PaneDown,
+			domain.ShortcutSwapLeft: domain.PaneLeft, domain.ShortcutSwapRight: domain.PaneRight,
+			domain.ShortcutSwapUp: domain.PaneUp, domain.ShortcutSwapDown: domain.PaneDown,
 		}[action]
 		switch action {
 		case domain.ShortcutSplitLeft, domain.ShortcutSplitRight, domain.ShortcutSplitUp, domain.ShortcutSplitDown:
 			a.SplitSessionToward(a.Active, direction)
 		case domain.ShortcutFocusLeft, domain.ShortcutFocusRight, domain.ShortcutFocusUp, domain.ShortcutFocusDown:
 			a.focusPane(direction)
+		case domain.ShortcutSwapLeft, domain.ShortcutSwapRight, domain.ShortcutSwapUp, domain.ShortcutSwapDown:
+			a.swapPane(a.Active, direction)
 		}
 	}
+}
+
+func (a *App) swapPane(id string, direction domain.PaneDirection) {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	session, ok := a.session(id)
+	if !ok {
+		return
+	}
+	rootID := session.RootID
+	if rootID == "" {
+		rootID = session.ID
+	}
+	root := a.splitTrees[rootID]
+	next := domain.AdjacentPane(root, id, direction)
+	if next == "" || !domain.SwapPanes(root, id, next) {
+		return
+	}
+	if a.persist() != nil {
+		domain.SwapPanes(root, id, next)
+		a.notice = i18n.M("Could not save pane layout. Please try again.")
+		return
+	}
+	a.Active, a.pendingTerminalFocus = id, id
+	a.reconcileMonitor()
+	a.refresh()
 }
 
 func (a *App) focusPane(direction domain.PaneDirection) {
@@ -252,6 +282,33 @@ func (a *App) splitMenu(m *ui.Menu, id string) {
 		}
 		if item.Chosen() {
 			a.SplitSessionToward(id, split.direction)
+		}
+	}
+	if session, ok := a.session(id); ok {
+		rootID := session.RootID
+		if rootID == "" {
+			rootID = id
+		}
+		if root := a.splitTrees[rootID]; root != nil {
+			m.Separator()
+			for _, swap := range []struct {
+				action    domain.ShortcutAction
+				direction domain.PaneDirection
+			}{
+				{domain.ShortcutSwapLeft, domain.PaneLeft},
+				{domain.ShortcutSwapRight, domain.PaneRight},
+				{domain.ShortcutSwapUp, domain.PaneUp},
+				{domain.ShortcutSwapDown, domain.PaneDown},
+			} {
+				item := m.Item(a.T(shortcutLabel(swap.action))).
+					Disabled(domain.AdjacentPane(root, id, swap.direction) == "")
+				if mods, key := shortcutKey(bindings[swap.action]); key != ui.KeyUnknown {
+					item.Shortcut(mods, key)
+				}
+				if item.Chosen() {
+					a.swapPane(id, swap.direction)
+				}
+			}
 		}
 	}
 }

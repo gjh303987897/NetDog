@@ -30,8 +30,8 @@ Node.js、npm 和前端构建不属于当前工具链。
 | SSH、本地终端、Telnet、Serial | `internal/transport`、`internal/app/app.go` | 本地协议服务器、模拟串口和终端测试 |
 | SSH 跳板机与多级跳转 | `internal/domain/ssh_route.go`、`internal/transport/ssh/route.go`、`internal/app/ssh_route.go` | 路由与存储、原生编辑交互、真实本地 SSH 单/多级握手、SFTP、转发和清理测试；见 [跳板机说明](ssh-jump-hosts.md) |
 | Mosh、ET | `internal/transport/external` | 命令构造与依赖缺失测试；需系统客户端 |
-| 分屏、比例调整和恢复 | `internal/domain/pane.go`、`internal/app/view.go` | 拖拽、键盘、比例持久化、旧布局兼容和损坏布局回退测试 |
-| 可编辑快捷键与四方向分屏 | `internal/domain/shortcut.go`、`internal/app/shortcuts*.go` | 按键录入、冲突、停用/重置、本机持久化与同步隔离、三平台焦点和方向导航测试；见 [快捷键说明](keyboard-shortcuts.md) |
+| 分屏、比例调整和恢复 | `internal/domain/pane.go`、`internal/app/pane_view.go` | 拖拽、键盘、比例持久化、旧布局兼容和损坏布局回退测试 |
+| 可编辑快捷键、四方向分屏及动画交换 | `internal/domain/shortcut.go`、`internal/app/shortcuts*.go`、`internal/app/pane_view.go` | 按键录入、冲突、停用/重置、本机持久化与同步隔离、三平台焦点与交换、动画连续性、减少动态效果和 PTY 尺寸更新测试；见 [快捷键说明](keyboard-shortcuts.md) |
 | SFTP、传输队列、目录传输和转发 | `internal/transport/sftp`、`internal/app/transfers.go`、`portforward.go` | 内存 SFTP 服务器与本地 SSH 转发测试 |
 | 终端内文件管理器 | `internal/filemanager`、`internal/app/file_manager*.go`、`internal/domain/file.go` | 本地文件操作、实际 SSH 跳板 SFTP、三平台快捷键/菜单与焦点恢复、删除确认和外部打开副本测试；见 [文件管理器说明](file-manager.md) |
 | 凭据加密和旧密文迁移 | `internal/store/secrets.go`、`legacy*.go` | 加密存储、导入和迁移测试 |

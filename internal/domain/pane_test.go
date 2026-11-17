@@ -125,3 +125,42 @@ func TestAdjacentPaneWithNestedUnequalSplits(t *testing.T) {
 		}
 	}
 }
+
+func TestSwapPanesInEveryDirectionPreservesLayout(t *testing.T) {
+	for _, direction := range []PaneDirection{PaneLeft, PaneRight, PaneUp, PaneDown} {
+		t.Run(string(direction), func(t *testing.T) {
+			root := &Pane{Direction: SplitVertical, Percent: 65, Children: []*Pane{
+				{Direction: SplitHorizontal, Percent: 30, Children: []*Pane{{SessionID: "a"}, {SessionID: "b"}}},
+				{Direction: SplitHorizontal, Percent: 60, Children: []*Pane{{SessionID: "c"}, {SessionID: "d"}}},
+			}}
+			from := map[PaneDirection]string{PaneLeft: "c", PaneRight: "a", PaneUp: "b", PaneDown: "a"}[direction]
+			to := AdjacentPane(root, from, direction)
+			before := NormalizePane(root)
+			first, second := findPane(root, from), findPane(root, to)
+			if to == "" || !SwapPanes(root, from, to) || first.SessionID != to || second.SessionID != from {
+				t.Fatalf("swap %s from %s did not exchange the intended leaves", direction, from)
+			}
+			if root.Percent != 65 || root.Children[0].Percent != 30 || root.Children[1].Percent != 60 ||
+				root.Direction != SplitVertical || root.Children[0].Direction != SplitHorizontal ||
+				root.Children[1].Direction != SplitHorizontal {
+				t.Fatal("swap changed split axes or proportions")
+			}
+			if !SwapPanes(root, from, to) || !reflect.DeepEqual(root, before) {
+				t.Fatal("swapping the same sessions again did not restore the layout")
+			}
+		})
+	}
+}
+
+func TestSwapPanesRejectsMissingAndIdenticalSessions(t *testing.T) {
+	root := &Pane{Direction: SplitVertical, Percent: 40, Children: []*Pane{{SessionID: "a"}, {SessionID: "b"}}}
+	before := NormalizePane(root)
+	for _, ids := range [][2]string{{"", "a"}, {"a", ""}, {"a", "a"}, {"missing", "a"}, {"a", "missing"}} {
+		if SwapPanes(root, ids[0], ids[1]) || !reflect.DeepEqual(root, before) {
+			t.Fatal("invalid swap changed the layout")
+		}
+	}
+	if SwapPanes(nil, "a", "b") {
+		t.Fatal("nil layout accepted a swap")
+	}
+}

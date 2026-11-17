@@ -185,6 +185,21 @@ func AdjacentPane(root *Pane, sessionID string, direction PaneDirection) string 
 	return best
 }
 
+// SwapPanes exchanges sessions between two existing leaves. Split axes and
+// proportions belong to positions and remain unchanged; sessions keep their
+// identities, connections and workspace ownership.
+func SwapPanes(root *Pane, firstID, secondID string) bool {
+	if firstID == "" || secondID == "" || firstID == secondID {
+		return false
+	}
+	first, second := findPane(root, firstID), findPane(root, secondID)
+	if first == nil || second == nil {
+		return false
+	}
+	first.SessionID, second.SessionID = second.SessionID, first.SessionID
+	return true
+}
+
 // RemovePane removes a leaf and collapses single-child nodes. It returns
 // whether the leaf was found and the remaining root, if any.
 func RemovePane(root *Pane, sessionID string) (*Pane, bool) {

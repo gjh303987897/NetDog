@@ -43,3 +43,37 @@ func TestShortcutSettingsRoundTripAndLegacyCompatibility(t *testing.T) {
 		t.Fatal("shortcut or directional-layout round trip changed existing vault data")
 	}
 }
+
+func TestSwappedLayoutAndShortcutRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := &domain.Pane{Direction: domain.SplitVertical, Percent: 65, Children: []*domain.Pane{
+		{SessionID: "a"},
+		{Direction: domain.SplitHorizontal, Percent: 30, Children: []*domain.Pane{{SessionID: "b"}, {SessionID: "c"}}},
+	}}
+	state := State{
+		Settings: domain.DefaultSettings(),
+		OpenTabs: []domain.Session{{ID: "a", Local: true}, {ID: "b", RootID: "a", Local: true}, {ID: "c", RootID: "a", Local: true}},
+		Layouts:  map[string]*domain.Pane{"a": root},
+	}
+	state.Settings.Shortcuts = map[domain.ShortcutAction]domain.Shortcut{
+		domain.ShortcutSwapLeft: {Key: "F9"}, domain.ShortcutSwapDown: {},
+	}
+	if !domain.SwapPanes(root, "a", "c") {
+		t.Fatal("could not swap root and nested child")
+	}
+	if err := s.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	loaded, found, err := s.Load()
+	if err != nil || !found {
+		t.Fatalf("load swapped layout: found=%v err=%v", found, err)
+	}
+	if !reflect.DeepEqual(loaded.Layouts["a"], root) ||
+		!reflect.DeepEqual(loaded.Settings.Shortcuts, state.Settings.Shortcuts) ||
+		!reflect.DeepEqual(loaded.OpenTabs, state.OpenTabs) {
+		t.Fatal("swap changed sessions, proportions or shortcut overrides on disk")
+	}
+}

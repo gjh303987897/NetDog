@@ -63,6 +63,9 @@ View code may read domain models, but transport and persistence stay outside it.
 - Route configurable terminal actions through the native shortcut registry.
   Preserve device-local overrides, terminal input, focus and binary split layouts;
   see `docs/features/keyboard-shortcuts.md`.
+- Pane swaps keep session identities and transport connections. Animate native
+  layout changes without live terminal exit copies or per-frame PTY resizing;
+  honor reduced motion and keep divider drags immediate.
 - Translate host-owned text through `App.T` / `internal/i18n` and update both
   catalogs. Preserve user text, remote output and plugin-provided content.
 - Use the fixed MyGo custom title bar and keep platform window-control placement

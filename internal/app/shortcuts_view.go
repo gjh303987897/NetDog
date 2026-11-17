@@ -28,7 +28,7 @@ func (a *App) shortcutsPage(c *ui.Context, colors theme.Palette) {
 			})
 			ui.Text(c, a.T("Click a shortcut to record your keys. Changes are saved immediately on this device.")).
 				FontSize(12).TextColor(c.Theme().TextMuted)
-			ui.Text(c, a.T("Terminal actions use the focused pane. Use directional splits and pane navigation to arrange your workspace.")).
+			ui.Text(c, a.T("Terminal actions use the focused pane. Split, focus or swap panes in any direction to arrange your workspace.")).
 				FontSize(12).TextColor(c.Theme().TextMuted)
 			ui.Divider(c).Background(c.Theme().Border)
 			bindings := a.shortcuts()

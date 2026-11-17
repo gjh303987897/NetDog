@@ -20,6 +20,10 @@ const (
 	ShortcutFocusRight  ShortcutAction = "focus-right"
 	ShortcutFocusUp     ShortcutAction = "focus-up"
 	ShortcutFocusDown   ShortcutAction = "focus-down"
+	ShortcutSwapLeft    ShortcutAction = "swap-left"
+	ShortcutSwapRight   ShortcutAction = "swap-right"
+	ShortcutSwapUp      ShortcutAction = "swap-up"
+	ShortcutSwapDown    ShortcutAction = "swap-down"
 )
 
 // Shortcut uses stable key names rather than a UI toolkit's numeric key codes.
@@ -50,6 +54,10 @@ func ShortcutDefinitions() []ShortcutDefinition {
 		{ShortcutFocusRight, "Focus pane right"},
 		{ShortcutFocusUp, "Focus pane up"},
 		{ShortcutFocusDown, "Focus pane down"},
+		{ShortcutSwapLeft, "Swap pane left"},
+		{ShortcutSwapRight, "Swap pane right"},
+		{ShortcutSwapUp, "Swap pane up"},
+		{ShortcutSwapDown, "Swap pane down"},
 		{ShortcutSidebar, "Toggle sidebar"},
 	}
 }
@@ -76,18 +84,20 @@ func DefaultShortcuts(platform string) map[ShortcutAction]Shortcut {
 			binding.Key, binding.Shift = "N", false
 		case ShortcutSidebar:
 			binding.Key = "B"
-		case ShortcutSplitLeft, ShortcutFocusLeft:
+		case ShortcutSplitLeft, ShortcutFocusLeft, ShortcutSwapLeft:
 			binding.Key = "Left"
-		case ShortcutSplitRight, ShortcutFocusRight:
+		case ShortcutSplitRight, ShortcutFocusRight, ShortcutSwapRight:
 			binding.Key = "Right"
-		case ShortcutSplitUp, ShortcutFocusUp:
+		case ShortcutSplitUp, ShortcutFocusUp, ShortcutSwapUp:
 			binding.Key = "Up"
-		case ShortcutSplitDown, ShortcutFocusDown:
+		case ShortcutSplitDown, ShortcutFocusDown, ShortcutSwapDown:
 			binding.Key = "Down"
 		}
 		switch definition.Action {
 		case ShortcutFocusLeft, ShortcutFocusRight, ShortcutFocusUp, ShortcutFocusDown:
 			binding.Shift, binding.Alt = false, true
+		case ShortcutSwapLeft, ShortcutSwapRight, ShortcutSwapUp, ShortcutSwapDown:
+			binding.Alt = true
 		}
 		result[definition.Action] = binding
 	}
