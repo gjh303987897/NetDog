@@ -1,4 +1,6 @@
 {
+  "Enable file previews": "Enable file previews",
+  "Automatically preview selected files in the file manager. Changes take effect immediately.": "Automatically preview selected files in the file manager. Changes take effect immediately.",
   "File preview": "File preview",
   "Select a file to preview it here.": "Select a file to preview it here.",
   "Loading preview…": "Loading preview…",

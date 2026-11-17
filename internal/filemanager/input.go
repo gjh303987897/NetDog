@@ -106,7 +106,7 @@ func (s *Session) mouse(m *model, report string) {
 	if e1 != nil || e2 != nil || e3 != nil || x < 1 || x > m.cols || y < 4 || y > m.rows-3 {
 		return
 	}
-	parent, files, _ := s.columnWidths(m.cols)
+	parent, files, _ := s.columnWidths(m.cols, m.PreviewDisabled)
 	start := 1
 	if parent > 0 {
 		start = parent + 2

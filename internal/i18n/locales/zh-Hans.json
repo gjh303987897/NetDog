@@ -1,4 +1,6 @@
 {
+  "Enable file previews": "启用文件预览",
+  "Automatically preview selected files in the file manager. Changes take effect immediately.": "自动预览文件管理器中选中的文件，修改后立即生效。",
   "File preview": "文件预览",
   "Select a file to preview it here.": "选择文件后会在此处自动预览。",
   "Loading preview…": "正在加载预览…",

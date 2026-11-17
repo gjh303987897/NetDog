@@ -214,6 +214,17 @@ func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
 	if preview.Path != "/final-target.md" || !tt.HasText("Final target") || !tt.HasText("Remote Markdown.") {
 		t.Fatal("native preview did not read Markdown from the connected final target")
 	}
+	if err := a.SetFilePreviewEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	waitFilePreviewDisabled(t, pane)
+	if err := a.SetFilePreviewEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	preview = waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
+	if preview.Path != "/final-target.md" || !tt.HasText("Remote Markdown.") {
+		t.Fatal("preview setting lost the connected jump target")
+	}
 	a.CloseSession("remote")
 	select {
 	case <-pane.session.Done():

@@ -27,6 +27,29 @@ func TestDefaultSettings(t *testing.T) {
 	if settings.SidebarHidden {
 		t.Fatal("new installations must show navigation")
 	}
+	if settings.FilePreviewDisabled {
+		t.Fatal("new installations must enable file previews")
+	}
+}
+
+func TestFilePreviewSettingsCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		input    string
+		disabled bool
+	}{
+		{`{"themeMode":"dark","terminalFontSize":17}`, false},
+		{`{"themeMode":"dark","terminalFontSize":17,"filePreviewDisabled":true}`, true},
+		{`{"themeMode":"dark","terminalFontSize":17,"filePreviewDisabled":false}`, false},
+	} {
+		var settings Settings
+		if err := json.Unmarshal([]byte(tc.input), &settings); err != nil {
+			t.Fatal(err)
+		}
+		settings = NormalizeSettings(settings)
+		if settings.FilePreviewDisabled != tc.disabled || settings.ThemeMode != ThemeDark || settings.TerminalFontSize != 17 {
+			t.Fatal("normalizing the preview preference changed saved settings")
+		}
+	}
 }
 
 func TestSidebarVisibilitySettingsCompatibility(t *testing.T) {

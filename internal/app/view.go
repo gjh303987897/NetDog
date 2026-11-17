@@ -508,6 +508,17 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			a.settingSwitch(c, "Confirm multi-line paste", &a.Settings.ConfirmMultiline)
 			a.settingSwitch(c, "Restore sessions on launch", &a.Settings.RestoreSessions)
 
+			ui.Text(c, a.T("File manager")).FontSize(13).Bold()
+			previewEnabled := !a.Settings.FilePreviewDisabled
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				if ui.Switch(c, &previewEnabled).Label(a.T("Enable file previews")).Changed() {
+					_ = a.SetFilePreviewEnabled(previewEnabled)
+				}
+				ui.Text(c, a.T("Enable file previews"))
+			})
+			ui.Text(c, a.T("Automatically preview selected files in the file manager. Changes take effect immediately.")).
+				FontSize(11).TextColor(c.Theme().TextMuted)
+
 			ui.Text(c, a.T("Sync")).FontSize(13).Bold()
 			ui.Text(c, a.T("Sync metadata through a private GitHub Gist. Credentials stay on this device.")).FontSize(11).TextColor(c.Theme().TextMuted)
 			ui.Column(c).Children(func() {

@@ -25,6 +25,8 @@ type Options struct {
 	OnChange  func()
 	// NativePreview leaves the right-hand column to the host's native renderer.
 	NativePreview bool
+	// PreviewDisabled skips preview reads while preserving file operations.
+	PreviewDisabled bool
 }
 
 // State is an immutable snapshot; no UI or terminal objects enter this model.
@@ -36,6 +38,7 @@ type State struct {
 	Cursor                                     int
 	Selected                                   map[string]bool
 	Hidden, Busy                               bool
+	PreviewDisabled                            bool
 	Sort                                       domain.FileSort
 	Clipboard                                  int
 }
@@ -80,20 +83,21 @@ type previewResult struct {
 // Session is a virtual terminal connection. A single loop owns interaction
 // state; filesystem jobs run outside it, and screen updates are coalesced.
 type Session struct {
-	options  Options
-	ctx      context.Context
-	cancel   context.CancelFunc
-	input    chan []byte
-	sizes    chan [2]int
-	refresh  chan struct{}
-	results  chan result
-	preview  chan previewRequest
-	previews chan previewResult
-	frames   chan []byte
-	done     chan struct{}
-	state    atomic.Pointer[State]
-	readMu   sync.Mutex
-	unread   []byte
+	options         Options
+	ctx             context.Context
+	cancel          context.CancelFunc
+	input           chan []byte
+	sizes           chan [2]int
+	refresh         chan struct{}
+	results         chan result
+	preview         chan previewRequest
+	previews        chan previewResult
+	frames          chan []byte
+	done            chan struct{}
+	state           atomic.Pointer[State]
+	previewDisabled atomic.Bool
+	readMu          sync.Mutex
+	unread          []byte
 }
 
 func New(options Options) *Session {
@@ -106,6 +110,7 @@ func New(options Options) *Session {
 		previews: make(chan previewResult, 1), frames: make(chan []byte, 1),
 		done: make(chan struct{}),
 	}
+	s.previewDisabled.Store(options.PreviewDisabled)
 	go s.previewLoop()
 	go s.loop()
 	return s
@@ -135,6 +140,15 @@ func (s *Session) Refresh() {
 	select {
 	case s.refresh <- struct{}{}:
 	default:
+	}
+}
+
+// SetPreviewEnabled updates the current session without reconnecting or
+// changing its directory, cursor, selection or clipboard.
+func (s *Session) SetPreviewEnabled(enabled bool) {
+	disabled := !enabled
+	if s.previewDisabled.Swap(disabled) != disabled {
+		s.Refresh()
 	}
 }
 
@@ -221,7 +235,10 @@ func (s *Session) Resize(cols, rows int) error {
 }
 
 func (s *Session) loop() {
-	m := &model{State: State{Title: s.options.Title, Selected: map[string]bool{}}, cols: 80, rows: 24}
+	m := &model{State: State{
+		Title: s.options.Title, Selected: map[string]bool{},
+		PreviewDisabled: s.previewDisabled.Load(),
+	}, cols: 80, rows: 24}
 	defer close(s.done)
 	defer close(s.frames)
 	defer func() {
@@ -287,6 +304,7 @@ func (s *Session) loop() {
 		case size := <-s.sizes:
 			m.cols, m.rows = size[0], size[1]
 		case <-s.refresh:
+			m.PreviewDisabled = s.previewDisabled.Load()
 			m.Notice = s.text(m.noticeKey, m.noticeArgs...)
 			m.previewEntry = domain.FileEntry{}
 			s.requestPreview(m)
@@ -312,7 +330,7 @@ func (s *Session) loop() {
 			}
 			s.requestPreview(m)
 		case r := <-s.previews:
-			if r.sequence == m.previewSequence {
+			if r.sequence == m.previewSequence && !m.PreviewDisabled {
 				m.PreviewContent, m.Preview = r.content, r.content.Text
 				if r.content.Message != "" {
 					m.Preview = s.label(r.content.Message)
@@ -420,7 +438,7 @@ func (s *Session) reload(m *model) {
 
 func (s *Session) requestPreview(m *model) {
 	entry, ok := s.current(m)
-	if ok && m.PreviewContent != nil && entry == m.previewEntry &&
+	if !m.PreviewDisabled && ok && m.PreviewContent != nil && entry == m.previewEntry &&
 		m.Hidden == m.previewHidden && m.Sort == m.previewSort {
 		return
 	}
@@ -430,7 +448,7 @@ func (s *Session) requestPreview(m *model) {
 	}
 	m.previewSequence++
 	m.Preview, m.PreviewContent = "", nil
-	if !ok || m.fs == nil {
+	if m.PreviewDisabled || !ok || m.fs == nil {
 		m.previewEntry = domain.FileEntry{}
 		return
 	}

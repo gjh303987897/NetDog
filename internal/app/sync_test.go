@@ -41,3 +41,20 @@ func TestApplySyncedStateKeepsLocalSecrets(t *testing.T) {
 		t.Fatalf("updated = %d", app.Settings.SyncUpdatedAt)
 	}
 }
+
+func TestSyncKeepsFilePreviewPreferenceOnThisDevice(t *testing.T) {
+	for _, disabled := range []bool{false, true} {
+		app := New()
+		app.Settings.FilePreviewDisabled = disabled
+		if app.portableState().Settings.FilePreviewDisabled {
+			t.Fatal("file preview preference was included in metadata sync")
+		}
+		incoming := store.State{Settings: domain.DefaultSettings()}
+		incoming.Settings.FilePreviewDisabled = !disabled
+		app.applySyncedState(incoming, time.Unix(200, 0))
+		if app.Settings.FilePreviewDisabled != disabled {
+			t.Fatal("sync overwrote the device's file preview preference")
+		}
+		app.CloseAll()
+	}
+}

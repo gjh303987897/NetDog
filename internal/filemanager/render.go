@@ -60,9 +60,9 @@ func entryText(entry domain.FileEntry) string {
 	return name
 }
 
-func (s *Session) columnWidths(cols int) (parent, files, preview int) {
+func (s *Session) columnWidths(cols int, previewDisabled bool) (parent, files, preview int) {
 	files = cols
-	if s.options.NativePreview {
+	if s.options.NativePreview || previewDisabled {
 		if cols >= 80 {
 			parent = cols / 3
 			files = cols - parent - 1
@@ -145,7 +145,7 @@ func (s *Session) render(m *model) string {
 		m.offset = m.Cursor - body + 1
 	}
 	m.offset = max(0, min(m.offset, max(0, len(m.Entries)-body)))
-	parentWidth, listWidth, previewWidth := s.columnWidths(m.cols)
+	parentWidth, listWidth, previewWidth := s.columnWidths(m.cols, m.PreviewDisabled)
 	header := ""
 	if parentWidth > 0 {
 		header += fit(s.text("Parent directory"), parentWidth) + "│"

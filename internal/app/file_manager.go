@@ -73,7 +73,7 @@ func (a *App) openFileManager(id string) {
 	a.fileManagers[id] = pane
 	pane.session = filemanager.New(filemanager.Options{
 		Title: session.Title, Directory: directory, CacheDir: cache, Translate: a.T,
-		NativePreview: true, OnChange: a.refresh,
+		NativePreview: true, PreviewDisabled: a.Settings.FilePreviewDisabled, OnChange: a.refresh,
 		Connect: func(ctx context.Context) (*filemanager.FS, error) {
 			if session.Local {
 				return filemanager.Local(), nil
@@ -154,6 +154,23 @@ func (a *App) closeFileManager(id string) {
 	}
 }
 
+// SetFilePreviewEnabled applies to every open file manager and future sessions.
+func (a *App) SetFilePreviewEnabled(enabled bool) error {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	a.Settings.FilePreviewDisabled = !enabled
+	for _, pane := range a.fileManagers {
+		pane.session.SetPreviewEnabled(enabled)
+		if !enabled {
+			pane.preview, pane.previewBitmap = nil, nil
+			pane.markdown = markdown.Options{WrapCode: true}
+		}
+	}
+	err := a.persist()
+	a.refresh()
+	return err
+}
+
 func (a *App) fileManagerTabTarget(id string) string {
 	if active, ok := a.session(a.Active); ok && active.RootID == id {
 		return active.ID
@@ -188,17 +205,23 @@ func (a *App) fileManagerView(c *ui.Context, id string, autoFocus bool) bool {
 		pane.locale = locale
 		pane.session.Refresh()
 	}
-	split := ui.SplitPercent(c.Key("file-manager-split-"+id), &pane.previewPercent, func() {
+	list := func() {
 		view := terminal.View(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
 		a.terminalFocus(view, id, autoFocus)
-	}, func() {
-		a.fileManagerPreviewView(c, pane)
-	}).Fill().MinWidth(0).MinHeight(0).SplitReset(50)
-	if split.FocusWithin() && a.Active != id {
+	}
+	var surface ui.Element
+	if a.Settings.FilePreviewDisabled {
+		surface = ui.Box(c.Key("file-manager-list-" + id)).Fill().MinWidth(0).MinHeight(0).Children(list)
+	} else {
+		surface = ui.SplitPercent(c.Key("file-manager-split-"+id), &pane.previewPercent, list, func() {
+			a.fileManagerPreviewView(c, pane)
+		}).Fill().MinWidth(0).MinHeight(0).SplitReset(50)
+	}
+	if surface.FocusWithin() && a.Active != id {
 		a.Active = id
 		a.reconcileMonitor()
 	}
-	split.ContextMenu(func(m *ui.Menu) {
+	surface.ContextMenu(func(m *ui.Menu) {
 		a.fileManagerMenu(m, id)
 	})
 	return true

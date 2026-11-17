@@ -293,3 +293,89 @@ func TestRichPreviewSelectionMouseStaleResultsAndRefresh(t *testing.T) {
 	case <-time.After(time.Millisecond):
 	}
 }
+
+func TestPreviewSettingPreservesFileOperationsAndResumesCurrentSelection(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, filepath.Join(dir, "a.md"), "# First file")
+	writeFixture(t, filepath.Join(dir, "b.md"), "# Second file")
+	s := New(Options{
+		Directory: dir, NativePreview: true, PreviewDisabled: true,
+		Connect: func(context.Context) (*FS, error) { return Local(), nil },
+	})
+	t.Cleanup(func() { _ = s.Close(); <-s.Done() })
+	state := awaitState(t, s, func(state State) bool { return !state.Busy && state.Path == dir })
+	if !state.PreviewDisabled || state.PreviewContent != nil || state.Preview != "" {
+		t.Fatal("a disabled file manager loaded a preview on startup")
+	}
+	send(t, s, " y")
+	state = awaitState(t, s, func(state State) bool {
+		return state.Cursor == 1 && len(state.Selected) == 1 && state.Clipboard == 1
+	})
+	if state.PreviewContent != nil {
+		t.Fatal("file selection started a preview while disabled")
+	}
+	s.SetPreviewEnabled(true)
+	state = awaitState(t, s, func(state State) bool {
+		return state.PreviewContent != nil && state.PreviewContent.Text == "# Second file"
+	})
+	if state.PreviewDisabled || state.Path != dir || state.Cursor != 1 || len(state.Selected) != 1 || state.Clipboard != 1 {
+		t.Fatal("enabling previews changed file operations or previewed the wrong file")
+	}
+	s.SetPreviewEnabled(false)
+	state = awaitState(t, s, func(state State) bool { return state.PreviewDisabled && state.PreviewContent == nil })
+	if state.Preview != "" {
+		t.Fatal("disabling previews retained text content")
+	}
+	// Refresh and cursor movement still work, without restoring a preview.
+	send(t, s, "R")
+	awaitState(t, s, func(state State) bool { return !state.Busy && len(state.Selected) == 0 })
+	send(t, s, "k")
+	state = awaitState(t, s, func(state State) bool { return state.Cursor == 0 })
+	if !state.PreviewDisabled || state.PreviewContent != nil {
+		t.Fatal("refresh or navigation re-enabled previews")
+	}
+	// Several immediate changes coalesce to the latest preference.
+	s.SetPreviewEnabled(true)
+	s.SetPreviewEnabled(false)
+	s.SetPreviewEnabled(true)
+	state = awaitState(t, s, func(state State) bool {
+		return !state.PreviewDisabled && state.PreviewContent != nil && state.PreviewContent.Text == "# First file"
+	})
+	if state.Clipboard != 1 || state.Path != dir {
+		t.Fatal("preview changes cleared the clipboard or changed the directory")
+	}
+}
+
+func TestDisablingPreviewCancelsPendingRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "notes.md")
+	writeFixture(t, path, "# Notes")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &Session{ctx: ctx, preview: make(chan previewRequest, 1)}
+	m := &model{
+		State: State{Entries: []domain.FileEntry{{Name: "notes.md", Path: path, Size: info.Size()}}},
+		fs:    Local(),
+	}
+	s.requestPreview(m)
+	request := <-s.preview
+	m.PreviewDisabled = true
+	s.requestPreview(m)
+	if request.ctx.Err() != context.Canceled || m.PreviewContent != nil || m.Preview != "" ||
+		m.previewSequence == request.sequence || m.previewCancel != nil {
+		t.Fatal("disabling previews did not cancel and invalidate the pending read")
+	}
+	s.requestPreview(m)
+	select {
+	case <-s.preview:
+		t.Fatal("a disabled file manager queued another read")
+	default:
+	}
+	if _, _, width := s.columnWidths(120, true); width != 0 {
+		t.Fatal("the terminal renderer retained a preview column while disabled")
+	}
+}

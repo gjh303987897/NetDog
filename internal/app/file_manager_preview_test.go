@@ -14,6 +14,7 @@ import (
 
 	"netcatty/internal/domain"
 	"netcatty/internal/filemanager"
+	"netcatty/internal/store"
 )
 
 func writeFilePreviewImage(t *testing.T, file string) {
@@ -108,6 +109,124 @@ func TestFileManagerNativePreviewSelectionAndShellIsolation(t *testing.T) {
 	waitShortcutInput(t, conn, "after-preview")
 	if a.terminals[id] != original || a.fileManagers[id] != nil {
 		t.Fatal("preview replaced the shell or prevented returning to it")
+	}
+}
+
+func waitFilePreviewDisabled(t *testing.T, pane *fileManagerPane) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		state := pane.session.Snapshot()
+		if state.PreviewDisabled && state.PreviewContent == nil && state.Preview == "" {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("file manager did not stop its preview")
+}
+
+func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
+	for _, language := range []string{domain.LanguageEnglish, domain.LanguageChinese} {
+		t.Run(language, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFilePreviewImage(t, filepath.Join(dir, "a.png"))
+			if err := os.WriteFile(filepath.Join(dir, "b.md"), []byte("# Current selection"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			a, conn := testFileManagerApp(t, dir)
+			a.Settings.Language, a.Settings.RestoreSessions = language, false
+			a.ApplyLanguage()
+			s, err := store.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.store = s
+			id, shell := a.Active, a.terminals[a.Active]
+			a.openFileManager(id)
+			pane := waitManager(t, a, id)
+			tt := ui.NewTester(a.View, 1180, 760)
+			waitFilePreview(t, tt, pane, filemanager.PreviewImage)
+			list, ok := tt.Find(a.T("File manager"))
+			if !ok || pane.previewBitmap == nil {
+				t.Fatal("default file preview did not load")
+			}
+			pane.previewPercent = 62
+			// Exercise the actual settings switch, including its localized label.
+			toggle := func() {
+				t.Helper()
+				if err := tt.Click(a.T("Settings")); err != nil {
+					t.Fatal(err)
+				}
+				label := a.T("Enable file previews")
+				bounds, ok := tt.Find(label)
+				if !ok {
+					t.Fatal("settings contain no file preview switch")
+				}
+				tt.Scroll(1140, 500, 0, bounds.Y-350)
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				a.Section = SectionHosts
+				tt.Frame()
+			}
+			toggle()
+			waitFilePreviewDisabled(t, pane)
+			if !a.Settings.FilePreviewDisabled || pane.preview != nil || pane.previewBitmap != nil {
+				t.Fatal("disabling previews retained native preview resources")
+			}
+			if _, ok := tt.Find(a.T("File preview")); ok {
+				t.Fatal("the disabled preview is still visible")
+			}
+			wideList, ok := tt.Find(a.T("File manager"))
+			if !ok || wideList.W < list.W*1.8 {
+				t.Fatalf("file list did not use the released preview space: before=%+v after=%+v", list, wideList)
+			}
+			tt.Key(0, ui.KeyDown)
+			deadline := time.Now().Add(3 * time.Second)
+			for pane.session.Snapshot().Cursor != 1 && time.Now().Before(deadline) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if pane.session.Snapshot().Cursor != 1 {
+				t.Fatal("the file list lost keyboard focus after disabling previews")
+			}
+			restored := New()
+			defer restored.CloseAll()
+			if err := restored.AttachStore(s); err != nil {
+				t.Fatal(err)
+			}
+			if !restored.Settings.FilePreviewDisabled {
+				t.Fatal("relaunch did not restore the disabled preview preference")
+			}
+			toggle()
+			p := waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
+			if a.Settings.FilePreviewDisabled || p.Name != "b.md" || !tt.HasText("Current selection") ||
+				pane.previewPercent != 62 || a.fileManagers[id] != pane || a.terminals[id] != shell {
+				t.Fatal("re-enabling previews lost the selection, split ratio or live session")
+			}
+			saved, _, err := s.Load()
+			if err != nil || saved.Settings.FilePreviewDisabled {
+				t.Fatalf("re-enabled preference was not saved: %v", err)
+			}
+			// Newly opened managers also honor a disabled preference.
+			if err := a.SetFilePreviewEnabled(false); err != nil {
+				t.Fatal(err)
+			}
+			a.update(func() {
+				a.closeFileManager(id)
+				a.openFileManager(id)
+			})
+			waitFilePreviewDisabled(t, waitManager(t, a, id))
+			tt.Frame()
+			if _, ok := tt.Find(a.T("File preview")); ok {
+				t.Fatal("a new file manager ignored the saved preview preference")
+			}
+			conn.mu.Lock()
+			sent := conn.sent
+			conn.mu.Unlock()
+			if sent != "" {
+				t.Fatalf("file manager interactions leaked input into the shell: %q", sent)
+			}
+		})
 	}
 }
 
