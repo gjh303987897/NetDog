@@ -32,6 +32,8 @@ func TestTranslationsAndFallback(t *testing.T) {
 		{"zh-Hans", "%d hosts", "3 台主机", []any{3}},
 		{"zh-Hans", "Font size: %.0f", "字号：14", []any{float64(14)}},
 		{"zh-Hans", "Read and write this plugin's private data (up to 1 MiB)", "读写此插件的私有数据（最多 1 MiB）", nil},
+		{"zh-Hans", "%s image · %d × %d pixels", "PNG 图片 · 480 × 300 像素", []any{"PNG", 480, 300}},
+		{"zh-Hans", "Image preview of %s", "图片预览：示例.png", []any{"示例.png"}},
 	} {
 		if got := Tr(tc.locale, tc.source, tc.args...); got != tc.want {
 			t.Errorf("Tr(%q, %q) = %q, want %q", tc.locale, tc.source, got, tc.want)

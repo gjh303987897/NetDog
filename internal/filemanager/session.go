@@ -22,6 +22,9 @@ type Options struct {
 	Upload    func(context.Context, *FS, string) error
 	Download  func(context.Context, *FS, []string) error
 	OnExit    func()
+	OnChange  func()
+	// NativePreview leaves the right-hand column to the host's native renderer.
+	NativePreview bool
 }
 
 // State is an immutable snapshot; no UI or terminal objects enter this model.
@@ -29,6 +32,7 @@ type State struct {
 	Path, Title, Filter, Notice, Prompt, Input string
 	Entries, Parent                            []domain.FileEntry
 	Preview                                    string
+	PreviewContent                             *Preview
 	Cursor                                     int
 	Selected                                   map[string]bool
 	Hidden, Busy                               bool
@@ -44,6 +48,10 @@ type model struct {
 	cut                 bool
 	cols, rows, offset  int
 	previewSequence     uint64
+	previewCancel       context.CancelFunc
+	previewEntry        domain.FileEntry
+	previewHidden       bool
+	previewSort         domain.FileSort
 	pending, inputBytes string
 	pasting             bool
 	previousFilter      string
@@ -57,12 +65,15 @@ type result struct {
 	err   error
 }
 type previewRequest struct {
+	ctx      context.Context
 	fs       *FS
 	path     string
 	sequence uint64
+	hidden   bool
+	order    domain.FileSort
 }
 type previewResult struct {
-	text     string
+	content  *Preview
 	sequence uint64
 }
 
@@ -141,6 +152,16 @@ func (s *Session) Snapshot() State {
 	}
 	return copy
 }
+
+// CurrentPreview returns immutable content without copying directory listings
+// or selection maps on every UI frame.
+func (s *Session) CurrentPreview() *Preview {
+	if state := s.state.Load(); state != nil {
+		return state.PreviewContent
+	}
+	return nil
+}
+
 func (s *Session) Done() <-chan struct{} { return s.done }
 func (s *Session) Close() error {
 	s.cancel()
@@ -267,6 +288,7 @@ func (s *Session) loop() {
 			m.cols, m.rows = size[0], size[1]
 		case <-s.refresh:
 			m.Notice = s.text(m.noticeKey, m.noticeArgs...)
+			m.previewEntry = domain.FileEntry{}
 			s.requestPreview(m)
 		case bytes := <-s.input:
 			s.keys(m, string(bytes))
@@ -291,7 +313,10 @@ func (s *Session) loop() {
 			s.requestPreview(m)
 		case r := <-s.previews:
 			if r.sequence == m.previewSequence {
-				m.Preview = r.text
+				m.PreviewContent, m.Preview = r.content, r.content.Text
+				if r.content.Message != "" {
+					m.Preview = s.label(r.content.Message)
+				}
 			}
 		}
 		s.publish(m)
@@ -319,6 +344,9 @@ func (s *Session) publish(m *model) {
 	}
 	state.Clipboard = len(m.clipboard)
 	s.state.Store(&state)
+	if s.options.OnChange != nil {
+		s.options.OnChange()
+	}
 	frame := []byte(s.render(m))
 	select {
 	case <-s.frames:
@@ -377,6 +405,7 @@ func (s *Session) navigate(m *model, directory, selected string) {
 			m.Path, m.all, m.Parent = dir, entries, parent
 			m.Filter, m.Cursor, m.offset = "", 0, 0
 			m.Selected = map[string]bool{}
+			m.previewEntry = domain.FileEntry{}
 			s.filter(m, selected)
 		}, nil
 	})
@@ -390,13 +419,26 @@ func (s *Session) reload(m *model) {
 }
 
 func (s *Session) requestPreview(m *model) {
-	m.previewSequence++
-	m.Preview = ""
 	entry, ok := s.current(m)
-	if !ok || m.fs == nil {
+	if ok && m.PreviewContent != nil && entry == m.previewEntry &&
+		m.Hidden == m.previewHidden && m.Sort == m.previewSort {
 		return
 	}
-	request := previewRequest{m.fs, entry.Path, m.previewSequence}
+	if m.previewCancel != nil {
+		m.previewCancel()
+		m.previewCancel = nil
+	}
+	m.previewSequence++
+	m.Preview, m.PreviewContent = "", nil
+	if !ok || m.fs == nil {
+		m.previewEntry = domain.FileEntry{}
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+	m.previewCancel = cancel
+	m.previewEntry, m.previewHidden, m.previewSort = entry, m.Hidden, m.Sort
+	m.PreviewContent = &Preview{Kind: PreviewLoading, Path: entry.Path, Name: entry.Name}
+	request := previewRequest{ctx: ctx, fs: m.fs, path: entry.Path, sequence: m.previewSequence, hidden: m.Hidden, order: m.Sort}
 	select {
 	case <-s.preview:
 	default:
@@ -412,23 +454,29 @@ func (s *Session) previewLoop() {
 		case <-s.ctx.Done():
 			return
 		case request := <-s.preview:
-			info, err := request.fs.Lstat(request.path)
-			text := ""
-			if err == nil && info.IsDir() {
-				entries, e := request.fs.List(request.path)
-				err = e
-				entries = domain.FileEntries(entries, "", false, domain.FileSortName)
-				for _, entry := range entries[:min(len(entries), 200)] {
-					text += entry.Name + "\n"
+			// Coalesce fast cursor movement before starting filesystem reads.
+			timer := time.NewTimer(60 * time.Millisecond)
+			select {
+			case <-request.ctx.Done():
+				timer.Stop()
+				if request.ctx.Err() == context.Canceled {
+					continue
 				}
-			} else if err == nil {
-				text, err = request.fs.Preview(s.ctx, request.path)
+			case <-timer.C:
+			}
+			content, err := request.fs.loadPreview(request.ctx, request.path, request.hidden, request.order)
+			if request.ctx.Err() != nil && s.ctx.Err() != nil {
+				return
+			}
+			if request.ctx.Err() == context.Canceled {
+				continue
 			}
 			if err != nil {
-				text = s.text("No text preview. Press Enter to open with the default application.")
+				content = &Preview{Kind: PreviewUnavailable, Path: request.path, Name: request.fs.Base(request.path),
+					Message: "Could not load this preview. Refresh or open the file with the default application."}
 			}
 			select {
-			case s.previews <- previewResult{text, request.sequence}:
+			case s.previews <- previewResult{content, request.sequence}:
 			case <-s.ctx.Done():
 				return
 			}

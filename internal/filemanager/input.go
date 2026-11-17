@@ -1,6 +1,7 @@
 package filemanager
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -19,6 +20,18 @@ func (s *Session) keys(m *model, input string) {
 	for len(m.inputBytes) > 0 {
 		key := ""
 		if m.inputBytes[0] == '\x1b' {
+			if strings.HasPrefix(m.inputBytes, "\x1b[<") {
+				end := strings.IndexAny(m.inputBytes[3:], "Mm")
+				if end < 0 && len(m.inputBytes) < 64 {
+					return
+				}
+				if end >= 0 {
+					end += 4
+					s.mouse(m, m.inputBytes[:end])
+					m.inputBytes = m.inputBytes[end:]
+					continue
+				}
+			}
 			incomplete := false
 			for encoded, name := range escapeKeys {
 				if strings.HasPrefix(m.inputBytes, encoded) {
@@ -74,6 +87,44 @@ func (s *Session) keys(m *model, input string) {
 		}
 		s.key(m, key)
 	}
+}
+
+// SGR mouse reports come from the isolated file-manager terminal only. A click
+// changes the cursor, not multi-selection; Space retains its existing meaning.
+func (s *Session) mouse(m *model, report string) {
+	if !s.options.NativePreview || m.Busy || m.fs == nil || m.help || m.Prompt != "" ||
+		m.rows < 8 || !strings.HasSuffix(report, "M") {
+		return
+	}
+	parts := strings.Split(report[3:len(report)-1], ";")
+	if len(parts) != 3 {
+		return
+	}
+	button, e1 := strconv.Atoi(parts[0])
+	x, e2 := strconv.Atoi(parts[1])
+	y, e3 := strconv.Atoi(parts[2])
+	if e1 != nil || e2 != nil || e3 != nil || x < 1 || x > m.cols || y < 4 || y > m.rows-3 {
+		return
+	}
+	parent, files, _ := s.columnWidths(m.cols)
+	start := 1
+	if parent > 0 {
+		start = parent + 2
+	}
+	if x < start || x >= start+files {
+		return
+	}
+	switch button {
+	case 0:
+		m.Cursor = min(max(0, len(m.Entries)-1), m.offset+y-4)
+	case 64:
+		m.Cursor = max(0, m.Cursor-3)
+	case 65:
+		m.Cursor = min(max(0, len(m.Entries)-1), m.Cursor+3)
+	default:
+		return
+	}
+	s.requestPreview(m)
 }
 
 func (s *Session) inputChanged(m *model) {

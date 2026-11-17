@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/filemanager"
 	"netcatty/internal/testutil/sshtest"
 	sftptransport "netcatty/internal/transport/sftp"
 	sshtransport "netcatty/internal/transport/ssh"
@@ -184,7 +185,7 @@ func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.Write("/final-target.txt", []byte("final target")); err != nil {
+	if err := client.Write("/final-target.md", []byte("# Final target\n\nRemote Markdown.")); err != nil {
 		t.Fatal(err)
 	}
 	_ = client.Close()
@@ -205,8 +206,13 @@ func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
 	a.openFileManager("remote")
 	pane := waitManager(t, a, "remote")
 	state := pane.session.Snapshot()
-	if len(state.Entries) != 1 || state.Entries[0].Name != "final-target.txt" {
+	if len(state.Entries) != 1 || state.Entries[0].Name != "final-target.md" {
 		t.Fatalf("wrong SSH target: %+v", state)
+	}
+	tt := ui.NewTester(a.View, 1180, 760)
+	preview := waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
+	if preview.Path != "/final-target.md" || !tt.HasText("Final target") || !tt.HasText("Remote Markdown.") {
+		t.Fatal("native preview did not read Markdown from the connected final target")
 	}
 	a.CloseSession("remote")
 	select {

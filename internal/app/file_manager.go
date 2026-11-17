@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"netcatty/internal/domain"
 	"netcatty/internal/filemanager"
@@ -17,9 +18,13 @@ import (
 )
 
 type fileManagerPane struct {
-	session  *filemanager.Session
-	terminal *terminal.Terminal
-	locale   string
+	session        *filemanager.Session
+	terminal       *terminal.Terminal
+	locale         string
+	previewPercent float32
+	preview        *filemanager.Preview
+	previewBitmap  *ui.Bitmap
+	markdown       markdown.Options
 }
 
 func (a *App) canOpenFileManager(id string) bool {
@@ -64,10 +69,11 @@ func (a *App) openFileManager(id string) {
 	}
 	cache = filepath.Join(cache, "file-manager")
 	parent := a.Window
-	pane := &fileManagerPane{locale: a.Locale()}
+	pane := &fileManagerPane{locale: a.Locale(), previewPercent: 50, markdown: markdown.Options{WrapCode: true}}
 	a.fileManagers[id] = pane
 	pane.session = filemanager.New(filemanager.Options{
 		Title: session.Title, Directory: directory, CacheDir: cache, Translate: a.T,
+		NativePreview: true, OnChange: a.refresh,
 		Connect: func(ctx context.Context) (*filemanager.FS, error) {
 			if session.Local {
 				return filemanager.Local(), nil
@@ -182,9 +188,17 @@ func (a *App) fileManagerView(c *ui.Context, id string, autoFocus bool) bool {
 		pane.locale = locale
 		pane.session.Refresh()
 	}
-	view := terminal.View(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
-	a.terminalFocus(view, id, autoFocus)
-	view.ContextMenu(func(m *ui.Menu) {
+	split := ui.SplitPercent(c.Key("file-manager-split-"+id), &pane.previewPercent, func() {
+		view := terminal.View(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
+		a.terminalFocus(view, id, autoFocus)
+	}, func() {
+		a.fileManagerPreviewView(c, pane)
+	}).Fill().MinWidth(0).MinHeight(0).SplitReset(50)
+	if split.FocusWithin() && a.Active != id {
+		a.Active = id
+		a.reconcileMonitor()
+	}
+	split.ContextMenu(func(m *ui.Menu) {
 		a.fileManagerMenu(m, id)
 	})
 	return true

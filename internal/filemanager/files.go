@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"netcatty/internal/domain"
 	sftptransport "netcatty/internal/transport/sftp"
@@ -327,25 +326,8 @@ func (f *FS) Preview(ctx context.Context, name string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("preview requires a regular text file")
 	}
-	in, err := f.Open(name)
-	if err != nil {
-		return "", err
-	}
-	defer in.Close()
-	data, err := io.ReadAll(io.LimitReader(&contextReader{ctx, in}, PreviewLimit))
-	if err != nil {
-		return "", err
-	}
-	// A limit may split the final UTF-8 character.
-	if len(data) == PreviewLimit && info.Size() > PreviewLimit {
-		for i := 0; i < 3 && !utf8.Valid(data); i++ {
-			data = data[:len(data)-1]
-		}
-	}
-	if !utf8.Valid(data) || strings.ContainsRune(string(data), '\x00') {
-		return "", fmt.Errorf("binary file")
-	}
-	return string(data), nil
+	text, _, err := f.previewText(ctx, name)
+	return text, err
 }
 
 // OpenExternal stages remote files privately. Successful copies outlive the TUI

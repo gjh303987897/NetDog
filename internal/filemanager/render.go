@@ -60,10 +60,30 @@ func entryText(entry domain.FileEntry) string {
 	return name
 }
 
+func (s *Session) columnWidths(cols int) (parent, files, preview int) {
+	files = cols
+	if s.options.NativePreview {
+		if cols >= 80 {
+			parent = cols / 3
+			files = cols - parent - 1
+		}
+	} else if cols >= 100 {
+		parent, files = cols/5, cols*2/5
+		preview = cols - parent - files - 2
+	} else if cols >= 70 {
+		files = cols / 2
+		preview = cols - files - 1
+	}
+	return
+}
+
 func (s *Session) render(m *model) string {
 	var out strings.Builder
 	// Any earlier frame may have been coalesced before the emulator read it.
 	out.WriteString("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[H\x1b[2J")
+	if s.options.NativePreview {
+		out.WriteString("\x1b[?1000h\x1b[?1006h")
+	}
 	row := func(text string) {
 		out.WriteString(fit(text, m.cols))
 		out.WriteString("\x1b[0m\r\n")
@@ -125,14 +145,7 @@ func (s *Session) render(m *model) string {
 		m.offset = m.Cursor - body + 1
 	}
 	m.offset = max(0, min(m.offset, max(0, len(m.Entries)-body)))
-	parentWidth, listWidth, previewWidth := 0, m.cols, 0
-	if m.cols >= 100 {
-		parentWidth, listWidth = m.cols/5, m.cols*2/5
-		previewWidth = m.cols - parentWidth - listWidth - 2
-	} else if m.cols >= 70 {
-		listWidth = m.cols / 2
-		previewWidth = m.cols - listWidth - 1
-	}
+	parentWidth, listWidth, previewWidth := s.columnWidths(m.cols)
 	header := ""
 	if parentWidth > 0 {
 		header += fit(s.text("Parent directory"), parentWidth) + "│"

@@ -1,0 +1,157 @@
+package app
+
+import (
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/filemanager"
+)
+
+func writeFilePreviewImage(t *testing.T, file string) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 480, 300))
+	for y := range 300 {
+		for x := range 480 {
+			pixel := color.RGBA{R: uint8(24 + x/4), G: uint8(58 + y/3), B: 190, A: 255}
+			if x > 50 && x < 195 && y > 55 && y < 245 {
+				pixel = color.RGBA{R: 74, G: 205, B: 182, A: 255}
+			}
+			if (x-330)*(x-330)+(y-150)*(y-150) < 75*75 {
+				pixel = color.RGBA{R: 255, G: 194, B: 85, A: 255}
+			}
+			img.SetRGBA(x, y, pixel)
+		}
+	}
+	out, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(out, img); err != nil {
+		out.Close()
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitFilePreview(t *testing.T, tt *ui.Tester, pane *fileManagerPane, kind filemanager.PreviewKind) *filemanager.Preview {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		if p := pane.session.CurrentPreview(); p != nil && p.Kind == kind {
+			tt.Frame()
+			return p
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("file preview did not become %s: %+v", kind, pane.session.CurrentPreview())
+	return nil
+}
+
+func TestFileManagerNativePreviewSelectionAndShellIsolation(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.md"),
+		[]byte("# Native preview\n\n**Formatted Markdown**\n\n- one\n- two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeFilePreviewImage(t, filepath.Join(dir, "b.png"))
+	a, conn := testFileManagerApp(t, dir)
+	a.WindowOptions("linux")
+	id, original := a.Active, a.terminals[a.Active]
+	a.openFileManager(id)
+	pane := waitManager(t, a, id)
+	tt := ui.NewTester(a.View, 1180, 760)
+	waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
+	if !tt.HasText("Native preview") || !tt.HasText("Formatted Markdown") || !tt.Focused("File manager") {
+		t.Fatal("selection did not automatically show native Markdown or retained no keyboard focus")
+	}
+	left, ok := tt.Find("File manager")
+	right, rightOK := tt.Find("File preview")
+	if !ok || !rightOK || left.W < 100 || right.W < 100 ||
+		right.X < left.X+left.W-1 || math.Abs(float64(left.W-right.W)) > 8 {
+		t.Fatalf("file manager is not split into equal list and preview regions: %+v / %+v", left, right)
+	}
+	// Click the second file's row through the real native terminal widget.
+	_, rows := pane.terminal.Size()
+	tt.ClickAt(left.X+24, left.Y+left.H/float32(rows)*4.5)
+	p := waitFilePreview(t, tt, pane, filemanager.PreviewImage)
+	if p.Name != "b.png" || p.Width != 480 || p.Height != 300 {
+		t.Fatalf("mouse selection did not update the image preview: %+v", p)
+	}
+	if _, ok := tt.Find("Image preview of b.png"); !ok {
+		t.Fatal("image has no native accessible view")
+	}
+	bitmap := pane.previewBitmap
+	tt.Frame()
+	tt.Frame()
+	if bitmap == nil || pane.previewBitmap != bitmap {
+		t.Fatal("image bitmap is rebuilt on every frame")
+	}
+	tt.Key(0, ui.KeyUp)
+	waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
+	if pane.previewBitmap != nil {
+		t.Fatal("switching away from an image retained its native bitmap")
+	}
+	tt.Key(a.sidebarShortcutModifiers(), ui.KeyE)
+	tt.Type("after-preview")
+	waitShortcutInput(t, conn, "after-preview")
+	if a.terminals[id] != original || a.fileManagers[id] != nil {
+		t.Fatal("preview replaced the shell or prevented returning to it")
+	}
+}
+
+func TestFileManagerImagePreviewSnapshots(t *testing.T) {
+	for _, tc := range []struct {
+		name, platform, language string
+		width                    int
+		dark                     bool
+	}{
+		{"file-manager-image-linux-dark.png", "linux", domain.LanguageEnglish, 1180, true},
+		{"file-manager-image-macos-light.png", "darwin", domain.LanguageEnglish, 1000, false},
+		{"file-manager-image-windows-zh-narrow.png", "windows", domain.LanguageChinese, 760, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFilePreviewImage(t, filepath.Join(dir, "Palette.png"))
+			a, _ := testFileManagerApp(t, dir)
+			a.WindowOptions(tc.platform)
+			a.Settings.Language, a.Dark = tc.language, tc.dark
+			a.ApplyLanguage()
+			a.openFileManager(a.Active)
+			pane := waitManager(t, a, a.Active)
+			tt := ui.NewTesterWith(a.View, tc.width, 760, ui.TesterOptions{Dark: tc.dark})
+			waitFilePreview(t, tt, pane, filemanager.PreviewImage)
+			bounds, ok := tt.Find(a.T("Image preview of %s", "Palette.png"))
+			if !ok || bounds.W <= 0 || bounds.H <= 0 || bounds.X+bounds.W > float32(tc.width) {
+				t.Fatalf("image preview is clipped outside its window: %+v", bounds)
+			}
+			tt.SetSize(tc.width-60, 600)
+			tt.SetSize(tc.width, 760)
+			if a.fileManagers[a.Active] != pane || pane.session.CurrentPreview().Kind != filemanager.PreviewImage {
+				t.Fatal("window resizing discarded the preview")
+			}
+			file, err := os.Create(filepath.Join("testdata", tc.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(file, tt.Image()); err != nil {
+				file.Close()
+				t.Fatal(err)
+			}
+			if err := file.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
