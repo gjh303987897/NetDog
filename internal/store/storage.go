@@ -23,7 +23,7 @@ func (s *Store) LoadStorageConnections() ([]domain.StorageConnection, error) {
 	if !strings.HasPrefix(string(data), encryptedPrefix) {
 		return nil, errors.New("unrecognized storage connections file")
 	}
-	plaintext, err := decryptSecret(string(data))
+	plaintext, err := s.decryptSecret(string(data))
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (s *Store) SaveStorageConnections(connections []domain.StorageConnection) e
 	if err != nil {
 		return err
 	}
-	sealed, err := encryptSecret(string(data))
+	sealed, err := s.encryptSecret(string(data))
 	if err != nil {
 		return err
 	}

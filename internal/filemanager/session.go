@@ -25,7 +25,7 @@ type Options struct {
 	OnChange  func()
 	// NativePreview leaves the right-hand column to the host's native renderer.
 	NativePreview bool
-	// NativeList uses native controls and skips rendering terminal frames.
+	// NativeList exposes directory state to a touch UI and skips ANSI rendering.
 	NativeList bool
 	ShowHidden bool
 	// PreviewDisabled skips preview reads while preserving file operations.
@@ -355,7 +355,6 @@ func (s *Session) loop() {
 			}
 		case action := <-s.actions:
 			s.handleFileAction(m, action)
-			s.publish(m)
 		case bytes := <-s.input:
 			s.keys(m, string(bytes))
 			if m.inputBytes == "\x1b" {
@@ -391,7 +390,11 @@ func (s *Session) loop() {
 
 func (s *Session) job(m *model, f func(context.Context) (func(*model), error)) {
 	m.Busy = true
-	s.notice(m, "Working… Press q to close and cancel.")
+	if s.options.NativeList {
+		s.notice(m, "Working…")
+	} else {
+		s.notice(m, "Working… Press q to close and cancel.")
+	}
 	go func() {
 		apply, err := f(s.ctx)
 		select {

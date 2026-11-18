@@ -57,7 +57,7 @@ Netcatty 内置 Go 文件管理器，参考 lf 的三栏布局和键盘操作习
 | Markdown：`.md`、`.markdown`、`.mdown`、`.mkd`，大小写不限 | 原生 Markdown 排版，支持标题、列表、代码块、表格等，可滚动和选择文本 |
 | 图片：PNG、JPEG / JPG、GIF、WebP、BMP、TIFF / TIF | 按比例适配可用区域，显示格式与原始像素尺寸 |
 | HEIC / HEIF（HEVC 编码） | 显示主图缩略图，自动应用图片方向 |
-| PDF | 窗格内逐页预览并显示页码 |
+| PDF | 窗格内逐页预览并显示页码。iOS 和 iPadOS 上的 PDFKit 还支持滚动、双指缩放和选取文字 |
 | 代码、脚本和配置：Go、Python、Shell、JS / TS、Rust、C / C++、YAML、TOML、INI、XML 等 | 原生只读代码视图，语法高亮、行号、折叠、搜索、文本选择与复制、横向滚动，可切换自动换行 |
 | JSON：`.json`、`.webmanifest` | 可折叠树状结构、格式化文本、原文三种模式；保持数字精度、属性顺序和重复键 |
 | JSON Lines：`.jsonl`、`.ndjson` | 按记录展示可折叠结构，可切换格式化或原文 |
@@ -72,8 +72,8 @@ Netcatty 内置 Go 文件管理器，参考 lf 的三栏布局和键盘操作习
 Markdown 与文本最多读取前 256 KiB，截断时显示提示并保持 UTF-8 字符完整。
 图片最大 20 MiB、2400 万像素；解码前检查尺寸，后台生成最长边 1600 像素的
 预览位图，保留比例，不修改原文件。JPEG 根据 EXIF 方向显示；GIF 暂时显示第一帧。
-Windows、Linux 和 macOS 共用这些格式的预览功能。
-HEIC / HEIF 由内置 Go 解码器生成预览，使用相同的尺寸和像素限制。
+Windows、Linux、macOS、Android、iOS 和 iPadOS 共用这些格式的预览功能。
+HEIC / HEIF 使用相同的尺寸和像素限制，可用时优先使用 Apple Image I/O，否则用内置 Go 解码器。
 PDF 限制为 20 MiB，预览数据保存在内存中。内置的 PDF 渲染器逐页生成位图，
 翻页复用已读取的文件内容，刷新时重新读取。密码保护的文件显示下载提示。
 Markdown 中的图片地址不自动加载，HTML 不交给浏览器执行。

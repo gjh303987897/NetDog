@@ -51,6 +51,8 @@ Electron runtime.
 See the [WASM plugin guide](docs/features/wasm-plugins.md) for installation and development.
 Choose **Settings → Language → 简体中文** for Chinese.
 See [internationalization](docs/features/i18n.md) for translation development.
+The mobile build guides cover [Android](docs/features/android.md) and
+[iOS and iPadOS](docs/features/ios.md).
 
 Mosh/ET require system clients. Plugin views currently support rows, columns,
 text and buttons. Platform signing, clean-machine installation and update
@@ -99,7 +101,7 @@ The application requires neither WebView2 nor WebKitGTK.
 Build installers and update manifests:
 
 ```sh
-go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+go install github.com/egoist/mygo/cmd/mygo@v0.10.0
 go run ./cmd/netcatty-maint package
 ```
 

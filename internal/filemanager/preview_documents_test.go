@@ -65,6 +65,12 @@ func TestPDFPreviewPageChangeReusesSFTPBytes(t *testing.T) {
 	first := awaitState(t, s, func(state State) bool {
 		return state.PreviewContent != nil && state.PreviewContent.Kind == PreviewPDF
 	}).PreviewContent
+	if first.PDFPageCount == 0 && first.Message == "" { // iOS normally uses PDFKit.
+		s.ShowPDFPage(first, 0)
+		first = awaitState(t, s, func(state State) bool {
+			return state.PreviewContent != nil && state.PreviewContent.Image != nil
+		}).PreviewContent
+	}
 	if first.Image == nil || first.PDFPage != 0 || first.PDFPageCount != 2 {
 		t.Fatalf("first page: %v, page %d of %d", first.Message, first.PDFPage, first.PDFPageCount)
 	}

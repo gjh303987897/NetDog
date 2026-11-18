@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/draw"
 	"io"
+	"runtime"
 
 	pdferrors "github.com/klippa-app/go-pdfium/errors"
 	"github.com/klippa-app/go-pdfium/requests"
@@ -42,6 +43,9 @@ func (f *FS) pdfPreview(ctx context.Context, p *Preview, size int64) (*Preview, 
 		return p, nil
 	}
 	p.Kind, p.PDF = PreviewPDF, data
+	if runtime.GOOS == "ios" {
+		return p, nil // The view prefers PDFKit and can request a bitmap fallback.
+	}
 	return renderPDFPreview(ctx, p, 0)
 }
 

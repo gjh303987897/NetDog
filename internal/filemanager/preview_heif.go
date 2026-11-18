@@ -3,8 +3,11 @@ package filemanager
 import (
 	"bytes"
 	"context"
+	"image/png"
 
 	"github.com/gen2brain/h265/heic"
+
+	"netcatty/internal/applepreview"
 )
 
 const imagePreviewTooLarge = "Image is too large to preview (maximum 20 MiB and 24 megapixels)."
@@ -36,6 +39,24 @@ func decodeHEIFPreview(ctx context.Context, p *Preview, data []byte, format stri
 	}
 	if ctx.Err() != nil {
 		return p, ctx.Err()
+	}
+
+	if decoder, err := applepreview.NewImageDecoder(); err == nil {
+		thumbnail, err := decoder.DecodeHEIF(data, ImagePreviewPixels, imagePreviewDimension)
+		_ = decoder.Close()
+		if ctx.Err() != nil {
+			return p, ctx.Err()
+		}
+		if thumbnail.TooLarge {
+			p.Message = imagePreviewTooLarge
+			return p, nil
+		}
+		if err == nil {
+			if bitmap, err := png.Decode(bytes.NewReader(thumbnail.PNG)); err == nil {
+				p.Kind, p.Image, p.Width, p.Height, p.Format = PreviewImage, bitmap, thumbnail.Width, thumbnail.Height, format
+				return p, ctx.Err()
+			}
+		}
 	}
 
 	cfg, err := heic.DecodeConfig(bytes.NewReader(data))

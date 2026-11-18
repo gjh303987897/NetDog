@@ -6,16 +6,32 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
+	"netcatty/internal/applepreview"
 	"netcatty/internal/filemanager"
 )
 
 func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 	preview := pane.session.CurrentPreview()
 	if preview != pane.preview {
+		pane.closePreviewPDF()
 		pane.preview, pane.previewBitmap = preview, nil
 		pane.previewUI.load(preview)
 		if preview != nil && preview.Image != nil {
 			pane.previewBitmap = ui.NewBitmap(preview.Image)
+		}
+		if preview != nil && preview.Kind == filemanager.PreviewPDF && preview.PDFPageCount == 0 && preview.Message == "" {
+			if view, err := applepreview.NewDocumentView(); err == nil {
+				err = view.Load(preview.PDF, a.T("Loading preview…"), a.T("This PDF could not be opened."),
+					a.T("This PDF is locked. Download it to open it with a password."))
+				if err == nil {
+					pane.previewPDF = view
+				} else {
+					_ = view.Close()
+				}
+			}
+			if pane.previewPDF == nil {
+				pane.session.ShowPDFPage(preview, 0)
+			}
 		}
 	}
 	// The file-manager body owns the viewport. Intrinsic table column widths
@@ -56,7 +72,7 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 			ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
 				ui.Text(c, a.T("Select a file to preview it here.")).TextColor(c.Theme().TextMuted)
 			})
-		case preview.Kind == filemanager.PreviewLoading:
+		case preview.Kind == filemanager.PreviewLoading || (preview.Kind == filemanager.PreviewPDF && pane.previewPDF == nil && pane.previewBitmap == nil && preview.Message == ""):
 			ui.Column(c).Grow(1).FillWidth().Padding(16).Center().Gap(12).Children(func() {
 				ui.Spinner(c).Label(a.T("Loading preview…"))
 				ui.Text(c, a.T("Loading preview…")).FontSize(12).TextColor(c.Theme().TextMuted)
@@ -71,6 +87,8 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 				ui.Image(c, pane.previewBitmap).Fill().MinWidth(0).MinHeight(0).Fit(ui.Contain).
 					Label(a.T("Page %d of %d", preview.PDFPage+1, preview.PDFPageCount))
 			})
+		case preview.Kind == filemanager.PreviewPDF && pane.previewPDF != nil:
+			ui.NativeView(c, pane.previewPDF).Grow(1).FillWidth().MinHeight(0).MinWidth(0)
 		case preview.Kind == filemanager.PreviewUnavailable || preview.Kind == filemanager.PreviewPDF:
 			ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
 				ui.Text(c, a.T(preview.Message)).FontSize(12).TextColor(c.Theme().TextMuted)
@@ -116,6 +134,13 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 			ui.Text(c, a.T(message)).FillWidth().Padding(10).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
 	})
+}
+
+func (pane *fileManagerPane) closePreviewPDF() {
+	if pane.previewPDF != nil {
+		_ = pane.previewPDF.Close()
+		pane.previewPDF = nil
+	}
 }
 
 func (a *App) filePreviewPDFControls(c *ui.Context, pane *fileManagerPane, preview *filemanager.Preview) {

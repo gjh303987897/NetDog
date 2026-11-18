@@ -41,7 +41,8 @@ type State struct {
 
 // Store writes one state snapshot to a private application directory.
 type Store struct {
-	path string
+	path          string
+	credentialKey *[32]byte
 }
 
 // Open creates the state directory and returns its store.
@@ -53,6 +54,17 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	return &Store{path: filepath.Join(dir, fileName)}, nil
+}
+
+// OpenWithKey uses an application-provided AES-256 key for credentials.
+// The caller owns secure storage of the key. The vault format is unchanged.
+func OpenWithKey(dir string, key [32]byte) (*Store, error) {
+	s, err := Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	s.credentialKey = &key
+	return s, nil
 }
 
 // SaveRevision keeps a bounded history of sync snapshots.
@@ -159,7 +171,7 @@ func (s *Store) Load() (State, bool, error) {
 	if state.Version < 3 {
 		state.Settings.RestoreSessions = true
 	}
-	migrated, err := decryptState(&state)
+	migrated, err := s.decryptState(&state)
 	if err != nil {
 		return State{}, false, err
 	}
@@ -197,7 +209,7 @@ func (s *Store) Save(state State) error {
 	state.Version = currentVersion
 	state.Hosts = append([]domain.Host(nil), state.Hosts...)
 	state.Keys = append([]domain.SSHKey(nil), state.Keys...)
-	if err := encryptState(&state); err != nil {
+	if err := s.encryptState(&state); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(state, "", "  ")
@@ -214,47 +226,47 @@ func (s *Store) Save(state State) error {
 	return nil
 }
 
-func encryptState(state *State) error {
+func (s *Store) encryptState(state *State) error {
 	var err error
-	if state.Settings.SyncToken, err = encryptSecret(state.Settings.SyncToken); err != nil {
+	if state.Settings.SyncToken, err = s.encryptSecret(state.Settings.SyncToken); err != nil {
 		return err
 	}
-	if state.Settings.AIAPIKey, err = encryptSecret(state.Settings.AIAPIKey); err != nil {
+	if state.Settings.AIAPIKey, err = s.encryptSecret(state.Settings.AIAPIKey); err != nil {
 		return err
 	}
 	for i := range state.Hosts {
 		host := &state.Hosts[i]
-		if host.Password, err = encryptSecret(host.Password); err != nil {
+		if host.Password, err = s.encryptSecret(host.Password); err != nil {
 			return err
 		}
-		if host.PrivateKey, err = encryptSecret(host.PrivateKey); err != nil {
+		if host.PrivateKey, err = s.encryptSecret(host.PrivateKey); err != nil {
 			return err
 		}
-		if host.Passphrase, err = encryptSecret(host.Passphrase); err != nil {
+		if host.Passphrase, err = s.encryptSecret(host.Passphrase); err != nil {
 			return err
 		}
 	}
 	for i := range state.Keys {
 		key := &state.Keys[i]
 		var err error
-		if key.PrivateKey, err = encryptSecret(key.PrivateKey); err != nil {
+		if key.PrivateKey, err = s.encryptSecret(key.PrivateKey); err != nil {
 			return err
 		}
-		if key.Passphrase, err = encryptSecret(key.Passphrase); err != nil {
+		if key.Passphrase, err = s.encryptSecret(key.Passphrase); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func decryptState(state *State) (bool, error) {
+func (s *Store) decryptState(state *State) (bool, error) {
 	migrated := false
-	if changed, err := decryptField(&state.Settings.SyncToken); err != nil {
+	if changed, err := s.decryptField(&state.Settings.SyncToken); err != nil {
 		return false, err
 	} else {
 		migrated = migrated || changed
 	}
-	if changed, err := decryptField(&state.Settings.AIAPIKey); err != nil {
+	if changed, err := s.decryptField(&state.Settings.AIAPIKey); err != nil {
 		return false, err
 	} else {
 		migrated = migrated || changed
@@ -262,7 +274,7 @@ func decryptState(state *State) (bool, error) {
 	for i := range state.Hosts {
 		host := &state.Hosts[i]
 		for _, field := range []*string{&host.Password, &host.PrivateKey, &host.Passphrase} {
-			changed, err := decryptField(field)
+			changed, err := s.decryptField(field)
 			if err != nil {
 				return false, err
 			}
@@ -272,7 +284,7 @@ func decryptState(state *State) (bool, error) {
 	for i := range state.Keys {
 		key := &state.Keys[i]
 		for _, field := range []*string{&key.PrivateKey, &key.Passphrase} {
-			changed, err := decryptField(field)
+			changed, err := s.decryptField(field)
 			if err != nil {
 				return false, err
 			}
@@ -282,8 +294,8 @@ func decryptState(state *State) (bool, error) {
 	return migrated, nil
 }
 
-func decryptField(field *string) (bool, error) {
-	decrypted, err := decryptSecret(*field)
+func (s *Store) decryptField(field *string) (bool, error) {
+	decrypted, err := s.decryptSecret(*field)
 	if err != nil {
 		return false, err
 	}
