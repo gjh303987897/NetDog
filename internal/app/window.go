@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"runtime"
 
 	"github.com/egoist/mygo"
@@ -40,11 +41,15 @@ func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 	}
 	if platform == "darwin" {
 		opts.TitleBarStyle = mygo.TitleBarHiddenInset
-		// Keep the backing ready for per-region NSGlassEffectView materials.
-		// The UI paints an opaque root in every style and only the glass
-		// material can punch a shaped hole in it. Keeping this independent
-		// of the selected style allows live switching without a new window.
-		opts.Transparent = a.nativeGlass
+		if a.nativeGlass {
+			// MyGo places regional AppKit glass below the UI renderer.
+			// Give it an opaque window background that matches our canvas,
+			// including when glass is enabled after the window is created.
+			light := theme.ForStyle(false, true).Background
+			dark := theme.ForStyle(true, true).Background
+			opts.BackgroundColor = fmt.Sprintf("light-dark(#%02x%02x%02x, #%02x%02x%02x)",
+				light.R, light.G, light.B, dark.R, dark.G, dark.B)
+		}
 	}
 	return opts
 }

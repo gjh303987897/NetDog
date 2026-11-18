@@ -29,8 +29,8 @@ func (a *App) shell(c *ui.Context) {
 	a.Dark = dark
 	appTheme, colors := a.appearanceWithPreferences(dark, c.Preferences())
 	c.SetTheme(appTheme)
-	// Always paint a complete backing, including around floating navigation.
-	// Per-region native glass alone can expose the system's material.
+	// Paint the canvas around floating navigation. AppKit glass is below
+	// this surface and gets its backing from WindowOptions.
 	c.Root().Background(appTheme.Background)
 	a.syncWindowButtonsTheme(dark)
 

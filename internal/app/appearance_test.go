@@ -430,9 +430,17 @@ func TestUIStyleWindowMaterialsAndFallback(t *testing.T) {
 					if opts.Vibrancy != mygo.VibrancyNone {
 						t.Fatalf("window-wide material %q would stack under regional glass", opts.Vibrancy)
 					}
-					wantBacking := platform == "darwin" && native
-					if opts.Transparent != wantBacking {
-						t.Fatalf("transparent backing = %v, want %v", opts.Transparent, wantBacking)
+					if opts.Transparent {
+						t.Fatal("a transparent window exposes the desktop behind regional glass")
+					}
+					if platform == "darwin" && native {
+						const backing = "light-dark(#f0f0f3, #202022)"
+						if opts.BackgroundColor != backing {
+							t.Fatalf("native glass backing = %q, want the light and dark canvas colors %q",
+								opts.BackgroundColor, backing)
+						}
+					} else if opts.BackgroundColor != "" {
+						t.Fatalf("unexpected native glass backing %q on %s", opts.BackgroundColor, platform)
 					}
 					tt := ui.NewTester(app.View, 1000, 680)
 					// Without a system material all styles must draw an opaque
