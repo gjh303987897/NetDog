@@ -1,3 +1,5 @@
+//go:build !ios
+
 package app
 
 import "github.com/ebitengine/purego/objc"

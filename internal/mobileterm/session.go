@@ -142,6 +142,11 @@ const (
 	Escape    = uv.KeyEscape
 	Tab       = uv.KeyTab
 	Backspace = uv.KeyBackspace
+	Delete    = uv.KeyDelete
+	Home      = uv.KeyHome
+	End       = uv.KeyEnd
+	PageUp    = uv.KeyPgUp
+	PageDown  = uv.KeyPgDown
 	Up        = uv.KeyUp
 	Down      = uv.KeyDown
 	Left      = uv.KeyLeft
@@ -157,6 +162,13 @@ func (s *Session) Key(code rune, mods Modifiers) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.vt.SendKey(uv.KeyPressEvent{Code: code, Mod: mods})
+}
+
+// TypeText sends committed keyboard input without the bracketed paste markers.
+func (s *Session) TypeText(text string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.vt.SendText(text)
 }
 
 func (s *Session) Text(text string) {

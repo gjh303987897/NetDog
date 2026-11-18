@@ -30,6 +30,9 @@ func (a *App) ToggleMonitor() {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
 	a.monitorOpen = !a.monitorOpen
+	if a.mobile != nil && !a.monitorOpen {
+		a.pendingTerminalFocus = a.Active
+	}
 	a.reconcileMonitor()
 	a.refresh()
 }

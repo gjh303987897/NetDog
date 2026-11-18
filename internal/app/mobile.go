@@ -24,6 +24,7 @@ const (
 )
 
 type mobileWorkspace struct {
+	apple        bool
 	page         mobilePage
 	deleteHost   string
 	startupError string
@@ -41,8 +42,9 @@ type mobileTerminal struct {
 	drag    float32
 }
 
-func (a *App) MobileWindowOptions() mygo.WindowOptions {
+func (a *App) MobileWindowOptions(platform string) mygo.WindowOptions {
 	a.mobile = &mobileWorkspace{
+		apple:      platform == "ios",
 		terminals:  make(map[string]*mobileTerminal),
 		connecting: make(map[string]context.CancelFunc),
 	}
@@ -94,8 +96,12 @@ func (a *App) mobileView(c *ui.Context) {
 	appTheme, colors := a.appearanceWithPreferences(a.Dark, c.Preferences())
 	c.SetTheme(appTheme)
 	c.Root().Background(appTheme.Background)
-	top, right, bottom, left := c.SafeArea()
-	ui.Column(c).Fill().Padding(top, right, bottom, left).Children(func() {
+	width, _ := c.Size()
+	_, right, _, left := c.SafeArea()
+	wide := a.mobile.apple && width-left-right >= 740
+	a.mobileKeyboardShortcuts(c)
+	// MyGo already pads the root for system bars and the software keyboard.
+	ui.Column(c).Fill().Children(func() {
 		switch {
 		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
 			id := a.mobile.deleteHost
@@ -120,42 +126,79 @@ func (a *App) mobileView(c *ui.Context) {
 			if a.mobile.startupError != "" {
 				ui.Text(c, a.T(a.mobile.startupError)).TextColor(c.Theme().Danger).Padding(6, 12)
 			}
-			ui.Box(c.Key(a.mobile.page)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
-				switch a.mobile.page {
-				case mobileHosts:
-					a.mobileHostsView(c)
-				case mobileSessions:
-					a.mobileSessionsView(c, colors)
-				case mobileSettings:
-					a.mobileSettingsView(c, colors)
+			// Keep the detail container's identity as the window resizes so the
+			// active terminal and its keyboard focus survive column changes.
+			body := ui.Column(c).Grow(1).Basis(0).MinHeight(0).FillWidth()
+			if wide {
+				body.Row()
+			}
+			body.Children(func() {
+				if wide {
+					ui.Column(c.Key("sidebar")).Width(264).Shrink(0).FillHeight().Background(colors.Sidebar).Children(func() {
+						a.mobileHostsView(c)
+						a.mobileNavigation(c, true)
+					})
+					ui.Box(c.Key("sidebar-divider")).Width(1).Shrink(0).FillHeight().Background(c.Theme().Border)
 				}
-			})
-			ui.Divider(c)
-			ui.Row(c).Padding(6, 12).Gap(8).Children(func() {
-				for i, title := range []string{"Hosts", "Sessions", "Settings"} {
-					page := mobilePage(i)
-					button := ui.Button(c.Key(i), a.T(title))
-					if page == a.mobile.page {
-						button.Background(c.Theme().Surface)
+				ui.Column(c.Key("detail")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).FillHeight().Children(func() {
+					page := a.mobile.page
+					if wide && page == mobileHosts {
+						page = mobileSessions
 					}
-					if button.Grow(1).Height(44).Clicked() {
-						a.mobile.page = page
-						if page != mobileSessions {
-							a.monitorOpen = false
+					ui.Box(c.Key(page)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
+						switch page {
+						case mobileHosts:
+							a.mobileHostsView(c)
+						case mobileSessions:
+							a.mobileSessionsView(c, colors, wide)
+						case mobileSettings:
+							a.mobileSettingsView(c, colors)
 						}
-						if page != mobileSettings {
-							a.Section = SectionHosts
-						}
-					}
-				}
+					})
+				})
 			})
+			if !wide {
+				a.mobileNavigation(c, false)
+			}
 		}
 	})
 	a.reconcileMonitor()
 }
 
+func (a *App) mobileNavigation(c *ui.Context, wide bool) {
+	ui.Divider(c)
+	ui.Row(c).Padding(6, 12).Gap(8).Children(func() {
+		for i, title := range []string{"Hosts", "Sessions", "Settings"} {
+			page := mobilePage(i)
+			if wide && page == mobileHosts {
+				continue
+			}
+			button := ui.Button(c.Key(page), a.T(title)).Grow(1).MinWidth(0).Height(44)
+			if page == a.mobile.page || wide && a.mobile.page == mobileHosts && page == mobileSessions {
+				button.Background(c.Theme().Surface)
+			}
+			if button.Clicked() {
+				a.showMobilePage(page)
+			}
+		}
+	})
+}
+
+func (a *App) showMobilePage(page mobilePage) {
+	a.mobile.page = page
+	if page != mobileSessions {
+		a.monitorOpen = false
+	}
+	if page != mobileSettings {
+		a.Section = SectionHosts
+	}
+	if page == mobileSessions {
+		a.pendingTerminalFocus = a.Active
+	}
+}
+
 func (a *App) mobileHostsView(c *ui.Context) {
-	ui.Column(c).Fill().Padding(12).Gap(10).Children(func() {
+	ui.Column(c).Grow(1).Basis(0).FillWidth().MinHeight(0).Padding(12).Gap(10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "Netcatty").FontSize(24).Bold().Grow(1)
 			if ui.PrimaryButton(c, a.T("Add host")).Height(44).Clicked() {
@@ -198,13 +241,13 @@ func (a *App) mobileHostsView(c *ui.Context) {
 	})
 }
 
-func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette) {
+func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool) {
 	ui.Column(c).Fill().Children(func() {
 		session, active := a.session(a.Active)
 		if !active {
 			ui.Column(c).Fill().Center().Gap(12).Children(func() {
 				ui.Text(c, a.T("No active sessions")).TextColor(c.Theme().TextMuted)
-				if ui.Button(c, a.T("Hosts")).Height(44).Clicked() {
+				if !wide && ui.Button(c, a.T("Hosts")).Height(44).Clicked() {
 					a.mobile.page = mobileHosts
 				}
 			})
@@ -262,7 +305,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette) {
 			ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).Padding(8, 12)
 		}
 		if term := a.mobile.terminals[session.ID]; term != nil {
-			a.mobileTerminalView(c.Key(session.ID), term, session.Status == domain.SessionConnected)
+			a.mobileTerminalView(c.Key(session.ID), session.ID, term, session.Status == domain.SessionConnected)
 		}
 	})
 }
@@ -317,10 +360,13 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 	})
 }
 
-func (a *App) mobileTerminalView(c *ui.Context, term *mobileTerminal, connected bool) {
+func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal, connected bool) {
 	font := float32(max(10, min(24, a.Settings.TerminalFontSize)))
 	lh := font * 1.26
 	surface := ui.ButtonBase(c).Grow(1).MinHeight(0).FillWidth().Padding(0).Clip().Label(a.T("SSH terminal"))
+	if connected && a.mobile.apple {
+		a.mobileTerminalInput(c, surface, id, term, lh)
+	}
 	if _, h, ok := surface.Dragged(); ok {
 		term.drag += h
 		step := int(term.drag / lh)
@@ -399,6 +445,9 @@ func (a *App) mobileTerminalView(c *ui.Context, term *mobileTerminal, connected 
 			}
 		}
 	})
+	if a.mobile.apple {
+		return
+	}
 	ui.Row(c).Padding(4, 8).Gap(5).AlignItems(ui.Center).Children(func() {
 		label := a.T("Terminal input")
 		if term.ctrl {

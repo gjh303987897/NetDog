@@ -1,5 +1,5 @@
 {
-  "Android supports SSH connections only.": "Android 端目前仅支持 SSH 连接。",
+  "Mobile devices support SSH connections only.": "移动端目前仅支持 SSH 连接。",
   "Delete host": "删除主机",
   "Confirm deletion": "确认删除",
   "No SSH hosts to show.": "没有可显示的 SSH 主机。",

@@ -1,3 +1,5 @@
+//go:build android || ios
+
 package main
 
 import (
@@ -6,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"runtime"
 
 	"github.com/egoist/mygo"
 
@@ -17,42 +20,43 @@ import (
 func main() {
 	state := app.New()
 	mygo.App.WhenReady(func() {
-		options := state.MobileWindowOptions()
-		loadAndroidState(state)
+		options := state.MobileWindowOptions(runtime.GOOS)
+		loadMobileState(state)
 		state.ApplyLanguage()
 		state.Window = mygo.NewWindow(options)
 		state.Window.OnClosed(state.CloseAll)
+		mygo.Theme.OnUpdated(state.Window.Invalidate)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func loadAndroidState(state *app.App) {
+func loadMobileState(state *app.App) {
 	data, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
-		log.Printf("Android data directory: %v", err)
+		log.Printf("Mobile data directory: %v", err)
 		state.SetMobileStartupError("Could not open the vault. Changes will not be saved.")
 		return
 	}
 	state.SetKnownHostsPath(filepath.Join(data, "known_hosts"))
-	vault, err := openAndroidVault(filepath.Join(data, "native"))
+	vault, err := openMobileVault(filepath.Join(data, "native"))
 	if err == nil {
 		err = state.AttachStore(vault)
 	}
 	if err != nil {
-		log.Printf("Android vault: %v", err)
+		log.Printf("Mobile vault: %v", err)
 		state.SetMobileStartupError("Could not open the vault. Changes will not be saved.")
 	}
 	manager, err := plugins.Open(filepath.Join(data, "plugins"))
 	if err != nil {
-		log.Printf("Android WASM plugins: %v", err)
+		log.Printf("Mobile WASM plugins: %v", err)
 		return
 	}
 	state.SetPlugins(manager)
 }
 
-func openAndroidVault(dir string) (*store.Store, error) {
+func openMobileVault(dir string) (*store.Store, error) {
 	const keyName = "vault-encryption-key"
 	saved, err := mygo.Secrets.Get(keyName)
 	var key [32]byte

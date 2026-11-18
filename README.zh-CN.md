@@ -72,7 +72,7 @@ go install github.com/egoist/mygo/cmd/mygo@v0.10.0
 go run ./cmd/netcatty-maint package
 ```
 
-Android 首版的安装包、构建命令和功能范围见[Android 构建与功能说明](docs/features/android.md)。
+移动端的功能和构建方式见 [Android 说明](docs/features/android.md)与 [iOS 和 iPadOS 说明](docs/features/ios.md)。
 
 项目打包命令先检查原生架构，再携带 `mygo_nowebview` 调用 MyGo CLI；
 `mygo.json` 同时设置 `linux.webview: false`，不要求 WebView2 或 WebKitGTK。

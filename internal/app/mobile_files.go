@@ -29,7 +29,7 @@ func (a *App) mobileFilesView(c *ui.Context, id string) bool {
 				if pane.previewOpen {
 					pane.setPreviewOpen(false)
 				} else {
-					a.closeFileManager(id)
+					a.dismissFileManager(id)
 				}
 			}
 			if !pane.previewOpen {

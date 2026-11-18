@@ -1,6 +1,7 @@
 package app
 
 import (
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,7 +20,7 @@ import (
 
 func TestMobileSSHWorkspace(t *testing.T) {
 	a := newTestApp()
-	a.MobileWindowOptions()
+	a.MobileWindowOptions("android")
 	a.Settings.Language = domain.LanguageEnglish
 	tt := ui.NewTester(a.View, 360, 760)
 	if !tt.HasText("Edge Gateway") || tt.HasText("Local Terminal") {
@@ -62,7 +63,7 @@ func TestMobileTerminalThroughJumpHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := New()
-	a.MobileWindowOptions()
+	a.MobileWindowOptions("android")
 	a.SetKnownHostsPath(known)
 	a.Settings.Language = domain.LanguageEnglish
 	a.Settings.VerifyHostKeys = true
@@ -118,3 +119,92 @@ func TestMobileTerminalThroughJumpHost(t *testing.T) {
 		t.Fatal("terminal did not use the jump host")
 	}
 }
+
+func TestAppleMobileWorkspaceAdaptsAndKeepsTerminalFocus(t *testing.T) {
+	a := newTestApp()
+	a.MobileWindowOptions("ios")
+	a.Settings.Language = domain.LanguageEnglish
+	a.Sessions = []domain.Session{{ID: "one", Title: "First", Status: domain.SessionConnected}}
+	a.Active, a.pendingTerminalFocus = "one", "one"
+	a.mobile.page = mobileSessions
+	client, remote := net.Pipe()
+	defer remote.Close()
+	terminal := &mobileTerminal{session: mobileterm.New(mobileTestPTY{client}, 100, nil, nil)}
+	defer terminal.session.Close()
+	a.mobile.terminals["one"] = terminal
+
+	tt := ui.NewTester(a.View, 1024, 768)
+	tt.SetInsets(24, 0, 20, 0)
+	wide, ok := tt.Find("SSH terminal")
+	if !ok || !tt.HasText("Search hosts") || wide.X < 260 || !tt.Focused("SSH terminal") {
+		t.Fatalf("wide layout should place a focused terminal beside the host list, terminal bounds %+v", wide)
+	}
+	// A portrait iPad window may still be wide, while a narrow iPad window
+	// must use the same layout as an iPhone even in landscape.
+	tt.SetSize(768, 1024)
+	if !tt.HasText("Search hosts") {
+		t.Fatal("portrait iPad should retain its sidebar at 768 points")
+	}
+	tt.SetInsets(24, 20, 20, 20)
+	compact, ok := tt.Find("SSH terminal")
+	if !ok || tt.HasText("Search hosts") || compact.X != 20 || !tt.Focused("SSH terminal") {
+		t.Fatalf("safe area should trigger compact layout and preserve terminal focus, terminal bounds %+v", compact)
+	}
+	tt.SetSize(390, 844)
+	tt.SetInsets(59, 0, 350, 0)
+	if !tt.HasText("Sessions") || !tt.Focused("SSH terminal") || a.mobile.terminals["one"] != terminal {
+		t.Fatal("phone layout should keep the same foreground terminal when the software keyboard is open")
+	}
+}
+
+func TestAppleMobileKeyboardSendsInputAndSwitchesSessions(t *testing.T) {
+	a := newTestApp()
+	a.MobileWindowOptions("ios")
+	a.Settings.Language = domain.LanguageEnglish
+	a.Sessions = []domain.Session{
+		{ID: "one", Title: "First", Status: domain.SessionConnected},
+		{ID: "two", Title: "Second", Status: domain.SessionConnecting},
+	}
+	a.Active, a.pendingTerminalFocus = "one", "one"
+	a.mobile.page = mobileSessions
+	client, remote := net.Pipe()
+	defer remote.Close()
+	term := mobileterm.New(mobileTestPTY{client}, 100, nil, nil)
+	defer term.Close()
+	a.mobile.terminals["one"] = &mobileTerminal{session: term}
+	if err := remote.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	tt := ui.NewTester(a.View, 1024, 768)
+	tt.TypeKey(0, ui.KeyA, "a")
+	tt.TypeKey(0, ui.KeySpace, " ")
+	tt.Compose("中", 1)
+	tt.Type("中文")
+	tt.Key(ui.Ctrl, ui.KeyC)
+	tt.Key(0, ui.KeyUp)
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyBackspace)
+	tt.SetClipboard("paste\ntext")
+	tt.Key(ui.Super, ui.KeyV)
+	tt.Key(0, ui.KeyEnter)
+	want := "a 中文\x03\x1b[A\x1b[Z\x1b\x7fpaste\rtext\r"
+	buf := make([]byte, len(want))
+	if n, err := io.ReadFull(remote, buf); err != nil || string(buf) != want {
+		t.Fatalf("input = %q (%v), want %q", buf[:n], err, want)
+	}
+
+	tt.Key(ui.Super, ui.Key2)
+	if a.Active != "two" {
+		t.Fatal("Command+2 did not select the second session")
+	}
+	tt.Key(ui.Super|ui.Shift, ui.KeyW)
+	if a.Active != "one" || len(a.Sessions) != 1 || !tt.Focused("SSH terminal") {
+		t.Fatal("closing a session with the keyboard did not focus the remaining terminal")
+	}
+}
+
+type mobileTestPTY struct{ net.Conn }
+
+func (mobileTestPTY) Resize(int, int) error { return nil }

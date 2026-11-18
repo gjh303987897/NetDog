@@ -9,6 +9,12 @@
   "icon": "public/icon.png",
   "main": ".",
   "urlSchemes": ["netcatty"],
+  "ios": {
+    "minimumSystemVersion": "17.0",
+    "infoPlist": {
+      "NSLocalNetworkUsageDescription": "Netcatty connects to SSH servers and jump hosts that you select on your local network."
+    }
+  },
   "linux": {
     "webview": false,
     "depends": {

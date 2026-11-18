@@ -233,7 +233,7 @@ func (a *App) newSessionID() string {
 
 func (a *App) startHostSession(id string, host domain.Host) {
 	if a.mobile != nil && host.Protocol != domain.ProtocolSSH {
-		a.setSessionError(id, a.T("Android supports SSH connections only."))
+		a.setSessionError(id, a.T("Mobile devices support SSH connections only."))
 		return
 	}
 	if host.JumpHostID != "" && host.Protocol != domain.ProtocolSSH {
@@ -388,7 +388,7 @@ func (a *App) openConnection(id string, conn interface {
 				a.attachMobileTerminal(id, ssh)
 			} else {
 				go conn.Close()
-				a.setSessionError(id, a.T("Android supports SSH connections only."))
+				a.setSessionError(id, a.T("Mobile devices support SSH connections only."))
 			}
 			return
 		}
