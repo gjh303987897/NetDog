@@ -560,6 +560,10 @@ func (a *App) CloseAll() {
 		a.closeTerminalExtensions(id)
 	}
 	if a.mobile != nil {
+		if a.mobile.glass != nil {
+			a.mobile.glass.close()
+			a.mobile.glass = nil
+		}
 		for id := range a.mobile.connecting {
 			a.mobile.close(id)
 		}
@@ -1444,7 +1448,8 @@ func (a *App) appearance(dark bool) (*ui.Theme, theme.Palette) {
 
 func (a *App) appearanceWithPreferences(dark bool, prefs ui.Preferences) (*ui.Theme, theme.Palette) {
 	glass := a.glassAppearance()
-	if !glass {
+	followPreferences := glass || a.mobile != nil && a.mobile.apple
+	if !followPreferences {
 		prefs = ui.Preferences{}
 	}
 	if a.theme == nil || a.themeDark != dark || a.themePlatform != a.windowPlatform || a.themeGlass != glass || a.themePrefs != prefs {
@@ -1454,7 +1459,7 @@ func (a *App) appearanceWithPreferences(dark bool, prefs ui.Preferences) (*ui.Th
 		a.themePrefs = prefs
 		a.theme = theme.ForStyle(dark, glass)
 		a.colors = theme.ColorsForStyle(dark, glass)
-		if glass {
+		if followPreferences {
 			a.theme = a.theme.WithPreferences(prefs)
 			if prefs.HighContrast {
 				a.colors.SidebarLine = a.theme.Border

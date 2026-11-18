@@ -13,6 +13,10 @@ import (
 func (a *App) macAppearance() bool { return a.windowPlatform == "darwin" }
 
 func (a *App) glassAppearance() bool {
+	if a.mobile != nil && a.mobile.apple {
+		// iOS uses the host UIKit material through mobileGlass.
+		return false
+	}
 	return domain.ResolveUIStyle(a.Settings.UIStyle, a.windowPlatform, a.nativeGlass) == domain.UIStyleGlass
 }
 

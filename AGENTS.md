@@ -71,9 +71,13 @@ View code may read domain models, but transport and persistence stay outside it.
 - Use the fixed MyGo custom title bar and keep platform window-control placement
   and reserved areas intact; see `docs/features/title-bar.md`.
 - UI style is Auto / Classic / Liquid Glass, independent of light/dark mode.
-  Auto enables glass only on macOS with native glass support; explicit glass
-  works across desktop platforms. Keep content opaque, preserve accessibility
-  fallbacks and cached themes; see `docs/features/macos-liquid-glass.md`.
+  On desktop, Auto enables glass only on macOS with native glass support.
+  Explicit glass works across desktop platforms. Keep content opaque, preserve
+  accessibility fallbacks and cached themes. See `docs/features/macos-liquid-glass.md`.
+- On iOS and iPadOS, `internal/iosglass` bridges to UIKit for navigation and
+  primary action materials on OS 26 and later. Keep actions and keyboard focus
+  in the MyGo tree, and honor Reduce Motion, Reduce Transparency and Increase
+  Contrast. See `docs/features/ios.md`.
 
 ## Plugin requirements
 

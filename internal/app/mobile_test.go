@@ -208,3 +208,63 @@ func TestAppleMobileKeyboardSendsInputAndSwitchesSessions(t *testing.T) {
 type mobileTestPTY struct{ net.Conn }
 
 func (mobileTestPTY) Resize(int, int) error { return nil }
+
+// The tester exercises the MyGo controls over the bridge. UIKit rendering
+// of the passive surfaces is checked separately on Apple devices.
+func TestAppleMobileGlassNavigation(t *testing.T) {
+	a := newTestApp()
+	a.MobileWindowOptions("ios")
+	a.Settings.Language = domain.LanguageEnglish
+	navigation, addHost := &testMobileGlassSurface{handle: 1}, &testMobileGlassSurface{handle: 2}
+	a.mobile.glass = &mobileGlass{
+		navigation: mobileGlassSurface{view: navigation},
+		addHost:    mobileGlassSurface{view: addHost},
+	}
+	defer a.CloseAll()
+	tt := ui.NewTester(a.View, 390, 844)
+	tt.SetInsets(59, 0, 34, 0)
+	phoneNav, ok := tt.Find("Sessions")
+	if !ok || phoneNav.Y < 730 || phoneNav.Y+phoneNav.H > 810 || navigation.configured == 0 || addHost.configured == 0 {
+		t.Fatalf("expected glass for the host action and safe area navigation on iPhone, nav %+v", phoneNav)
+	}
+	if err := tt.Click("Add host"); err != nil || !a.hostEditor {
+		t.Fatalf("glass backdrop intercepted Add host: %v", err)
+	}
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetSize(1024, 768)
+	padNav, ok := tt.Find("Sessions")
+	if !ok || padNav.X+padNav.W > 264 || padNav.Y > 180 {
+		t.Fatalf("expected iPad navigation near the top of the sidebar, got %+v", padNav)
+	}
+	if err := tt.Click("Settings"); err != nil || a.mobile.page != mobileSettings {
+		t.Fatalf("glass backdrop intercepted sidebar navigation: %v", err)
+	}
+	if err := tt.Click("Sessions"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: true})
+	if err := tt.Click("Settings"); err != nil {
+		t.Fatal(err)
+	}
+	if a.mobile.page != mobileSettings || !tt.HasText("Liquid Glass") || tt.FramePending() {
+		t.Fatal("Settings must remain available with both visual effects reduced")
+	}
+	if err := tt.Click("Use Liquid Glass"); err != nil || a.Settings.UIStyle != domain.UIStyleClassic {
+		t.Fatalf("could not switch to the classic navigation: %v", err)
+	}
+	classicNav, ok := tt.Find("Sessions")
+	if !ok || classicNav.Y < 600 {
+		t.Fatalf("classic style should restore the sidebar footer, got %+v", classicNav)
+	}
+}
+
+type testMobileGlassSurface struct {
+	handle     uintptr
+	configured int
+}
+
+func (s *testMobileGlassSurface) NativeView() uintptr { return s.handle }
+func (s *testMobileGlassSurface) Configure(int, int)  { s.configured++ }
+func (s *testMobileGlassSurface) Close() error        { return nil }

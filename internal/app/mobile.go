@@ -25,6 +25,7 @@ const (
 
 type mobileWorkspace struct {
 	apple        bool
+	glass        *mobileGlass
 	page         mobilePage
 	deleteHost   string
 	startupError string
@@ -47,6 +48,9 @@ func (a *App) MobileWindowOptions(platform string) mygo.WindowOptions {
 		apple:      platform == "ios",
 		terminals:  make(map[string]*mobileTerminal),
 		connecting: make(map[string]context.CancelFunc),
+	}
+	if a.mobile.apple {
+		a.mobile.glass = newMobileGlass()
 	}
 	return mygo.WindowOptions{Title: "Netcatty", Width: 420, Height: 800, Content: ui.View(a.View)}
 }
@@ -135,8 +139,10 @@ func (a *App) mobileView(c *ui.Context) {
 			body.Children(func() {
 				if wide {
 					ui.Column(c.Key("sidebar")).Width(264).Shrink(0).FillHeight().Background(colors.Sidebar).Children(func() {
-						a.mobileHostsView(c)
-						a.mobileNavigation(c, true)
+						a.mobileHostsView(c, true, colors.Sidebar)
+						if !a.mobileGlassEnabled() {
+							a.mobileNavigation(c, true)
+						}
 					})
 					ui.Box(c.Key("sidebar-divider")).Width(1).Shrink(0).FillHeight().Background(c.Theme().Border)
 				}
@@ -148,7 +154,7 @@ func (a *App) mobileView(c *ui.Context) {
 					ui.Box(c.Key(page)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
 						switch page {
 						case mobileHosts:
-							a.mobileHostsView(c)
+							a.mobileHostsView(c, false, appTheme.Background)
 						case mobileSessions:
 							a.mobileSessionsView(c, colors, wide)
 						case mobileSettings:
@@ -158,7 +164,11 @@ func (a *App) mobileView(c *ui.Context) {
 				})
 			})
 			if !wide {
-				a.mobileNavigation(c, false)
+				if a.mobileGlassEnabled() {
+					a.mobileGlassNavigation(c, false, appTheme.Background)
+				} else {
+					a.mobileNavigation(c, false)
+				}
 			}
 		}
 	})
@@ -197,14 +207,15 @@ func (a *App) showMobilePage(page mobilePage) {
 	}
 }
 
-func (a *App) mobileHostsView(c *ui.Context) {
+func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 	ui.Column(c).Grow(1).Basis(0).FillWidth().MinHeight(0).Padding(12).Gap(10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "Netcatty").FontSize(24).Bold().Grow(1)
-			if ui.PrimaryButton(c, a.T("Add host")).Height(44).Clicked() {
-				a.BeginNewHost()
-			}
+			a.mobileAddHost(c, background)
 		})
+		if wide && a.mobileGlassEnabled() {
+			a.mobileGlassNavigation(c, true, background)
+		}
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
 		if !a.notice.Empty() {
 			ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
@@ -323,6 +334,20 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).FillWidth().Padding(14).Gap(12).Children(func() {
 			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
+			if a.mobile.glass != nil {
+				ui.Row(c.Key("mobile-ui-style")).Gap(8).AlignItems(ui.Center).Children(func() {
+					enabled := a.mobileGlassEnabled()
+					label := a.T("Liquid Glass")
+					ui.Text(c, label).Grow(1)
+					if ui.Switch(c, &enabled).Label(a.T("Use Liquid Glass")).Changed() {
+						style := domain.UIStyleClassic
+						if enabled {
+							style = domain.UIStyleAuto
+						}
+						_ = a.SetUIStyle(style)
+					}
+				})
+			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("Language")).Grow(1)
 				language := a.Settings.Language

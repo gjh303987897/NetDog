@@ -6,6 +6,14 @@ iPhone 和较窄的 iPad 窗口使用单栏，主机、会话和设置从底部�
 
 首版支持 SSH 和跳板机、私钥文件导入、SFTP 上传和下载、已支持格式的文件预览、远端资源监控和 WASM 插件管理。保险库密钥保存在系统 Keychain。连接同一局域网内的 SSH 服务器时，系统可能会请求本地网络权限。桌面端的本地 shell、分屏、串口、Telnet、Mosh、ET 和终端扩展未接入此版本。
 
+## 液态玻璃
+
+使用 iOS 26 或更新的 SDK 构建时，Netcatty 默认在 iOS 和 iPadOS 26.0 及以上使用 UIKit 的 `UIGlassEffect`。iPhone 和窄窗口的导航浮在底部安全区上方。iPad 宽窗口把会话和设置切换移到左栏顶部，主机列表留在下方。「添加主机」使用带强调色的玻璃材质。设置页中的「液态玻璃」开关可恢复经典外观。较早的系统和 SDK 使用经典外观。
+
+UIKit 材质只用于界面控件，内容区域保持实底。导航按钮和可访问性语义仍由 MyGo 管理。选择指示条在切换页面时短暂滑动，系统开启「减弱动态效果」后立即更新。「降低透明度」或「增强对比度」会将材质替换成实底，导航位置保持一致。
+
+参考 Apple 的 [Adopting Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass)、[Materials](https://developer.apple.com/design/human-interface-guidelines/materials)、[Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars)、[Motion](https://developer.apple.com/design/human-interface-guidelines/motion) 和 [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)，以及 [Build a UIKit app with the new design](https://developer.apple.com/videos/play/wwdc2025/284/) 中的 UIKit 材质示例。
+
 ## 键盘
 
 点按 SSH 终端后即可输入。外接键盘的普通字符和输入法提交文字直接发送给远端。Ctrl+C、Ctrl+D、Esc、Tab、方向键、Home、End 和 Page Up/Down 等按键也发送到远端。屏幕下方提供 Ctrl、Esc、Tab 和方向键，方便触屏操作。
@@ -22,7 +30,7 @@ iPhone 和较窄的 iPad 窗口使用单栏，主机、会话和设置从底部�
 
 ## 在 macOS 上构建
 
-安装 `go.mod` 指定的 Go、Xcode 和 iOS 模拟器运行时，然后在项目根目录执行：
+安装 `go.mod` 指定的 Go、Xcode 和 iOS 模拟器运行时。要编译原生液态玻璃，请使用 Xcode 26 或更新版本。在项目根目录执行以下命令。
 
 ```sh
 go run github.com/egoist/mygo/cmd/mygo@v0.10.0 doctor
@@ -30,7 +38,7 @@ GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v0.10.0 devi
 GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v0.10.0 dev -platform ios -device '<模拟器名称或 UDID>'
 ```
 
-使用 iPhone 和 iPad 模拟器分别检查触屏输入和布局。在 iPad 上连接或启用硬件键盘，再检查快捷键、中文输入法和调整窗口大小后的终端焦点。局域网权限、Keychain 和系统文件选择器也需要在 Apple 平台验证。
+使用 iPhone 和 iPad 模拟器分别检查触屏输入和布局。在 iPad 上连接或启用硬件键盘，再检查快捷键、中文输入法和调整窗口大小后的终端焦点。检查深色和浅色、减弱动态效果、降低透明度、增强对比度，以及 iOS 17 或 18 的经典外观。局域网权限、Keychain 和系统文件选择器也需要在 Apple 平台验证。
 
 ```sh
 GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -platform ios/simulator
