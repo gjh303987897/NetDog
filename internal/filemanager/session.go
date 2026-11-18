@@ -70,6 +70,11 @@ type result struct {
 	apply func(*model)
 	err   error
 }
+type pdfPageRequest struct {
+	source *Preview
+	page   int
+}
+
 type previewRequest struct {
 	ctx      context.Context
 	fs       *FS
@@ -78,6 +83,7 @@ type previewRequest struct {
 	hidden   bool
 	order    domain.FileSort
 	logHead  bool
+	pdfPage  pdfPageRequest
 }
 type previewResult struct {
 	content  *Preview
@@ -97,6 +103,7 @@ type Session struct {
 	results         chan result
 	preview         chan previewRequest
 	previews        chan previewResult
+	pdfPages        chan pdfPageRequest
 	frames          chan []byte
 	done            chan struct{}
 	state           atomic.Pointer[State]
@@ -113,7 +120,7 @@ func New(options Options) *Session {
 		input: make(chan []byte, 64), actions: make(chan fileAction, 8), sizes: make(chan [2]int, 1),
 		refresh: make(chan struct{}, 1),
 		results: make(chan result, 8), preview: make(chan previewRequest, 1),
-		previews: make(chan previewResult, 1), frames: make(chan []byte, 1),
+		previews: make(chan previewResult, 1), pdfPages: make(chan pdfPageRequest, 1), frames: make(chan []byte, 1),
 		done: make(chan struct{}),
 	}
 	s.previewDisabled.Store(options.PreviewDisabled)
@@ -145,6 +152,19 @@ func (s *Session) notice(m *model, key string, args ...any) {
 func (s *Session) Refresh() {
 	select {
 	case s.refresh <- struct{}{}:
+	default:
+	}
+}
+
+// ShowPDFPage requests a zero-based page using the bytes already loaded for
+// source. The session ignores requests from a superseded preview.
+func (s *Session) ShowPDFPage(source *Preview, page int) {
+	select {
+	case <-s.pdfPages:
+	default:
+	}
+	select {
+	case s.pdfPages <- pdfPageRequest{source: source, page: page}:
 	default:
 	}
 }
@@ -323,6 +343,12 @@ func (s *Session) loop() {
 			m.Notice = s.text(m.noticeKey, m.noticeArgs...)
 			m.previewEntry = domain.FileEntry{}
 			s.requestPreview(m)
+		case requested := <-s.pdfPages:
+			p := requested.source
+			if !s.previewDisabled.Load() && p != nil && p == m.PreviewContent && p.Kind == PreviewPDF && p.PDF != nil &&
+				requested.page >= 0 && requested.page < max(1, p.PDFPageCount) {
+				s.queuePreview(m, previewRequest{fs: m.fs, path: p.Path, pdfPage: requested}, p.Name)
+			}
 		case action := <-s.actions:
 			s.handleFileAction(m, action)
 		case bytes := <-s.input:
@@ -466,21 +492,29 @@ func (s *Session) requestPreview(m *model) {
 		m.Hidden == m.previewHidden && m.Sort == m.previewSort {
 		return
 	}
+	if m.PreviewDisabled || !ok || m.fs == nil {
+		s.cancelPreview(m)
+		m.previewEntry = domain.FileEntry{}
+		return
+	}
+	m.previewEntry, m.previewHidden, m.previewSort = entry, m.Hidden, m.Sort
+	s.queuePreview(m, previewRequest{fs: m.fs, path: entry.Path, hidden: m.Hidden, order: m.Sort, logHead: m.LogPreviewHead}, entry.Name)
+}
+
+func (s *Session) cancelPreview(m *model) {
 	if m.previewCancel != nil {
 		m.previewCancel()
 		m.previewCancel = nil
 	}
 	m.previewSequence++
 	m.Preview, m.PreviewContent = "", nil
-	if m.PreviewDisabled || !ok || m.fs == nil {
-		m.previewEntry = domain.FileEntry{}
-		return
-	}
-	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
-	m.previewCancel = cancel
-	m.previewEntry, m.previewHidden, m.previewSort = entry, m.Hidden, m.Sort
-	m.PreviewContent = &Preview{Kind: PreviewLoading, Path: entry.Path, Name: entry.Name}
-	request := previewRequest{ctx: ctx, fs: m.fs, path: entry.Path, sequence: m.previewSequence, hidden: m.Hidden, order: m.Sort, logHead: m.LogPreviewHead}
+}
+
+func (s *Session) queuePreview(m *model, request previewRequest, name string) {
+	s.cancelPreview(m)
+	request.ctx, m.previewCancel = context.WithTimeout(s.ctx, 15*time.Second)
+	request.sequence = m.previewSequence
+	m.PreviewContent = &Preview{Kind: PreviewLoading, Path: request.path, Name: name}
 	select {
 	case <-s.preview:
 	default:
@@ -506,7 +540,13 @@ func (s *Session) previewLoop() {
 				}
 			case <-timer.C:
 			}
-			content, err := request.fs.loadPreviewMode(request.ctx, request.path, request.hidden, request.order, request.logHead)
+			var content *Preview
+			var err error
+			if source := request.pdfPage.source; source != nil {
+				content, err = renderPDFPreview(request.ctx, source, request.pdfPage.page)
+			} else {
+				content, err = request.fs.loadPreviewMode(request.ctx, request.path, request.hidden, request.order, request.logHead)
+			}
 			if request.ctx.Err() != nil && s.ctx.Err() != nil {
 				return
 			}

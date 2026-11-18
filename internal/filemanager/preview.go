@@ -37,6 +37,7 @@ const (
 	PreviewText        PreviewKind = "text"
 	PreviewMarkdown    PreviewKind = "markdown"
 	PreviewImage       PreviewKind = "image"
+	PreviewPDF         PreviewKind = "pdf"
 	PreviewJSON        PreviewKind = "json"
 	PreviewJSONLines   PreviewKind = "json-lines"
 	PreviewLog         PreviewKind = "log"
@@ -48,19 +49,21 @@ const (
 // Preview is immutable after publication. Images are decoded and reduced on the
 // file worker, never in a UI frame. Message is a translatable host message.
 type Preview struct {
-	Kind          PreviewKind
-	Path, Name    string
-	Text, Message string
-	Image         image.Image
-	Width, Height int
-	Format        string
-	Truncated     bool
-	Warning       string
-	Formatted     string
-	JSON          []*JSONNode
-	Table         *PreviewTableData
-	Archive       []ArchiveEntry
-	Tail          bool
+	Kind                  PreviewKind
+	Path, Name            string
+	Text, Message         string
+	Image                 image.Image
+	PDF                   []byte
+	PDFPage, PDFPageCount int
+	Width, Height         int
+	Format                string
+	Truncated             bool
+	Warning               string
+	Formatted             string
+	JSON                  []*JSONNode
+	Table                 *PreviewTableData
+	Archive               []ArchiveEntry
+	Tail                  bool
 }
 
 func (f *FS) readPreview(ctx context.Context, name string, limit int64) ([]byte, bool, error) {
@@ -96,19 +99,25 @@ func (f *FS) previewText(ctx context.Context, name string) (string, bool, error)
 	if err != nil {
 		return "", false, err
 	}
+	text, err := previewUTF8(data, truncated)
+	return text, truncated, err
+}
+
+func previewUTF8(data []byte, truncated bool) (string, error) {
 	// A bounded prefix can end in the middle of a UTF-8 rune.
-	if truncated {
-		for range 3 {
-			if utf8.Valid(data) {
-				break
-			}
-			data = data[:len(data)-1]
+	if truncated && len(data) > 0 {
+		start := len(data) - 1
+		for start > 0 && !utf8.RuneStart(data[start]) && len(data)-start < utf8.UTFMax {
+			start--
+		}
+		if !utf8.FullRune(data[start:]) {
+			data = data[:start]
 		}
 	}
 	if !utf8.Valid(data) || bytes.ContainsRune(data, '\x00') {
-		return "", false, fmt.Errorf("binary file")
+		return "", fmt.Errorf("binary file")
 	}
-	return string(data), truncated, nil
+	return string(data), nil
 }
 
 func (f *FS) loadPreview(ctx context.Context, name string, hidden bool, order domain.FileSort) (*Preview, error) {
@@ -147,6 +156,9 @@ func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, orde
 	if format := archiveFormat(name); format != "" {
 		return f.archivePreview(ctx, p, info.Size(), format)
 	}
+	if isCompressedLog(name) {
+		return f.compressedLogPreview(ctx, p)
+	}
 	if isLogFile(name) {
 		p.Kind, p.Tail = PreviewLog, !logHead
 		text, truncated, err := f.logPreviewText(ctx, name, info.Size(), !logHead)
@@ -161,9 +173,13 @@ func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, orde
 		return p, nil
 	}
 	switch ext {
+	case ".pdf":
+		return f.pdfPreview(ctx, p, info.Size())
+	case ".heic", ".heif":
+		return f.heifPreview(ctx, p, info.Size(), ext[1:])
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff":
 		if info.Size() > ImagePreviewLimit {
-			p.Message = "Image is too large to preview (maximum 20 MiB and 24 megapixels)."
+			p.Message = imagePreviewTooLarge
 			return p, nil
 		}
 		data, truncated, err := f.readPreview(ctx, name, ImagePreviewLimit)
@@ -171,7 +187,7 @@ func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, orde
 			return p, err
 		}
 		if truncated {
-			p.Message = "Image is too large to preview (maximum 20 MiB and 24 megapixels)."
+			p.Message = imagePreviewTooLarge
 			return p, nil
 		}
 		cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
@@ -179,8 +195,13 @@ func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, orde
 			p.Message = "This image could not be decoded."
 			return p, nil
 		}
-		if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > ImagePreviewPixels/cfg.Height {
-			p.Message = "Image is too large to preview (maximum 20 MiB and 24 megapixels)."
+		// HEIC's decoder also registers with image. Keep its tighter coded
+		// frame limits when a file has been given a different extension.
+		if format == "heic" {
+			return decodeHEIFPreview(ctx, p, data, format)
+		}
+		if !imagePreviewSizeOK(cfg.Width, cfg.Height) {
+			p.Message = imagePreviewTooLarge
 			return p, nil
 		}
 		img, _, err := image.Decode(bytes.NewReader(data))
@@ -191,14 +212,7 @@ func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, orde
 		if err := ctx.Err(); err != nil {
 			return p, err
 		}
-		w, h := cfg.Width, cfg.Height
-		if max(w, h) > imagePreviewDimension {
-			scale := float64(imagePreviewDimension) / float64(max(w, h))
-			w, h = max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
-		}
-		// Retain only a bounded, premultiplied bitmap for cheap native drawing.
-		scaled := image.NewRGBA(image.Rect(0, 0, w, h))
-		draw.ApproxBiLinear.Scale(scaled, scaled.Bounds(), img, img.Bounds(), draw.Src, nil)
+		scaled := previewThumbnail(img, cfg.Width, cfg.Height)
 		orientation := jpegOrientation(data)
 		scaled = orientPreview(scaled, orientation)
 		p.Kind, p.Image, p.Width, p.Height, p.Format = PreviewImage, scaled, cfg.Width, cfg.Height, format
@@ -231,6 +245,21 @@ func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, orde
 		}
 		return p, nil
 	}
+}
+
+func imagePreviewSizeOK(w, h int) bool {
+	return w > 0 && h > 0 && w <= ImagePreviewPixels/h
+}
+
+func previewThumbnail(img image.Image, w, h int) *image.RGBA {
+	if max(w, h) > imagePreviewDimension {
+		scale := float64(imagePreviewDimension) / float64(max(w, h))
+		w, h = max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
+	}
+	// Retain only a bounded, premultiplied bitmap for native drawing.
+	scaled := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.ApproxBiLinear.Scale(scaled, scaled.Bounds(), img, img.Bounds(), draw.Src, nil)
+	return scaled
 }
 
 // Read only the EXIF orientation tag; offsets and counts remain bounded by the

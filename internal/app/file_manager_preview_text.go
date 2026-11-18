@@ -153,7 +153,7 @@ func (a *App) filePreviewControls(c *ui.Context, pane *fileManagerPane, p *filem
 			}
 		})
 	}
-	if p.Kind == filemanager.PreviewLog {
+	if p.Kind == filemanager.PreviewLog && p.Format != "gzip" {
 		mode := 0
 		if p.Tail {
 			mode = 1

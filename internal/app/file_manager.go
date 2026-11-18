@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
+	"netcatty/internal/applepreview"
 	"netcatty/internal/domain"
 	"netcatty/internal/filemanager"
 	"netcatty/internal/theme"
@@ -25,6 +26,7 @@ type fileManagerPane struct {
 	panelPercent  float32
 	preview       *filemanager.Preview
 	previewBitmap *ui.Bitmap
+	previewPDF    applepreview.DocumentView
 	markdown      markdown.Options
 	previewUI     filePreviewState
 }
@@ -167,6 +169,7 @@ func (a *App) openFileManager(id string) {
 func (a *App) closeFileManager(id string) {
 	if pane := a.fileManagers[id]; pane != nil {
 		delete(a.fileManagers, id)
+		pane.closePreviewPDF()
 		_ = pane.session.Close()
 		if pane.terminal != nil {
 			go pane.terminal.Close()
@@ -211,6 +214,7 @@ func (pane *fileManagerPane) setPreviewOpen(open bool) {
 	pane.previewOpen = open
 	pane.session.SetPreviewEnabled(open)
 	if !open {
+		pane.closePreviewPDF()
 		pane.preview, pane.previewBitmap = nil, nil
 		pane.markdown = markdown.Options{WrapCode: true}
 		pane.previewUI = filePreviewState{}

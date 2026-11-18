@@ -3,6 +3,7 @@ package filemanager
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -11,11 +12,15 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/go-compressions/xz"
+	"github.com/klauspost/compress/zstd"
 )
 
 const (
 	PreviewArchiveEntries = 500
 	archiveScanLimit      = 32 << 20
+	archiveDecoderLimit   = 64 << 20
 	zipDirectoryLimit     = 4 << 20
 	zipDirectoryEntries   = 20000
 )
@@ -35,6 +40,10 @@ func archiveFormat(name string) string {
 		return "zip"
 	case strings.HasSuffix(name, ".tar.gz"), strings.HasSuffix(name, ".tgz"):
 		return "tar.gz"
+	case strings.HasSuffix(name, ".tar.zst"), strings.HasSuffix(name, ".tzst"):
+		return "tar.zst"
+	case strings.HasSuffix(name, ".tar.xz"), strings.HasSuffix(name, ".txz"):
+		return "tar.xz"
 	case strings.HasSuffix(name, ".tar"):
 		return "tar"
 	default:
@@ -42,7 +51,7 @@ func archiveFormat(name string) string {
 	}
 }
 
-var errArchiveLimit = errors.New("archive preview limit")
+var errPreviewReadLimit = errors.New("preview read limit")
 
 // scanReader bounds both compressed reads and decompressed traversal, and
 // reports a limit instead of EOF so a partial archive is never called complete.
@@ -57,7 +66,7 @@ func (r *scanReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	if r.remaining <= 0 {
-		return 0, errArchiveLimit
+		return 0, errPreviewReadLimit
 	}
 	p = p[:min(int64(len(p)), r.remaining)]
 	n, err := r.reader.Read(p)
@@ -83,13 +92,27 @@ func (f *FS) archivePreview(ctx context.Context, p *Preview, size int64, format 
 		}
 	} else {
 		var reader io.Reader = &scanReader{ctx: ctx, reader: in, remaining: archiveScanLimit}
-		if format == "tar.gz" {
+		switch format {
+		case "tar.gz":
 			var gz *gzip.Reader
 			gz, err = gzip.NewReader(reader)
 			if err == nil {
 				defer gz.Close()
-				reader = &scanReader{ctx: ctx, reader: gz, remaining: archiveScanLimit}
+				reader = gz
 			}
+		case "tar.zst":
+			var decoder *zstd.Decoder
+			decoder, err = zstd.NewReader(reader, zstd.WithDecoderConcurrency(1),
+				zstd.WithDecoderMaxMemory(archiveDecoderLimit), zstd.WithDecoderMaxWindow(archiveDecoderLimit))
+			if err == nil {
+				defer decoder.Close()
+				reader = decoder
+			}
+		case "tar.xz":
+			reader, err = (xz.ReaderConfig{MaxDictionary: archiveDecoderLimit}).NewReader(bufio.NewReaderSize(reader, 32<<10))
+		}
+		if err == nil && format != "tar" {
+			reader = &scanReader{ctx: ctx, reader: reader, remaining: archiveScanLimit}
 		}
 		if err == nil {
 			tr := tar.NewReader(reader)
@@ -123,7 +146,7 @@ func (f *FS) archivePreview(ctx context.Context, p *Preview, size int64, format 
 	if ctx.Err() != nil {
 		return p, ctx.Err()
 	}
-	if errors.Is(err, errArchiveLimit) {
+	if errors.Is(err, errPreviewReadLimit) {
 		p.Truncated = true
 		p.Warning = "Archive preview reached its reading limits. Only part of the directory is shown."
 	} else if err != nil {
@@ -147,7 +170,7 @@ func readArchiveAt(ctx context.Context, reader io.ReaderAt, offset, size int64) 
 		return nil, err
 	}
 	if offset < 0 || size < 0 || size > zipDirectoryLimit {
-		return nil, errArchiveLimit
+		return nil, errPreviewReadLimit
 	}
 	buf := make([]byte, size)
 	_, err := reader.ReadAt(buf, offset)
@@ -213,7 +236,7 @@ func zipPreview(ctx context.Context, reader io.ReaderAt, size int64) ([]ArchiveE
 		directoryEnd = int64(offset)
 	}
 	if count > zipDirectoryEntries || directorySize > zipDirectoryLimit {
-		return nil, true, errArchiveLimit
+		return nil, true, errPreviewReadLimit
 	}
 	if directorySize > uint64(directoryEnd) || directoryEnd < 0 {
 		return nil, false, zip.ErrFormat

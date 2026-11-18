@@ -1,0 +1,127 @@
+package filemanager
+
+import (
+	"context"
+	"errors"
+	"image"
+	"image/draw"
+	"io"
+	"runtime"
+
+	pdferrors "github.com/klippa-app/go-pdfium/errors"
+	"github.com/klippa-app/go-pdfium/requests"
+	"github.com/klippa-app/go-pdfium/webassembly"
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
+)
+
+const (
+	pdfPreviewLimit = 20 << 20
+	pdfOpenError    = "This PDF could not be opened."
+	pdfLocked       = "This PDF is locked. Download it to open it with a password."
+	pdfPageError    = "This PDF page could not be rendered."
+)
+
+// Share compiled code, but give each render its own bounded, cancellable
+// runtime. Only one page renders at a time across all file-manager sessions.
+var pdfCompilation = wazero.NewCompilationCache()
+var pdfRenderSlot = make(chan struct{}, 1)
+
+func (f *FS) pdfPreview(ctx context.Context, p *Preview, size int64) (*Preview, error) {
+	const tooLarge = "This PDF exceeds the 20 MiB preview limit."
+	if size > pdfPreviewLimit {
+		p.Message = tooLarge
+		return p, nil
+	}
+	data, truncated, err := f.readPreview(ctx, p.Path, pdfPreviewLimit)
+	if err != nil {
+		return p, err
+	}
+	if truncated {
+		p.Message = tooLarge
+		return p, nil
+	}
+	p.Kind, p.PDF = PreviewPDF, data
+	if runtime.GOOS == "ios" {
+		return p, nil // The view prefers PDFKit and can request a bitmap fallback.
+	}
+	return renderPDFPreview(ctx, p, 0)
+}
+
+func renderPDFPreview(ctx context.Context, source *Preview, page int) (*Preview, error) {
+	p := &Preview{Kind: PreviewPDF, Path: source.Path, Name: source.Name, PDF: source.PDF, PDFPage: page, PDFPageCount: source.PDFPageCount}
+	bitmap, count, err := renderPDFPage(ctx, source.PDF, page)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	p.PDFPageCount = max(p.PDFPageCount, count)
+	switch {
+	case err == nil:
+		p.Image = bitmap
+	case errors.Is(err, pdferrors.ErrPassword):
+		p.Message = pdfLocked
+	case p.PDFPageCount > 0:
+		p.Message = pdfPageError
+	default:
+		p.Message = pdfOpenError
+	}
+	return p, nil
+}
+
+func renderPDFPage(ctx context.Context, data []byte, index int) (image.Image, int, error) {
+	select {
+	case pdfRenderSlot <- struct{}{}:
+		defer func() { <-pdfRenderSlot }()
+	case <-ctx.Done():
+		return nil, 0, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	pool, err := webassembly.Init(webassembly.Config{
+		Context: ctx, MaxTotal: 1, FSConfig: wazero.NewFSConfig(),
+		Stdout: io.Discard, Stderr: io.Discard,
+		// The interpreter keeps startup short and works on mobile, where
+		// generating executable code is restricted.
+		RuntimeConfig: wazero.NewRuntimeConfigInterpreter().WithCompilationCache(pdfCompilation).
+			WithCoreFeatures(api.CoreFeaturesV2 | experimental.CoreFeaturesExceptionHandling).
+			WithMemoryLimitPages(2048). // 128 MiB of guest memory.
+			WithCloseOnContextDone(true),
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	defer pool.Close()
+	worker, err := pool.GetInstanceWithContext(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer worker.Close()
+
+	doc, err := worker.OpenDocument(&requests.OpenDocument{File: &data})
+	if err != nil {
+		return nil, 0, err
+	}
+	pages, err := worker.FPDF_GetPageCount(&requests.FPDF_GetPageCount{Document: doc.Document})
+	if err != nil {
+		return nil, 0, err
+	}
+	if index < 0 || index >= pages.PageCount {
+		return nil, pages.PageCount, errors.New("PDF page index out of range")
+	}
+	page, err := worker.RenderPageInPixels(&requests.RenderPageInPixels{
+		Page:  requests.Page{ByIndex: &requests.PageByIndex{Document: doc.Document, Index: index}},
+		Width: imagePreviewDimension, Height: imagePreviewDimension,
+	})
+	if err != nil {
+		return nil, pages.PageCount, err
+	}
+	defer page.Cleanup()
+	// The renderer exposes guest memory. Copy it before closing the runtime.
+	src := page.Result.RenderedImage
+	bitmap := image.NewRGBA(src.Bounds())
+	draw.Draw(bitmap, bitmap.Bounds(), src, src.Bounds().Min, draw.Src)
+	return bitmap, pages.PageCount, nil
+}
