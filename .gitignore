@@ -33,3 +33,6 @@ node_modules/
 # Logs
 *.log
 mygo-update.key
+
+# MyGo mobile build workspace
+/.mygo/

@@ -46,6 +46,9 @@ func (a *App) toggleSessionMonitor(id string) {
 }
 
 func (a *App) monitorVisible() bool {
+	if a.mobile != nil && a.mobile.page != mobileSessions {
+		return false
+	}
 	return a.monitorOpen && a.Section == SectionHosts && !a.sftpOpen &&
 		!a.hostEditor && len(a.Sessions) > 0
 }

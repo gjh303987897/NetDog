@@ -25,6 +25,8 @@ type Options struct {
 	OnChange  func()
 	// NativePreview leaves the right-hand column to the host's native renderer.
 	NativePreview bool
+	// NativeList exposes directory state to a touch UI and skips ANSI rendering.
+	NativeList bool
 	// PreviewDisabled skips preview reads while preserving file operations.
 	PreviewDisabled bool
 }
@@ -89,6 +91,7 @@ type Session struct {
 	ctx             context.Context
 	cancel          context.CancelFunc
 	input           chan []byte
+	actions         chan fileAction
 	sizes           chan [2]int
 	refresh         chan struct{}
 	results         chan result
@@ -107,7 +110,7 @@ func New(options Options) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Session{
 		options: options, ctx: ctx, cancel: cancel,
-		input: make(chan []byte, 64), sizes: make(chan [2]int, 1),
+		input: make(chan []byte, 64), actions: make(chan fileAction, 8), sizes: make(chan [2]int, 1),
 		refresh: make(chan struct{}, 1),
 		results: make(chan result, 8), preview: make(chan previewRequest, 1),
 		previews: make(chan previewResult, 1), frames: make(chan []byte, 1),
@@ -320,6 +323,8 @@ func (s *Session) loop() {
 			m.Notice = s.text(m.noticeKey, m.noticeArgs...)
 			m.previewEntry = domain.FileEntry{}
 			s.requestPreview(m)
+		case action := <-s.actions:
+			s.handleFileAction(m, action)
 		case bytes := <-s.input:
 			s.keys(m, string(bytes))
 			if m.inputBytes == "\x1b" {
@@ -355,7 +360,11 @@ func (s *Session) loop() {
 
 func (s *Session) job(m *model, f func(context.Context) (func(*model), error)) {
 	m.Busy = true
-	s.notice(m, "Working… Press q to close and cancel.")
+	if s.options.NativeList {
+		s.notice(m, "Working…")
+	} else {
+		s.notice(m, "Working… Press q to close and cancel.")
+	}
 	go func() {
 		apply, err := f(s.ctx)
 		select {
@@ -376,6 +385,9 @@ func (s *Session) publish(m *model) {
 	s.state.Store(&state)
 	if s.options.OnChange != nil {
 		s.options.OnChange()
+	}
+	if s.options.NativeList {
+		return
 	}
 	frame := []byte(s.render(m))
 	select {

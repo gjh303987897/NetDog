@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 
 	"github.com/egoist/mygo"
@@ -21,7 +22,7 @@ func (a *App) chooseKeyFileWith(pick func() ([]string, error)) <-chan struct{} {
 	if !a.keyEditor || a.keyImporting {
 		return nil
 	}
-	version, draft := a.keyEditVersion, a.keyDraft
+	version, draft, mobile := a.keyEditVersion, a.keyDraft, a.mobile != nil
 	a.keyImporting, a.keyErr = true, ""
 	done := make(chan struct{})
 	go func() {
@@ -30,6 +31,11 @@ func (a *App) chooseKeyFileWith(pick func() ([]string, error)) <-chan struct{} {
 		var key domain.SSHKeyFile
 		if err == nil && len(paths) > 0 {
 			key, err = store.ReadSSHKeyFile(paths[0])
+			// The phone picker copies documents to the app cache. Remove the
+			// cached copy once parsed, even if the file was invalid.
+			if mobile {
+				_ = os.Remove(paths[0])
+			}
 		}
 		a.update(func() {
 			if !a.keyEditor || a.keyEditVersion != version {

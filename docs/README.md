@@ -11,6 +11,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 
 - [Contributor setup and checks](../CONTRIBUTING.md)
 - [Agent and architecture rules](../AGENTS.md)
+- [Android build and features](features/android.md)
 - [Native UI architecture](features/native-ui-migration.md)
 - [Implemented capabilities and release validation](features/remaining-native-migration.md)
 - [First launch, imports and legacy demo cleanup](features/first-launch.md)

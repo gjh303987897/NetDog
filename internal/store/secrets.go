@@ -17,11 +17,11 @@ const encryptedPrefix = "enc:go:v1:"
 
 // encryptSecret encrypts plaintext for the vault. Values already encrypted
 // by this store, and legacy enc:v1 placeholders, pass through untouched.
-func encryptSecret(plaintext string) (string, error) {
+func (s *Store) encryptSecret(plaintext string) (string, error) {
 	if plaintext == "" || strings.HasPrefix(plaintext, "enc:") {
 		return plaintext, nil
 	}
-	aead, err := secretAEAD()
+	aead, err := s.secretAEAD()
 	if err != nil {
 		return "", err
 	}
@@ -35,7 +35,7 @@ func encryptSecret(plaintext string) (string, error) {
 
 // decryptSecret decrypts a value written by encryptSecret. Legacy
 // placeholders and plaintext values are returned unchanged.
-func decryptSecret(ciphertext string) (string, error) {
+func (s *Store) decryptSecret(ciphertext string) (string, error) {
 	if !strings.HasPrefix(ciphertext, encryptedPrefix) {
 		return ciphertext, nil
 	}
@@ -43,7 +43,7 @@ func decryptSecret(ciphertext string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("decode credential: %w", err)
 	}
-	aead, err := secretAEAD()
+	aead, err := s.secretAEAD()
 	if err != nil {
 		return "", err
 	}
@@ -58,8 +58,14 @@ func decryptSecret(ciphertext string) (string, error) {
 	return string(plaintext), nil
 }
 
-func secretAEAD() (cipher.AEAD, error) {
-	block, err := aes.NewCipher(secretKey())
+func (s *Store) secretAEAD() (cipher.AEAD, error) {
+	var key []byte
+	if s.credentialKey != nil {
+		key = s.credentialKey[:]
+	} else {
+		key = secretKey()
+	}
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}

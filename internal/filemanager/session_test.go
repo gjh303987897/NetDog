@@ -165,3 +165,29 @@ func TestFrameFitsTerminalAndCannotEmitPreviewCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeFileListActions(t *testing.T) {
+	root := t.TempDir()
+	child := filepath.Join(root, "child")
+	if err := os.Mkdir(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	note := filepath.Join(child, "note.md")
+	writeFixture(t, note, "# Touch preview")
+	s := New(Options{
+		Directory: root, NativePreview: true, NativeList: true, PreviewDisabled: true,
+		Connect: func(context.Context) (*FS, error) { return Local(), nil },
+	})
+	t.Cleanup(func() { _ = s.Close(); <-s.Done() })
+	awaitState(t, s, func(state State) bool { return !state.Busy && state.Path == root })
+	s.Act(OpenEntry, child)
+	awaitState(t, s, func(state State) bool { return !state.Busy && state.Path == child })
+	s.Act(SelectEntry, note)
+	s.SetPreviewEnabled(true)
+	awaitState(t, s, func(state State) bool {
+		return state.PreviewContent != nil && state.PreviewContent.Kind == PreviewMarkdown && state.PreviewContent.Path == note
+	})
+	s.SetPreviewEnabled(false)
+	s.Act(ParentDirectory, "")
+	awaitState(t, s, func(state State) bool { return !state.Busy && state.Path == root && state.PreviewContent == nil })
+}

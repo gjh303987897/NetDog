@@ -63,7 +63,7 @@ go test -race ./...
 go vet ./...
 gofmt -l .
 go build -tags mygo_nowebview -o netcatty-native .
-go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+go install github.com/egoist/mygo/cmd/mygo@v0.10.0
 go run ./cmd/netcatty-maint package
 ```
 

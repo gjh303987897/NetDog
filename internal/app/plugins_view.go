@@ -33,7 +33,11 @@ func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
 			visible = append(visible, p)
 		}
 		ui.Column(c).FillWidth().Padding(12, 18).Gap(10).Children(func() {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+			filters := ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center)
+			if a.mobile != nil {
+				filters.Wrap()
+			}
+			filters.Children(func() {
 				ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
 				ui.TextInput(c, &a.pluginQuery).Label(a.T("Search plugins")).Placeholder(a.T("Search plugins")).Grow(1)
 				ui.Segmented(c, &a.pluginFilter, a.T("All"), a.T("Enabled"), a.T("Disabled"))
@@ -126,7 +130,11 @@ func (a *App) pluginRow(c *ui.Context, p domain.Plugin) {
 	state := a.Plugins.State(p.ID)
 	starting := state == "starting"
 	ui.Column(c).FillWidth().Radius(6).Background(c.Theme().Surface).Children(func() {
-		ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
+		row := ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center)
+		if a.mobile != nil {
+			row.Wrap()
+		}
+		row.Children(func() {
 			ui.Box(c).Size(34, 34).Radius(8).Background(c.Theme().SurfaceHover).Center().Children(func() {
 				ui.Icon(c, iconPlug).FontSize(18).TextColor(c.Theme().Accent)
 			})

@@ -1,0 +1,444 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"image/color"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/mobileterm"
+	"netcatty/internal/theme"
+	sshTransport "netcatty/internal/transport/ssh"
+)
+
+type mobilePage uint8
+
+const (
+	mobileHosts mobilePage = iota
+	mobileSessions
+	mobileSettings
+)
+
+type mobileWorkspace struct {
+	page         mobilePage
+	deleteHost   string
+	startupError string
+	terminals    map[string]*mobileTerminal
+	connecting   map[string]context.CancelFunc
+}
+
+type mobileTerminal struct {
+	session *mobileterm.Session
+	input   string
+	masked  bool
+	ctrl    bool
+	offset  int
+	history int
+	drag    float32
+}
+
+func (a *App) MobileWindowOptions() mygo.WindowOptions {
+	a.mobile = &mobileWorkspace{
+		terminals:  make(map[string]*mobileTerminal),
+		connecting: make(map[string]context.CancelFunc),
+	}
+	return mygo.WindowOptions{Title: "Netcatty", Width: 420, Height: 800, Content: ui.View(a.View)}
+}
+
+func (a *App) SetMobileStartupError(message string) {
+	a.mobile.startupError = message
+	if a.Window != nil {
+		a.Window.Invalidate()
+	}
+}
+
+func (m *mobileWorkspace) close(id string) {
+	if cancel := m.connecting[id]; cancel != nil {
+		cancel()
+		delete(m.connecting, id)
+	}
+	if term := m.terminals[id]; term != nil {
+		delete(m.terminals, id)
+		term.session.Close()
+	}
+}
+
+func (a *App) attachMobileTerminal(id string, conn *sshTransport.Conn) {
+	delete(a.mobile.connecting, id)
+	term := &mobileTerminal{}
+	term.session = mobileterm.New(conn, a.Settings.ScrollbackLines, a.refresh, func(err error) {
+		a.update(func() {
+			if a.mobile.terminals[id] != term {
+				return
+			}
+			term.input = ""
+			delete(a.sessionConns, id)
+			a.setSessionStatus(id, domain.SessionClosed)
+			if err != nil {
+				a.setSessionError(id, err.Error())
+			}
+		})
+	})
+	a.mobile.terminals[id] = term
+	a.sessionConns[id] = conn
+	a.setSessionStatus(id, domain.SessionConnected)
+}
+
+func (a *App) mobileView(c *ui.Context) {
+	a.ApplyAppearance()
+	a.Dark = c.Theme().Dark
+	appTheme, colors := a.appearanceWithPreferences(a.Dark, c.Preferences())
+	c.SetTheme(appTheme)
+	c.Root().Background(appTheme.Background)
+	top, right, bottom, left := c.SafeArea()
+	ui.Column(c).Fill().Padding(top, right, bottom, left).Children(func() {
+		switch {
+		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
+			id := a.mobile.deleteHost
+			ui.Column(c).Fill().Center().Padding(16).Gap(12).Children(func() {
+				ui.Text(c, a.T("Delete host")).FontSize(20).Bold()
+				ui.Text(c, a.hostDraft.Label)
+				ui.Row(c).Gap(8).Children(func() {
+					if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
+						a.mobile.deleteHost = ""
+					}
+					if ui.PrimaryButton(c, a.T("Confirm deletion")).Height(44).Clicked() {
+						a.CancelHostEditor()
+						a.DeleteHost(id)
+					}
+				})
+			})
+		case a.hostEditor:
+			a.hostEditorView(c, colors)
+		case a.keyEditor:
+			a.keyEditorView(c, colors)
+		default:
+			if a.mobile.startupError != "" {
+				ui.Text(c, a.T(a.mobile.startupError)).TextColor(c.Theme().Danger).Padding(6, 12)
+			}
+			ui.Box(c.Key(a.mobile.page)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
+				switch a.mobile.page {
+				case mobileHosts:
+					a.mobileHostsView(c)
+				case mobileSessions:
+					a.mobileSessionsView(c, colors)
+				case mobileSettings:
+					a.mobileSettingsView(c, colors)
+				}
+			})
+			ui.Divider(c)
+			ui.Row(c).Padding(6, 12).Gap(8).Children(func() {
+				for i, title := range []string{"Hosts", "Sessions", "Settings"} {
+					page := mobilePage(i)
+					button := ui.Button(c.Key(i), a.T(title))
+					if page == a.mobile.page {
+						button.Background(c.Theme().Surface)
+					}
+					if button.Grow(1).Height(44).Clicked() {
+						a.mobile.page = page
+						if page != mobileSessions {
+							a.monitorOpen = false
+						}
+						if page != mobileSettings {
+							a.Section = SectionHosts
+						}
+					}
+				}
+			})
+		}
+	})
+	a.reconcileMonitor()
+}
+
+func (a *App) mobileHostsView(c *ui.Context) {
+	ui.Column(c).Fill().Padding(12).Gap(10).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Netcatty").FontSize(24).Bold().Grow(1)
+			if ui.PrimaryButton(c, a.T("Add host")).Height(44).Clicked() {
+				a.BeginNewHost()
+			}
+		})
+		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
+		if !a.notice.Empty() {
+			ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
+		}
+		ui.Scroll(c).Fill().Children(func() {
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				count := 0
+				for _, host := range a.VisibleHosts() {
+					if host.Protocol != domain.ProtocolSSH {
+						continue
+					}
+					count++
+					ui.Row(c.Key(host.ID)).Gap(8).FillWidth().Children(func() {
+						if ui.ButtonBase(c).Label(host.Label).Grow(1).MinWidth(0).MinHeight(52).Padding(8).Children(func() {
+							ui.Column(c).AlignItems(ui.Start).MinWidth(0).Children(func() {
+								ui.Text(c, host.Label).Bold().SingleLine()
+								ui.Text(c, host.Hostname).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
+							})
+						}).Clicked() {
+							a.monitorOpen = false
+							a.OpenHost(host)
+							a.mobile.page = mobileSessions
+						}
+						if ui.Button(c, a.T("Edit")).Height(52).Clicked() {
+							a.EditHost(host.ID)
+						}
+					})
+				}
+				if count == 0 {
+					ui.Text(c, a.T("No SSH hosts to show.")).TextColor(c.Theme().TextMuted)
+				}
+			})
+		})
+	})
+}
+
+func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette) {
+	ui.Column(c).Fill().Children(func() {
+		session, active := a.session(a.Active)
+		if !active {
+			ui.Column(c).Fill().Center().Gap(12).Children(func() {
+				ui.Text(c, a.T("No active sessions")).TextColor(c.Theme().TextMuted)
+				if ui.Button(c, a.T("Hosts")).Height(44).Clicked() {
+					a.mobile.page = mobileHosts
+				}
+			})
+			return
+		}
+		ui.Row(c).Gap(8).Padding(6, 12).AlignItems(ui.Center).Children(func() {
+			tabs := make([]string, len(a.Sessions))
+			selected := 0
+			for i, item := range a.Sessions {
+				tabs[i] = fmt.Sprintf("%d. %s", i+1, item.Title)
+				if item.ID == a.Active {
+					selected = i
+				}
+			}
+			value := tabs[selected]
+			if ui.Select(c, &value, tabs).Label(a.T("Sessions")).Grow(1).MinWidth(0).Height(44).Changed() {
+				for i, tab := range tabs {
+					if value == tab {
+						a.SelectSession(a.Sessions[i].ID)
+						break
+					}
+				}
+				return
+			}
+			if ui.Button(c, a.T("Close session")).Height(44).Clicked() {
+				a.CloseSession(session.ID)
+				return
+			}
+		})
+		if a.Active != session.ID {
+			return
+		}
+		if _, exists := a.session(session.ID); !exists {
+			return
+		}
+		if a.monitorOpen {
+			a.monitorPanel(c, colors)
+			return
+		}
+		if a.mobileFilesView(c, session.ID) {
+			return
+		}
+		ui.Row(c).Padding(2, 12, 6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, a.sessionStatusLabel(session)).FontSize(12).Grow(1)
+			if session.Status == domain.SessionConnected {
+				if ui.Button(c, "SFTP").Height(40).Clicked() {
+					a.openFileManager(session.ID)
+				}
+				if ui.Button(c, a.T("System resources")).Height(40).Clicked() {
+					a.ToggleMonitor()
+				}
+			}
+		})
+		if session.Error != "" {
+			ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).Padding(8, 12)
+		}
+		if term := a.mobile.terminals[session.ID]; term != nil {
+			a.mobileTerminalView(c.Key(session.ID), term, session.Status == domain.SessionConnected)
+		}
+	})
+}
+
+func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
+	if a.Section == SectionPlugins {
+		ui.Column(c).Fill().Children(func() {
+			if ui.Button(c, a.T("Back")).Height(44).Clicked() {
+				a.Section = SectionHosts
+			}
+			a.pluginsPage(c, colors)
+		})
+		return
+	}
+	ui.Scroll(c).Fill().Children(func() {
+		ui.Column(c).FillWidth().Padding(14).Gap(12).Children(func() {
+			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, a.T("Language")).Grow(1)
+				language := a.Settings.Language
+				if a.selectValue(c, &language, []string{domain.LanguageSystem, domain.LanguageEnglish, domain.LanguageChinese},
+					[]string{"System", "English", "简体中文"}, "Language").Changed() {
+					_ = a.SetLanguage(language)
+				}
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				enabled := !a.Settings.FilePreviewDisabled
+				ui.Text(c, a.T("Enable file previews")).Grow(1)
+				if ui.Switch(c, &enabled).Label(a.T("Enable file previews")).Changed() {
+					_ = a.SetFilePreviewEnabled(enabled)
+				}
+			})
+			if ui.Button(c, a.T("Plugins")).Height(44).Clicked() {
+				a.Section = SectionPlugins
+			}
+			ui.Divider(c)
+			ui.Row(c).Gap(8).Children(func() {
+				ui.Text(c, a.T("Keychain")).Bold().Grow(1)
+				if ui.Button(c, a.T("Add key")).Height(44).Clicked() {
+					a.BeginNewKey()
+				}
+			})
+			for _, key := range a.Keys {
+				ui.Row(c.Key(key.ID)).AlignItems(ui.Center).Gap(8).Children(func() {
+					ui.Text(c, key.DisplayName()).SingleLine().Grow(1).MinWidth(0)
+					if ui.Button(c, a.T("Edit")).Height(44).Clicked() {
+						a.EditKey(key.ID)
+					}
+				})
+			}
+		})
+	})
+}
+
+func (a *App) mobileTerminalView(c *ui.Context, term *mobileTerminal, connected bool) {
+	font := float32(max(10, min(24, a.Settings.TerminalFontSize)))
+	lh := font * 1.26
+	surface := ui.ButtonBase(c).Grow(1).MinHeight(0).FillWidth().Padding(0).Clip().Label(a.T("SSH terminal"))
+	if _, h, ok := surface.Dragged(); ok {
+		term.drag += h
+		step := int(term.drag / lh)
+		term.offset = max(0, min(term.history, term.offset+step))
+		term.drag -= float32(step) * lh
+	}
+	surface.Draw(func(p *ui.Painter, r ui.Rect) {
+		span := ui.Span{Text: "M", Font: "monospace", Size: font}
+		cw, _ := p.MeasureText(0, span)
+		if cw <= 0 || r.W < cw || r.H < lh {
+			return
+		}
+		r.X, r.Y, r.W, r.H = r.X+4, r.Y+4, r.W-8, r.H-8
+		if connected {
+			term.session.Resize(int(r.W/cw), int(r.H/lh))
+		}
+		frame := term.session.Frame(term.offset)
+		term.history, term.offset = frame.History, frame.Offset
+		fg, bg := mobileColor(frame.FG, ui.Hex("#e5e7eb")), mobileColor(frame.BG, ui.Hex("#101218"))
+		p.Fill(ui.Rect{X: r.X - 4, Y: r.Y - 4, W: r.W + 8, H: r.H + 8}, bg, 0)
+		for y, line := range frame.Lines {
+			for i := 0; i < len(line); {
+				run := line[i]
+				x, lineY := r.X+float32(run.Col)*cw, r.Y+float32(y)*lh
+				var text strings.Builder
+				text.WriteString(run.Text)
+				width := run.Width
+				i++
+				for ; i < len(line); i++ {
+					next := line[i]
+					if next.Col != run.Col+width || next.FG != run.FG || next.BG != run.BG || next.Bold != run.Bold || next.Italic != run.Italic || next.Underline != run.Underline {
+						break
+					}
+					// Paint wide graphemes separately, since fallbacks can have
+					// different advances than two monospace cells.
+					if run.Width != 1 || next.Width != 1 {
+						break
+					}
+					width += next.Width
+					text.WriteString(next.Text)
+				}
+				if run.BG != nil {
+					p.Fill(ui.Rect{X: x, Y: lineY, W: float32(width) * cw, H: lh}, mobileColor(run.BG, bg), 0)
+				}
+				weight := 400
+				if run.Bold {
+					weight = 700
+				}
+				p.RichText(x, lineY, 0, ui.Span{Text: text.String(), Font: span.Font, Size: font, Weight: weight,
+					Color: mobileColor(run.FG, fg), Italic: run.Italic, Underline: run.Underline, Features: "-liga,-calt"})
+			}
+		}
+		if connected && frame.CursorVisible {
+			p.Fill(ui.Rect{X: r.X + float32(frame.CursorX)*cw, Y: r.Y + float32(frame.CursorY+1)*lh - 2, W: cw, H: 2}, fg, 0)
+		}
+	})
+	if !connected {
+		return
+	}
+	ui.Row(c).Padding(4, 8).Gap(4).Children(func() {
+		if ui.Button(c, "Ctrl").KeepFocus().Height(42).Clicked() {
+			term.ctrl = !term.ctrl
+		}
+		for _, key := range []struct {
+			label string
+			code  rune
+		}{{"Esc", mobileterm.Escape}, {"Tab", mobileterm.Tab}, {"←", mobileterm.Left}, {"↑", mobileterm.Up}, {"↓", mobileterm.Down}, {"→", mobileterm.Right}} {
+			if ui.Button(c.Key(key.code), key.label).KeepFocus().MinWidth(30).PaddingX(6).Height(42).Grow(1).Clicked() {
+				var mods mobileterm.Modifiers
+				if term.ctrl {
+					mods = mobileterm.Ctrl
+				}
+				term.session.Key(key.code, mods)
+				term.ctrl = false
+				term.offset = 0
+			}
+		}
+	})
+	ui.Row(c).Padding(4, 8).Gap(5).AlignItems(ui.Center).Children(func() {
+		label := a.T("Terminal input")
+		if term.ctrl {
+			label = a.T("Ctrl + key")
+		}
+		input := ui.TextInput(c, &term.input).Label(label).Placeholder(label).Autocorrect(false).Grow(1).MinWidth(0).Height(44)
+		if term.masked {
+			input.Password()
+		}
+		send := ui.Button(c, a.T("Send")).KeepFocus().Height(44).Clicked()
+		if input.Submitted() || send {
+			if term.ctrl {
+				for _, key := range strings.ToLower(term.input) {
+					term.session.Key(key, mobileterm.Ctrl)
+					break
+				}
+			} else {
+				if term.input != "" {
+					term.session.Text(term.input)
+				}
+				if !send {
+					term.session.Key(mobileterm.Enter, 0)
+				}
+			}
+			term.input, term.ctrl, term.offset = "", false, 0
+		}
+		if ui.Button(c, "↵").Label(a.T("Enter")).KeepFocus().Height(44).Clicked() {
+			term.session.Key(mobileterm.Enter, 0)
+			term.offset = 0
+		}
+		if ui.Button(c, "•••").Label(a.T("Mask terminal input")).KeepFocus().Height(44).Clicked() {
+			term.masked = !term.masked
+		}
+	})
+}
+
+func mobileColor(value color.Color, fallback ui.Color) ui.Color {
+	if value == nil {
+		return fallback
+	}
+	r, g, b, _ := value.RGBA()
+	return ui.RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+}

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -44,6 +43,7 @@ const (
 // App is the native shell state. It lives for the lifetime of the window.
 type App struct {
 	Window *mygo.Window
+	mobile *mobileWorkspace
 
 	Section              Section
 	Query                string
@@ -84,7 +84,7 @@ type App struct {
 	stateMu         sync.Mutex
 	inView          atomic.Bool
 	nextSession     atomic.Uint64
-	terminals       map[string]*terminal.Terminal
+	terminals       map[string]desktopTerminal
 	sessionConns    map[string]*sshTransport.Conn
 	themeDark       bool
 	themePlatform   string
@@ -171,7 +171,7 @@ func New() *App {
 		Section:            SectionHosts,
 		Settings:           domain.DefaultSettings(),
 		windowPlatform:     runtime.GOOS,
-		terminals:          make(map[string]*terminal.Terminal),
+		terminals:          make(map[string]desktopTerminal),
 		sessionConns:       make(map[string]*sshTransport.Conn),
 		splitTrees:         make(map[string]*domain.Pane),
 		portRuns:           make(map[string]*portRuntime),
@@ -232,6 +232,10 @@ func (a *App) newSessionID() string {
 }
 
 func (a *App) startHostSession(id string, host domain.Host) {
+	if a.mobile != nil && host.Protocol != domain.ProtocolSSH {
+		a.setSessionError(id, a.T("Android supports SSH connections only."))
+		return
+	}
 	if host.JumpHostID != "" && host.Protocol != domain.ProtocolSSH {
 		a.setSessionError(id, domain.ErrJumpHostProtocol.Error())
 		return
@@ -253,41 +257,17 @@ func (a *App) startHostSession(id string, host domain.Host) {
 			a.setSessionError(id, err.Error())
 			return
 		}
-		go a.openRemoteSession(id, route)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		if a.mobile != nil {
+			a.mobile.connecting[id] = cancel
+		}
+		go func() {
+			defer cancel()
+			a.openRemoteSession(ctx, id, route)
+		}()
 	default:
 		a.setSessionError(id, a.T("Unsupported protocol: %s", host.Protocol))
 	}
-}
-
-func (a *App) openExternalSession(id string, host domain.Host, protocol domain.Protocol) {
-	var command externalTransport.Command
-	var err error
-	if protocol == domain.ProtocolMosh {
-		command, err = externalTransport.BuildMosh(host)
-	} else {
-		command, err = externalTransport.BuildET(host)
-	}
-	if err != nil {
-		a.update(func() { a.setSessionError(id, err.Error()) })
-		return
-	}
-	a.update(func() {
-		if _, exists := a.session(id); !exists {
-			return
-		}
-		options := a.terminalOptions(id)
-		options.Command = append([]string{command.Path}, command.Args...)
-		options.OnTitle = func(title string) { a.update(func() { a.renameSession(id, title) }) }
-		options.OnExit = func(code int) { a.update(func() { a.setSessionClosed(id, code) }) }
-		term, err := terminal.New(options)
-		if err != nil {
-			a.setSessionError(id, err.Error())
-			return
-		}
-		a.terminals[id] = term
-		a.watchTerminalExtensions(id, term)
-		a.setSessionStatus(id, domain.SessionConnected)
-	})
 }
 
 // SplitSession splits a pane and opens the same host beside it.
@@ -350,31 +330,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	_ = a.persist()
 }
 
-func (a *App) createLocalTerminal(id string) {
-	options := a.terminalOptions(id)
-	options.OnTitle = func(title string) {
-		a.update(func() {
-			a.renameSession(id, title)
-		})
-	}
-	options.OnExit = func(code int) {
-		a.update(func() {
-			a.setSessionClosed(id, code)
-		})
-	}
-	term, err := terminal.New(options)
-	if err != nil {
-		a.setSessionError(id, err.Error())
-		return
-	}
-	a.setSessionStatus(id, domain.SessionConnected)
-	a.terminals[id] = term
-	a.watchTerminalExtensions(id, term)
-}
-
-func (a *App) openRemoteSession(id string, route []domain.Host) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
+func (a *App) openRemoteSession(ctx context.Context, id string, route []domain.Host) {
 	a.stateMu.Lock()
 	knownHosts := a.knownHostsPath
 	verify := a.Settings.VerifyHostKeys
@@ -382,6 +338,9 @@ func (a *App) openRemoteSession(id string, route []domain.Host) {
 	conn, err := sshTransport.DialRouteWithApproval(ctx, route, knownHosts, verify, a.approveHostKey)
 	if err != nil {
 		a.update(func() {
+			if a.mobile != nil {
+				delete(a.mobile.connecting, id)
+			}
 			a.setSessionError(id, err.Error())
 		})
 		return
@@ -424,44 +383,17 @@ func (a *App) openConnection(id string, conn interface {
 			_ = conn.Close()
 			return
 		}
-		options := a.terminalOptions(id)
-		options.Conn = conn
-		options.OnTitle = func(title string) {
-			a.update(func() { a.renameSession(id, title) })
-		}
-		options.OnExit = func(code int) {
-			a.update(func() {
-				a.setSessionClosed(id, code)
-			})
-		}
-		term, err := terminal.New(options)
-		if err != nil {
-			_ = conn.Close()
-			a.setSessionError(id, err.Error())
+		if a.mobile != nil {
+			if ssh, ok := conn.(*sshTransport.Conn); ok {
+				a.attachMobileTerminal(id, ssh)
+			} else {
+				go conn.Close()
+				a.setSessionError(id, a.T("Android supports SSH connections only."))
+			}
 			return
 		}
-		a.terminals[id] = term
-		a.watchTerminalExtensions(id, term)
-		if ssh, ok := conn.(*sshTransport.Conn); ok {
-			a.sessionConns[id] = ssh
-		}
-		a.setSessionStatus(id, domain.SessionConnected)
+		a.attachDesktopTerminal(id, conn)
 	})
-}
-
-func (a *App) terminalOptions(id string) terminal.Options {
-	theme := terminal.LightTheme()
-	if a.Dark {
-		theme = terminal.DarkTheme()
-	}
-	return terminal.Options{
-		Theme:      theme,
-		DarkTheme:  terminal.DarkTheme(),
-		Font:       terminal.Font{Size: a.Settings.TerminalFontSize},
-		Scrollback: a.Settings.ScrollbackLines * 200,
-		Env:        []string{"NETCATTY_SESSION=" + id},
-		OnNotify:   func(title, body string) { a.terminalPluginNotification(id, title, body) },
-	}
 }
 
 func (a *App) setSessionStatus(id string, status domain.SessionStatus) {
@@ -575,6 +507,9 @@ func (a *App) CloseSession(id string) {
 }
 
 func (a *App) closeTerminal(id string) {
+	if a.mobile != nil {
+		a.mobile.close(id)
+	}
 	if a.pendingTerminalFocus == id {
 		a.pendingTerminalFocus = ""
 	}
@@ -624,6 +559,15 @@ func (a *App) CloseAll() {
 	for id := range a.terminalExtensions {
 		a.closeTerminalExtensions(id)
 	}
+	if a.mobile != nil {
+		for id := range a.mobile.connecting {
+			a.mobile.close(id)
+		}
+		for id := range a.mobile.terminals {
+			a.mobile.close(id)
+			delete(a.sessionConns, id)
+		}
+	}
 	a.Sessions = nil
 	a.Active = ""
 	a.focusedTerminal = ""
@@ -664,6 +608,9 @@ func (a *App) EditHost(id string) {
 
 // CancelHostEditor discards the current draft.
 func (a *App) CancelHostEditor() {
+	if a.mobile != nil {
+		a.mobile.deleteHost = ""
+	}
 	a.hostEditor = false
 	a.editingHost = ""
 	a.hostDraft = domain.Host{}
@@ -1368,7 +1315,7 @@ func (a *App) AttachStore(s *store.Store) error {
 		a.Snippets = state.Snippets
 		a.Known = state.Known
 		a.Ports = state.Ports
-		if state.Settings.RestoreSessions && len(state.OpenTabs) > 0 {
+		if a.mobile == nil && state.Settings.RestoreSessions && len(state.OpenTabs) > 0 {
 			a.Sessions = state.OpenTabs
 			a.splitTrees = state.Layouts
 			if a.splitTrees == nil {
@@ -1395,7 +1342,9 @@ func (a *App) AttachStore(s *store.Store) error {
 			}
 		}
 	}
-	a.StartAutoSync()
+	if a.mobile == nil {
+		a.StartAutoSync()
+	}
 	if err := a.persist(); err != nil {
 		return err
 	}
@@ -1434,12 +1383,13 @@ func (a *App) SetPlugins(manager *plugins.Manager) {
 
 func (a *App) approveHostKey(hostname, keyType, fingerprint string) bool {
 	result, err := mygo.Dialog.Message(mygo.MessageOptions{
-		Parent:  a.Window,
-		Type:    mygo.MessageWarning,
-		Title:   a.T("Unknown host key"),
-		Message: a.T("Trust the key for %s?", hostname),
-		Detail:  keyType + "\n" + fingerprint,
-		Buttons: []string{a.T("Trust and connect"), a.T("Cancel")},
+		Parent:       a.Window,
+		Type:         mygo.MessageWarning,
+		Title:        a.T("Unknown host key"),
+		Message:      a.T("Trust the key for %s?", hostname),
+		Detail:       keyType + "\n" + fingerprint,
+		Buttons:      []string{a.T("Trust and connect"), a.T("Cancel")},
+		CancelButton: 1,
 	})
 	return err == nil && result.Button == 0
 }
@@ -1524,6 +1474,10 @@ func (a *App) View(c *ui.Context) {
 	}()
 	language := domain.NormalizeLanguage(a.Settings.Language)
 	a.language.Store(&language)
+	if a.mobile != nil {
+		a.mobileView(c)
+		return
+	}
 	a.windowShortcuts(c)
 	a.reconcileMonitor()
 	a.shell(c)

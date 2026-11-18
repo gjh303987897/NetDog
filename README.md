@@ -99,7 +99,7 @@ The application requires neither WebView2 nor WebKitGTK.
 Build installers and update manifests:
 
 ```sh
-go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+go install github.com/egoist/mygo/cmd/mygo@v0.10.0
 go run ./cmd/netcatty-maint package
 ```
 

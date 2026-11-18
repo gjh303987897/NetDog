@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
 	"netcatty/internal/domain"
@@ -68,7 +67,7 @@ func decodeExtensionView(raw []byte) (*pluginNode, error) {
 
 // The public MyGo terminal keeps PTY ownership. Observe bounded history snapshots
 // without intercepting keystrokes, removing logs or rerunning user commands.
-func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
+func (a *App) watchTerminalExtensions(id string, term desktopTerminal) {
 	if a.Plugins == nil || !a.Plugins.HasDefaults() {
 		return
 	}
@@ -163,7 +162,7 @@ func (a *App) watchTerminalExtensions(id string, term *terminal.Terminal) {
 	}()
 }
 
-func (a *App) observeMarkdownSnapshot(id string, term *terminal.Terminal, history []byte, epoch uint64) {
+func (a *App) observeMarkdownSnapshot(id string, term desktopTerminal, history []byte, epoch uint64) {
 	a.stateMu.Lock()
 	manager := a.Plugins
 	extra := a.terminalExtensions[id]

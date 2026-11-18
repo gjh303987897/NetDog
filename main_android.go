@@ -1,0 +1,73 @@
+package main
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log"
+	"path/filepath"
+
+	"github.com/egoist/mygo"
+
+	"netcatty/internal/app"
+	"netcatty/internal/plugins"
+	"netcatty/internal/store"
+)
+
+func main() {
+	state := app.New()
+	mygo.App.WhenReady(func() {
+		options := state.MobileWindowOptions()
+		loadAndroidState(state)
+		state.ApplyLanguage()
+		state.Window = mygo.NewWindow(options)
+		state.Window.OnClosed(state.CloseAll)
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func loadAndroidState(state *app.App) {
+	data, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		log.Printf("Android data directory: %v", err)
+		state.SetMobileStartupError("Could not open the vault. Changes will not be saved.")
+		return
+	}
+	state.SetKnownHostsPath(filepath.Join(data, "known_hosts"))
+	vault, err := openAndroidVault(filepath.Join(data, "native"))
+	if err == nil {
+		err = state.AttachStore(vault)
+	}
+	if err != nil {
+		log.Printf("Android vault: %v", err)
+		state.SetMobileStartupError("Could not open the vault. Changes will not be saved.")
+	}
+	manager, err := plugins.Open(filepath.Join(data, "plugins"))
+	if err != nil {
+		log.Printf("Android WASM plugins: %v", err)
+		return
+	}
+	state.SetPlugins(manager)
+}
+
+func openAndroidVault(dir string) (*store.Store, error) {
+	const keyName = "vault-encryption-key"
+	saved, err := mygo.Secrets.Get(keyName)
+	var key [32]byte
+	switch {
+	case errors.Is(err, mygo.ErrSecretNotFound):
+		rand.Read(key[:])
+		if err := mygo.Secrets.Set(keyName, key[:]); err != nil {
+			return nil, fmt.Errorf("save vault key: %w", err)
+		}
+	case err != nil:
+		return nil, fmt.Errorf("read vault key: %w", err)
+	case len(saved) != len(key):
+		return nil, errors.New("invalid vault key length")
+	default:
+		copy(key[:], saved)
+	}
+	return store.OpenWithKey(dir, key)
+}

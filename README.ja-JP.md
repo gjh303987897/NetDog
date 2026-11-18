@@ -60,7 +60,7 @@ go run -tags mygo_nowebview . -import /path/to/netcatty-export.json
 
 ```sh
 go build -tags mygo_nowebview -o netcatty-native .
-go install github.com/egoist/mygo/cmd/mygo@v0.9.0
+go install github.com/egoist/mygo/cmd/mygo@v0.10.0
 go run ./cmd/netcatty-maint package
 ```
 

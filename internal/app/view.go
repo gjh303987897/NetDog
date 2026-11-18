@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -813,7 +812,7 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 			if ui.Button(c, a.T("Cancel")).Clicked() {
 				a.CancelHostEditor()
 			}
-			if ui.Button(c, a.T("Test connection")).Disabled(a.hostTesting || a.hostDraft.Hostname == "" || a.hostDraft.Protocol == domain.ProtocolLocal).Clicked() {
+			if a.mobile == nil && ui.Button(c, a.T("Test connection")).Disabled(a.hostTesting || a.hostDraft.Hostname == "" || a.hostDraft.Protocol == domain.ProtocolLocal).Clicked() {
 				a.TestHostDraft()
 			}
 			if ui.PrimaryButton(c, a.T("Save")).Clicked() {
@@ -829,7 +828,11 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 				a.field(c, "Hostname", &a.hostDraft.Hostname, "server.example.net")
 				a.field(c, "Username", &a.hostDraft.Username, "root")
 				ui.Row(c).Gap(12).Children(func() {
-					ui.Column(c).Width(150).Children(func() {
+					portWidth := float32(150)
+					if a.mobile != nil {
+						portWidth = 96
+					}
+					ui.Column(c).Width(portWidth).Children(func() {
 						ui.Text(c, a.T("Port")).FontSize(12).TextColor(c.Theme().TextMuted)
 						port := fmt.Sprint(a.hostDraft.Port)
 						if ui.TextInput(c, &port).Label(a.T("Port")).Changed() {
@@ -842,18 +845,20 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 						a.field(c, "Group", &a.hostDraft.Group, "Production")
 					})
 				})
-				ui.Text(c, a.T("Protocol")).FontSize(12).TextColor(c.Theme().TextMuted)
-				protocol := string(a.hostDraft.Protocol)
-				if a.selectValue(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"},
-					[]string{"SSH", "Local terminal", "Telnet", "Serial", "Mosh", "ET"}, "Protocol").Changed() {
-					if protocol != "ssh" {
-						a.hostDraft.JumpHostID = ""
+				if a.mobile == nil {
+					ui.Text(c, a.T("Protocol")).FontSize(12).TextColor(c.Theme().TextMuted)
+					protocol := string(a.hostDraft.Protocol)
+					if a.selectValue(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"},
+						[]string{"SSH", "Local terminal", "Telnet", "Serial", "Mosh", "ET"}, "Protocol").Changed() {
+						if protocol != "ssh" {
+							a.hostDraft.JumpHostID = ""
+						}
+						if protocol == "telnet" && a.hostDraft.Port == 22 {
+							a.hostDraft.Port = 23
+						}
 					}
-					if protocol == "telnet" && a.hostDraft.Port == 22 {
-						a.hostDraft.Port = 23
-					}
+					a.hostDraft.Protocol = domain.Protocol(protocol)
 				}
-				a.hostDraft.Protocol = domain.Protocol(protocol)
 				if a.hostDraft.Protocol == domain.ProtocolSSH {
 					a.jumpHostSelector(c)
 				}
@@ -950,6 +955,9 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 				})
 				if a.saveErr != nil {
 					ui.Text(c, a.T(a.saveErr.Error())).TextColor(c.Theme().Danger)
+				}
+				if a.mobile != nil && a.editingHost != "" && ui.Button(c, a.T("Delete host")).Clicked() {
+					a.mobile.deleteHost = a.editingHost
 				}
 				if !a.hostTestStatus.Empty() {
 					color := c.Theme().TextMuted
@@ -1173,7 +1181,7 @@ func (a *App) sessionTerminalContent(c *ui.Context, surface ui.Element, id strin
 		a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
 		return
 	}
-	view := terminal.View(c, term).Fill()
+	view := desktopTerminalView(c, term).Fill()
 	a.terminalFocus(view, id, autoFocus)
 }
 

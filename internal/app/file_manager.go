@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -20,7 +19,7 @@ import (
 
 type fileManagerPane struct {
 	session       *filemanager.Session
-	terminal      *terminal.Terminal
+	terminal      desktopTerminal
 	locale        string
 	previewOpen   bool
 	panelPercent  float32
@@ -32,6 +31,9 @@ type fileManagerPane struct {
 
 func (a *App) canOpenFileManager(id string) bool {
 	session, ok := a.session(id)
+	if a.mobile != nil {
+		return ok && session.Status == domain.SessionConnected && a.sessionConns[id] != nil
+	}
 	return ok && session.Status == domain.SessionConnected && a.terminals[id] != nil &&
 		(session.Local || a.sessionConns[id] != nil)
 }
@@ -49,7 +51,11 @@ func (a *App) openFileManager(id string) {
 		return
 	}
 	session, _ := a.session(id)
-	directory := a.terminals[id].Dir()
+	directory := ""
+	mobile := a.mobile != nil
+	if !mobile {
+		directory = a.terminals[id].Dir()
+	}
 	known, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
 	// Capture the connected route, including its final target and credentials,
 	// instead of looking up a potentially edited vault host.
@@ -77,7 +83,7 @@ func (a *App) openFileManager(id string) {
 	a.fileManagers[id] = pane
 	pane.session = filemanager.New(filemanager.Options{
 		Title: session.Title, Directory: directory, CacheDir: cache, Translate: a.T,
-		NativePreview: true, PreviewDisabled: true, OnChange: a.refresh,
+		NativePreview: true, NativeList: mobile, PreviewDisabled: true, OnChange: a.refresh,
 		Connect: func(ctx context.Context) (*filemanager.FS, error) {
 			if session.Local {
 				return filemanager.Local(), nil
@@ -98,6 +104,13 @@ func (a *App) openFileManager(id string) {
 			if err != nil {
 				return err
 			}
+			if mobile {
+				defer func() {
+					for _, picked := range paths {
+						_ = os.Remove(picked)
+					}
+				}()
+			}
 			for _, path := range paths {
 				if err := filemanager.Copy(ctx, filemanager.Local(), path, fs, fs.Join(directory, filepath.Base(path))); err != nil {
 					return err
@@ -108,6 +121,9 @@ func (a *App) openFileManager(id string) {
 		Download: func(ctx context.Context, fs *filemanager.FS, paths []string) error {
 			if len(paths) == 0 {
 				return nil
+			}
+			if mobile {
+				return a.saveMobileFiles(ctx, fs, paths, cache)
 			}
 			folders, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 				Parent: parent, Title: a.T("Choose download directory"), Directory: true,
@@ -135,13 +151,12 @@ func (a *App) openFileManager(id string) {
 			})
 		},
 	})
-	options := a.terminalOptions(id)
-	options.Conn, options.OnExit, options.OnTitle, options.OnNotify = pane.session, nil, nil, nil
-	options.Env, options.Scrollback = nil, -1
-	pane.terminal, err = terminal.New(options)
-	if err != nil {
-		a.closeFileManager(id)
-		return
+	if !mobile {
+		pane.terminal, err = a.newFileManagerTerminal(id, pane.session)
+		if err != nil {
+			a.closeFileManager(id)
+			return
+		}
 	}
 	a.Active, a.Section = id, SectionHosts
 	a.pendingTerminalFocus, a.pendingFileFocus = "", id
@@ -281,7 +296,7 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 				a.pendingFileFocus = id
 			}
 		} else {
-			view := terminal.View(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
+			view := desktopTerminalView(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
 			a.fileManagerFocus(view, id)
 		}
 	})
