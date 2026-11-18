@@ -110,6 +110,36 @@ func TestRetiredTitleBarPreference(t *testing.T) {
 	}
 }
 
+func TestLegacyAISettingsDoNotBlockVaultLoad(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := `{"version":4,"hosts":[{"id":"one","label":"One","hostname":"one.example.net"}],"settings":{"themeMode":"dark","aiBaseUrl":"https://example.net","aiModel":"legacy","aiApiKey":"enc:go:v1:invalid","aiWriteApproval":true}}`
+	if err := os.WriteFile(s.Path(), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state, found, err := s.Load()
+	if err != nil || !found {
+		t.Fatalf("load legacy vault: found=%v err=%v", found, err)
+	}
+	if len(state.Hosts) != 1 || state.Hosts[0].ID != "one" || state.Settings.ThemeMode != domain.ThemeDark {
+		t.Fatal("loading a vault with retired settings lost host data or preferences")
+	}
+	if err := s.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"aiBaseUrl", "aiModel", "aiApiKey", "aiWriteApproval"} {
+		if strings.Contains(string(raw), `"`+key+`"`) {
+			t.Errorf("retired setting %s was saved again", key)
+		}
+	}
+}
+
 func TestCredentialsEncryptedAtRest(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "state"))
 	if err != nil {

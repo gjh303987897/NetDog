@@ -195,7 +195,6 @@ func (a *App) portableStateLocked() store.State {
 	}
 	settings := a.Settings
 	settings.SyncToken = ""
-	settings.AIAPIKey = ""
 	settings.Language = domain.LanguageSystem
 	settings.SidebarHidden = false
 	settings.FilePreviewDisabled = false
@@ -240,7 +239,6 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 		settings := state.Settings
 		settings.SyncToken = a.Settings.SyncToken
 		settings.SyncGistID = a.Settings.SyncGistID
-		settings.AIAPIKey = a.Settings.AIAPIKey
 		settings.SyncUpdatedAt = updated.Unix()
 		settings.Language = a.Settings.Language
 		settings.SidebarHidden = a.Settings.SidebarHidden

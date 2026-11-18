@@ -231,9 +231,6 @@ func (s *Store) encryptState(state *State) error {
 	if state.Settings.SyncToken, err = s.encryptSecret(state.Settings.SyncToken); err != nil {
 		return err
 	}
-	if state.Settings.AIAPIKey, err = s.encryptSecret(state.Settings.AIAPIKey); err != nil {
-		return err
-	}
 	for i := range state.Hosts {
 		host := &state.Hosts[i]
 		if host.Password, err = s.encryptSecret(host.Password); err != nil {
@@ -262,11 +259,6 @@ func (s *Store) encryptState(state *State) error {
 func (s *Store) decryptState(state *State) (bool, error) {
 	migrated := false
 	if changed, err := s.decryptField(&state.Settings.SyncToken); err != nil {
-		return false, err
-	} else {
-		migrated = migrated || changed
-	}
-	if changed, err := s.decryptField(&state.Settings.AIAPIKey); err != nil {
 		return false, err
 	} else {
 		migrated = migrated || changed

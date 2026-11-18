@@ -35,10 +35,10 @@ Done:
 6. Machine-bound AES-GCM credential storage.
 7. Legacy Electron `enc:v1` decryption and migration.
 8. Resumable SFTP queue and directory transfer.
-9. Gist sync, OpenAI-compatible agent and WASM plugins, including bundled defaults.
+9. Gist sync, MCP over the local bridge and WASM plugins, including bundled defaults.
 10. Deep links, tray, signed updates and MyGo packaging.
 11. Telnet, serial, Mosh/ET through system clients, monitoring and plugin tree views.
-12. AI streaming/approval and three-way sync conflict handling.
+12. Three-way sync conflict handling.
 13. Resizable split panes, persisted proportions and invalid-layout fallback.
 14. Native-only builds, WebKit-free Linux package dependencies and local checks.
 15. Go issue/comment validation and removal of obsolete release scripts.

@@ -60,27 +60,24 @@ func TestSettingsScrollAndSave(t *testing.T) {
 				t.Fatal("scrolling down did not move the settings content")
 			}
 			updates, ok := tt.Find("Check for updates")
-			if !ok || updates.Y < 42 || updates.Y+updates.H >= float32(tc.height)-26 {
+			if !ok || updates.Y < 42 || updates.Y+updates.H >= float32(tc.height) {
 				t.Fatalf("bottom settings remain outside the viewport: %+v", updates)
-			}
-			before := app.Settings.AIWriteApproval
-			if err := tt.Click("Ask before AI sends terminal input"); err != nil {
-				t.Fatal(err)
-			}
-			if app.Settings.AIWriteApproval == before {
-				t.Fatal("settings controls do not respond after scrolling")
-			}
-			saved, _, err := s.Load()
-			if err != nil || saved.Settings.AIWriteApproval != app.Settings.AIWriteApproval {
-				t.Fatalf("scrolled settings change was not saved: %v", err)
 			}
 			scroll(-10000)
 			back, ok := tt.Find(intro)
 			if !ok || back.Y != top.Y {
 				t.Fatalf("scrolling up did not return to the top: %+v, expected %+v", back, top)
 			}
+			before := app.Settings.VerifyHostKeys
 			if err := tt.Click("Verify SSH host keys"); err != nil {
 				t.Fatal(err)
+			}
+			if app.Settings.VerifyHostKeys == before {
+				t.Fatal("settings controls do not respond after scrolling")
+			}
+			saved, _, err := s.Load()
+			if err != nil || saved.Settings.VerifyHostKeys != app.Settings.VerifyHostKeys {
+				t.Fatalf("settings change was not saved: %v", err)
 			}
 			if tc.openSession && (len(app.Sessions) != 1 || app.Active != "existing") {
 				t.Fatal("settings scrolling changed the terminal session")

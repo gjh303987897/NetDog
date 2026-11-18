@@ -22,7 +22,6 @@ Electron、React、Vite、xterm.js 和 HTML 界面已从应用运行架构中移
 - SSH 本地端口转发、主机密钥确认和独立 known_hosts
 - AES-GCM 凭据加密、旧版 `enc:v1` 密文迁移和 Vault 导入
 - 私有 GitHub Gist 同步、三方合并、保留本地凭据和历史恢复
-- OpenAI 兼容 AI 助手，支持流式输出、终端写入审批、主机/终端/SFTP 工具
 - 全部插件采用 WASM 沙箱，支持安装、显式权限、插件独立存储和原生面板；
   默认 FFmpeg 进度和 Markdown 预览插件同样以 WASM 运行
 - SSH 负载、内存、磁盘和进程监控面板

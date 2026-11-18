@@ -14,7 +14,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"netcatty/internal/ai"
 	"netcatty/internal/domain"
 	"netcatty/internal/i18n"
 	"netcatty/internal/plugins"
@@ -136,12 +135,6 @@ type App struct {
 	syncError       string
 	syncing         bool
 	syncStop        chan struct{}
-	aiMu            sync.Mutex
-	aiOpen          bool
-	aiRunning       bool
-	aiMessages      []ai.Message
-	aiPrompt        string
-	aiStop          chan struct{}
 	Plugins         *plugins.Manager
 	updateMu        sync.Mutex
 	updateStatus    i18n.Message

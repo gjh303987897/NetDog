@@ -581,7 +581,7 @@ func TestPaneFocusCanLeaveConnectingFailedAndClosedSessions(t *testing.T) {
 	}
 }
 
-func TestCustomSidebarShortcutAndAIInputScope(t *testing.T) {
+func TestCustomSidebarShortcut(t *testing.T) {
 	a, _ := testFileManagerApp(t, t.TempDir())
 	a.WindowOptions("linux")
 	if !a.setShortcut(domain.ShortcutSidebar, domain.Shortcut{Key: "F9"}, false) {
@@ -597,17 +597,8 @@ func TestCustomSidebarShortcutAndAIInputScope(t *testing.T) {
 		t.Fatal("the custom navigation binding did not run")
 	}
 	tt.Key(0, ui.KeyF9)
-	a.ToggleAI()
-	tt.Frame()
-	if err := tt.Click("AI prompt"); err != nil {
-		t.Fatal(err)
-	}
-	pressShortcut(tt, a.shortcuts()[domain.ShortcutMonitor])
-	pressShortcut(tt, a.shortcuts()[domain.ShortcutSplitRight])
-	pressShortcut(tt, a.shortcuts()[domain.ShortcutClosePane])
-	tt.Type("my prompt")
-	if a.monitorOpen || len(a.Sessions) != 1 || a.aiPrompt != "my prompt" {
-		t.Fatal("terminal actions intercepted the AI input")
+	if a.Settings.SidebarHidden {
+		t.Fatal("the custom navigation binding did not restore the sidebar")
 	}
 }
 

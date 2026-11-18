@@ -71,7 +71,7 @@ func (a *App) shortcutsPage(c *ui.Context, colors theme.Palette) {
 			if ui.Button(c, a.T("Restore all default shortcuts")).Clicked() {
 				a.resetShortcuts()
 			}
-			ui.Text(c, a.T("Sidebar shortcuts work throughout the app. Other shortcuts work on the terminal page; pane actions leave search and AI inputs alone.")).
+			ui.Text(c, a.T("Sidebar shortcuts work throughout the app. Terminal shortcuts work on the terminal page without capturing keys in the host search box.")).
 				FontSize(11).TextColor(c.Theme().TextMuted)
 		})
 	})

@@ -62,10 +62,6 @@ type Settings struct {
 	AutoSync            bool                        `json:"autoSync,omitempty"`
 	SyncMinutes         int                         `json:"syncMinutes,omitempty"`
 	SyncUpdatedAt       int64                       `json:"syncUpdatedAt,omitempty"`
-	AIBaseURL           string                      `json:"aiBaseUrl,omitempty"`
-	AIModel             string                      `json:"aiModel,omitempty"`
-	AIAPIKey            string                      `json:"aiApiKey,omitempty"`
-	AIWriteApproval     bool                        `json:"aiWriteApproval"`
 }
 
 // DefaultSettings returns safe defaults matching the former renderer.
@@ -81,8 +77,6 @@ func DefaultSettings() Settings {
 		ScrollbackLines:  3000,
 		TerminalFontSize: 13,
 		SyncMinutes:      15,
-		AIModel:          "gpt-4.1-mini",
-		AIWriteApproval:  true,
 	}
 }
 
@@ -105,9 +99,6 @@ func NormalizeSettings(settings Settings) Settings {
 	settings.DefaultShell = strings.TrimSpace(settings.DefaultShell)
 	settings.SyncToken = strings.TrimSpace(settings.SyncToken)
 	settings.SyncGistID = strings.TrimSpace(settings.SyncGistID)
-	settings.AIBaseURL = strings.TrimSpace(settings.AIBaseURL)
-	settings.AIModel = strings.TrimSpace(settings.AIModel)
-	settings.AIAPIKey = strings.TrimSpace(settings.AIAPIKey)
 	if settings.SyncMinutes < 1 || settings.SyncMinutes > 1440 {
 		settings.SyncMinutes = 15
 	}

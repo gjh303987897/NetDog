@@ -9,7 +9,6 @@ type Palette struct {
 	SidebarLine ui.Color
 	Panel       ui.Color
 	PanelRaised ui.Color
-	Status      ui.Color
 }
 
 // For returns the Netcatty theme for the requested appearance.
@@ -67,7 +66,6 @@ func Colors(dark bool) Palette {
 			SidebarLine: ui.Hex("#1d2935"),
 			Panel:       ui.Hex("#0b1015"),
 			PanelRaised: ui.Hex("#151c24"),
-			Status:      ui.Hex("#0f161e"),
 		}
 	}
 	return Palette{
@@ -75,7 +73,6 @@ func Colors(dark bool) Palette {
 		SidebarLine: ui.Hex("#d8e1e9"),
 		Panel:       ui.Hex("#f7f9fb"),
 		PanelRaised: ui.Hex("#ffffff"),
-		Status:      ui.Hex("#eef3f8"),
 	}
 }
 
@@ -119,7 +116,6 @@ func ColorsForStyle(dark bool, glass bool) Palette {
 			SidebarLine: ui.Hex("#414146"),
 			Panel:       ui.Hex("#1c1c1f"),
 			PanelRaised: ui.Hex("#27272b"),
-			Status:      ui.Hex("#242428"),
 		}
 	}
 	return Palette{
@@ -127,6 +123,5 @@ func ColorsForStyle(dark bool, glass bool) Palette {
 		SidebarLine: ui.Hex("#d8d8de"),
 		Panel:       ui.Hex("#ffffff"),
 		PanelRaised: ui.Hex("#ffffff"),
-		Status:      ui.Hex("#f5f5f7"),
 	}
 }

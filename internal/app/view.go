@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/i18n"
 	"netcatty/internal/plugins/builtin"
 	"netcatty/internal/theme"
 )
@@ -57,42 +58,51 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 			}
 		}
 		content.Children(func() {
-			ui.Box(c).Grow(1).Children(func() {
-				ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-					ui.Box(c).Grow(1).Children(func() {
-						if a.Section != SectionHosts {
-							a.sectionPage(c, colors)
-						} else if a.sftpOpen {
-							a.sftpView(c, colors)
-						} else if a.hostEditor {
-							a.hostEditorView(c, colors)
-						} else if len(a.Sessions) == 0 {
-							a.emptyWorkSurface(c, colors)
+			a.workspaceFeedback(c)
+			ui.Box(c.Key("workspace-body")).Grow(1).Children(func() {
+				switch {
+				case a.Section != SectionHosts:
+					a.sectionPage(c, colors)
+				case a.sftpOpen:
+					a.sftpView(c, colors)
+				case a.hostEditor:
+					a.hostEditorView(c, colors)
+				case len(a.Sessions) == 0:
+					a.emptyWorkSurface(c, colors)
+				default:
+					surface := ui.Column(c.Key("terminal-surface")).Fill()
+					a.terminalShortcuts(c, surface)
+					surface.Children(func() {
+						if a.monitorVisible() {
+							ui.SplitPercent(c.Key("system-monitor-split"), &a.monitorPercent,
+								func() { a.monitorPanel(c, colors) },
+								func() { a.terminalWorkspace(c, colors) },
+							).Fill().SplitReset(50)
 						} else {
-							surface := ui.Column(c.Key("terminal-surface")).Fill()
-							a.terminalShortcuts(c, surface)
-							surface.Children(func() {
-								if a.monitorVisible() {
-									ui.SplitPercent(c.Key("system-monitor-split"), &a.monitorPercent,
-										func() { a.monitorPanel(c, colors) },
-										func() { a.terminalWorkspace(c, colors) },
-									).Fill().SplitReset(50)
-								} else {
-									a.terminalWorkspace(c, colors)
-								}
-							})
+							a.terminalWorkspace(c, colors)
 						}
 					})
-					if a.AIOpen() {
-						ui.Divider(c).Background(c.Theme().Border)
-						a.aiPanel(c, colors)
-					} else {
-						ui.Box(c)
-					}
-				})
+				}
 			})
-			a.statusBar(c, colors)
 		})
+	})
+}
+
+func (a *App) workspaceFeedback(c *ui.Context) {
+	if a.saveErr == nil && a.notice.Empty() {
+		return
+	}
+	ui.Row(c.Key("workspace-feedback")).FillWidth().Padding(4, 10).Gap(8).
+		Background(c.Theme().Surface).AlignItems(ui.Center).Children(func() {
+		if a.saveErr != nil {
+			ui.Text(c, a.T("State not saved")).FontSize(11).TextColor(c.Theme().Danger).Tooltip(a.saveErr.Error())
+		}
+		if !a.notice.Empty() {
+			ui.Text(c, a.notice.Text(a.Locale())).Grow(1).FontSize(11).TextColor(c.Theme().TextMuted)
+			if ui.Button(c, a.T("Dismiss")).KeepFocus().Clicked() {
+				a.notice = i18n.Message{}
+			}
+		}
 	})
 }
 
@@ -571,28 +581,6 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 					})
 				}
 			}
-
-			ui.Text(c, a.T("AI Agent")).FontSize(13).Bold()
-			ui.Text(c, a.T("Any OpenAI-compatible chat completions endpoint works.")).FontSize(11).TextColor(c.Theme().TextMuted)
-			ui.Column(c).Children(func() {
-				ui.Text(c, a.T("API base URL")).FontSize(12).TextColor(c.Theme().TextMuted)
-				if ui.TextInput(c, &a.Settings.AIBaseURL).Label(a.T("API base URL")).Placeholder("https://api.openai.com/v1").Changed() {
-					_ = a.persist()
-				}
-			})
-			ui.Column(c).Children(func() {
-				ui.Text(c, a.T("Model")).FontSize(12).TextColor(c.Theme().TextMuted)
-				if ui.TextInput(c, &a.Settings.AIModel).Label(a.T("AI model")).Placeholder("gpt-4.1-mini").Changed() {
-					_ = a.persist()
-				}
-			})
-			ui.Column(c).Children(func() {
-				ui.Text(c, a.T("API key")).FontSize(12).TextColor(c.Theme().TextMuted)
-				if ui.TextInput(c, &a.Settings.AIAPIKey).Label(a.T("AI API key")).Password().Changed() {
-					_ = a.persist()
-				}
-			})
-			a.settingSwitch(c, "Ask before AI sends terminal input", &a.Settings.AIWriteApproval)
 
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
 			size := float64(a.Settings.TerminalFontSize)
@@ -1400,119 +1388,6 @@ func formatBytes(size int64) string {
 		}
 	}
 	return fmt.Sprintf("%.1f PB", value/1024)
-}
-
-func (a *App) statusBar(c *ui.Context, colors theme.Palette) {
-	ui.Row(c).Height(26).Padding(0, 10).Background(colors.Status).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.T("Native preview")).FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Spacer(c)
-		if session, ok := a.activeSession(); ok {
-			if ui.ButtonBase(c).Label(a.T("Split right")).Padding(2, 6).Radius(4).Children(func() {
-				ui.Text(c, a.T("Split →")).FontSize(11)
-			}).Clicked() {
-				a.SplitSession(session.ID, domain.SplitVertical)
-			}
-			if ui.ButtonBase(c).Label(a.T("Split down")).Padding(2, 6).Radius(4).Children(func() {
-				ui.Text(c, a.T("Split ↓")).FontSize(11)
-			}).Clicked() {
-				a.SplitSession(session.ID, domain.SplitHorizontal)
-			}
-		}
-		label := "AI"
-		if a.AIOpen() {
-			label = "Hide AI"
-		}
-		if ui.ButtonBase(c).Label(a.T(label)).Padding(2, 6).Radius(4).Children(func() {
-			ui.Text(c, a.T(label)).FontSize(11)
-		}).Clicked() {
-			a.ToggleAI()
-		}
-		if a.saveErr != nil {
-			ui.Text(c, a.T("State not saved")).FontSize(11).TextColor(c.Theme().Danger).Tooltip(a.saveErr.Error())
-		}
-		if !a.notice.Empty() {
-			ui.Text(c, a.notice.Text(a.Locale())).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
-		}
-		ui.Spacer(c)
-		ui.Text(c, a.T("%d hosts", len(a.VisibleHosts()))).FontSize(11).TextColor(c.Theme().TextMuted)
-	})
-}
-
-func (a *App) aiPanel(c *ui.Context, colors theme.Palette) {
-	panel := ui.Column(c.Key("ai-panel")).Width(360).Background(colors.PanelRaised)
-	a.panelIntro(c, panel)
-	panel.Children(func() {
-		ui.Row(c).Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.T("AI Agent")).Bold()
-			ui.Spacer(c)
-			if ui.ButtonBase(c).Label(a.T("Clear AI conversation")).Size(24, 24).Radius(5).Children(func() {
-				ui.Text(c, a.T("Clear")).FontSize(10)
-			}).Clicked() {
-				a.aiMu.Lock()
-				a.aiMessages = nil
-				a.aiMu.Unlock()
-			}
-			if ui.ButtonBase(c).Label(a.T("Close AI")).Size(24, 24).Radius(5).Children(func() {
-				ui.Icon(c, iconClose).FontSize(11)
-			}).Clicked() {
-				a.ToggleAI()
-			}
-		})
-		ui.Divider(c).Background(c.Theme().Border)
-		ui.Scroll(c).Grow(1).Padding(10).Children(func() {
-			ui.Column(c).Gap(8).Children(func() {
-				messages := a.AIMessages()
-				if len(messages) == 0 {
-					ui.Text(c, a.T("Ask about the open host, terminal output or SFTP files.")).FontSize(12).TextColor(c.Theme().TextMuted)
-				}
-				for _, message := range messages {
-					switch message.Role {
-					case "user":
-						ui.Column(c).FillWidth().Padding(8).Radius(6).Background(c.Theme().Surface).Children(func() {
-							ui.Text(c, message.Content).FontSize(12).Selectable()
-						})
-					case "assistant":
-						if strings.TrimSpace(message.Content) != "" {
-							ui.Column(c).FillWidth().Children(func() {
-								ui.Text(c, a.T("Agent")).FontSize(10).Bold().TextColor(c.Theme().Accent)
-								ui.Text(c, message.Content).FontSize(12).Selectable()
-							})
-						}
-						for _, call := range message.ToolCalls {
-							ui.Text(c, a.T("tool: %s", call.Function.Name)).FontSize(10).TextColor(c.Theme().TextMuted)
-						}
-					case "tool":
-						content := message.Content
-						if len(content) > 500 {
-							content = content[:500] + "..."
-						}
-						ui.Text(c, content).Font("monospace").FontSize(10).TextColor(c.Theme().TextMuted).Selectable()
-					}
-				}
-			})
-		})
-		ui.Divider(c).Background(c.Theme().Border)
-		ui.Column(c).Padding(10).Gap(6).Children(func() {
-			ui.TextArea(c, &a.aiPrompt).Label(a.T("AI prompt")).Lines(2, 5).Placeholder(a.T("Ask the agent..."))
-			ui.Row(c).Gap(6).Children(func() {
-				if a.AIRunning() {
-					if ui.Button(c, a.T("Stop")).Clicked() {
-						a.StopAIAgent()
-					}
-				} else if ui.PrimaryButton(c, a.T("Send")).Clicked() {
-					a.SendAIPrompt()
-				}
-				ui.Spacer(c)
-				if a.Settings.AIAPIKey == "" {
-					ui.Text(c, a.T("Configure AI in Settings")).FontSize(10).TextColor(c.Theme().TextMuted)
-				}
-			})
-		})
-	})
-}
-
-func (a *App) activeSession() (domain.Session, bool) {
-	return a.session(a.Active)
 }
 
 func sectionTitle(section Section) string {

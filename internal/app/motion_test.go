@@ -166,7 +166,7 @@ func TestPanelIntroIsFiniteAndDoesNotReplayOnUpdates(t *testing.T) {
 }
 
 func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
-	for _, kind := range []string{"monitor", "ai", "ffmpeg", "markdown"} {
+	for _, kind := range []string{"monitor", "ffmpeg", "markdown"} {
 		t.Run(kind, func(t *testing.T) {
 			a := defaultPluginApp(t)
 			a.Settings.UIStyle = domain.UIStyleGlass
@@ -179,9 +179,6 @@ func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 				a.monitorRun = &monitorRun{id: "one", cancel: func() { stopped = true }}
 				a.monitorData["one"] = monitorState{Snapshot: monitorFixture()}
 				label = "Close monitor"
-			case "ai":
-				a.ToggleAI()
-				label = "Close AI"
 			case "ffmpeg":
 				raw, err := a.Plugins.Call(builtin.FFmpegID, "terminal.snapshot",
 					map[string]any{"session": "one", "text": ffmpegFixture, "locale": a.Locale()}, time.Second)

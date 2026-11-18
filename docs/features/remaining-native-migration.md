@@ -37,7 +37,6 @@ Node.js、npm 和前端构建不属于当前工具链。
 | 终端内文件管理器 | `internal/filemanager`、`internal/app/file_manager*.go`、`internal/domain/file.go` | 本地文件操作、实际 SSH 跳板 SFTP、原生代码高亮 / JSON 树 / 日志首尾 / CSV 表格 / 压缩包目录 / Markdown / 图片预览、读取与解析限制、预览开关、三平台快捷键/菜单与焦点恢复、删除确认和外部打开副本测试；见 [文件管理器说明](file-manager.md) |
 | 凭据加密和旧密文迁移 | `internal/store/secrets.go`、`legacy*.go` | 加密存储、导入和迁移测试 |
 | Gist 同步、三方合并、历史恢复 | `internal/app/sync*.go`、`internal/sync` | 客户端、合并和历史存储测试 |
-| AI 流式输出和终端写入审批 | `internal/ai`、`internal/app/agent.go` | SSE 解析与工具测试；真实对话需端到端验收 |
 | 仅支持 WASM 的插件运行时、安装包、授权、独立存储和原生面板 | `internal/plugins`、`internal/store/plugins.go`、`internal/app/plugins.go`、`sdk/plugin` | 真实 WASM/Go 示例、存储恢复、超时中断、权限拒绝、包校验及原生安装授权交互测试 |
 | 默认 FFmpeg 进度和终端内 Markdown WASM 插件 | `plugins/ffmpeg-log`、`plugins/markdown-preview`、`internal/pluginbuild`、`internal/plugins/builtin`、`internal/app/terminal_extensions.go` | 内嵌模块校验、真实 WASM 调用、生命周期持久化、终端日志/OSC、文件大小和编码、CLI 令牌桥、跳板机 SFTP 与原生快照测试；见 [默认插件说明](default-plugins.md) |
 | 本地 / SSH 原生系统监控 | `internal/monitor`、`internal/domain/monitor.go`、`internal/app/monitor*.go` | 三平台解析、速率与基线、本地真实采集、真实 SSH 跳板路由、取消后 PTY 可用、原生开关与左右布局测试；GPU 驱动及 macOS / Windows 实机仍需验收，见 [监控说明](system-monitor.md) |
@@ -75,7 +74,6 @@ Node.js、npm 和前端构建不属于当前工具链。
 - 插件 UI 当前支持 column、row、text、button、progress 和 markdown；WASM 只开放原生 UI 和
   独立存储，无在线商店、发布者签名或自动更新。见 [WASM 插件指南](wasm-plugins.md)。
 - 真实 SSH 主机、串口设备、弱网重连、SFTP 大文件和中断恢复需环境集成测试。
-- AI 的审批、取消和工具多轮调用需真实服务与桌面交互验收。
 - macOS Developer ID、公证及 Windows 签名需要发布方的证书和凭据。
 - 三平台仍需在干净系统中验收安装、升级、卸载、托盘、深链和文件关联。
 - 更新发现、签名校验、安装、版本撤销和回滚需要真实发布源及旧版本客户端。

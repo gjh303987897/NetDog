@@ -11,12 +11,11 @@ use with Netcatty.
 
 Netcatty does not operate a centralized user account, advertising, analytics,
 or crash-reporting service. The Netcatty maintainers do not automatically
-receive your saved hosts, credentials, terminal contents, files, chat history,
-or diagnostic logs.
+receive your saved hosts, credentials, terminal contents, files, or diagnostic logs.
 
 Netcatty stores application data on your device by default. It connects to
 external services only when required for a feature you use, including update
-checks, remote connections, cloud sync, AI providers, and user-installed or
+checks, remote connections, cloud sync, and user-installed or
 user-configured integrations.
 
 ## Data stored on your device
@@ -27,7 +26,7 @@ Depending on the features you use, Netcatty may store:
   state;
 - passwords, private keys, passphrases, access tokens, and provider
   credentials;
-- terminal, file-transfer, editor, and AI conversation state;
+- terminal, file-transfer, and editor state;
 - preferences, update settings, permission decisions, and local diagnostic
   information.
 
@@ -57,13 +56,11 @@ Netcatty sends data directly to third parties in the following situations:
   or an S3-compatible service. Encryption and decryption occur on your device.
   Authentication and account metadata are exchanged with the selected
   provider.
-- **AI and agent features:** If you configure or use an AI provider or coding
-  agent, prompts, conversation content, selected terminal or workspace
-  context, tool inputs and outputs, and related request metadata may be sent to
-  that provider. The exact data and retention rules are controlled by the
-  provider and your provider account or configuration.
-- **Plugins and custom endpoints:** User-installed plugins, custom AI
-  endpoints, proxy servers, WebDAV servers, S3-compatible services, and other
+- **MCP clients:** An external client you connect through MCP can access the
+  host, terminal, and SFTP data exposed by the local control bridge. The client
+  controls how it handles the data it requests.
+- **Plugins and custom endpoints:** User-installed plugins, proxy servers,
+  WebDAV servers, S3-compatible services, and other
   integrations may process data under their own policies.
 
 These services are not operated by the Netcatty maintainers. Review their

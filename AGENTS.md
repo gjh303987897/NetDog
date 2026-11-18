@@ -23,7 +23,6 @@ not a dependency on the old runtime; preserve them when editing persistence.
 - `internal/monitor/`: read-only system sampling for local and final SSH targets,
   with Linux, macOS and Windows adapters. Monitoring is a native app capability,
   not a plugin; reuse the SSH transport and never sample a jump host by mistake.
-- `internal/ai`: OpenAI-compatible chat client.
 - `internal/sync`: GitHub Gist transport.
 - `internal/plugins`: WASM-only Extism runtime, package installation and grants.
   `internal/plugins/builtin` embeds the default WASM modules and manifests.

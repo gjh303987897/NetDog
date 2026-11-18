@@ -31,8 +31,6 @@ Electron runtime.
 - credentials encrypted at rest with AES-GCM
 - migration of legacy Electron `enc:v1` credentials
 - private GitHub Gist sync with three-way merge, local credential preservation and revision restore
-- OpenAI-compatible AI agent with terminal, host and SFTP tools
-- streaming AI responses with terminal-write approval
 - installable sandboxed WASM plugins, explicit permissions, private storage and
   host-rendered native panels; bundled FFmpeg progress and Markdown preview
   plugins also run as WASM

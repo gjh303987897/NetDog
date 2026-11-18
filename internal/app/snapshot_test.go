@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/ai"
 	"netcatty/internal/domain"
 	"netcatty/internal/plugins"
 	"netcatty/internal/transport/sftp"
@@ -34,7 +33,6 @@ func TestWriteSnapshots(t *testing.T) {
 		keyEdit   bool
 		portEdit  bool
 		transfer  bool
-		ai        bool
 		plugins   bool
 		wasm      bool
 		preview   bool
@@ -81,7 +79,6 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "key-editor-dark.png", dark: true, section: SectionKeychain, keyEdit: true},
 		{name: "port-editor-dark.png", dark: true, section: SectionPorts, portEdit: true},
 		{name: "sftp-transfers-dark.png", dark: true, sftp: true, transfer: true},
-		{name: "ai-panel-dark.png", dark: true, ai: true},
 		{name: "plugins-dark.png", dark: true, section: SectionPlugins, plugins: true},
 		{name: "plugins-wasm-dark.png", dark: true, section: SectionPlugins, wasm: true},
 		{name: "plugin-install-light.png", section: SectionPlugins, wasm: true, preview: true},
@@ -152,14 +149,6 @@ func TestWriteSnapshots(t *testing.T) {
 				{ID: "t1", Direction: domain.TransferUpload, LocalPath: "/tmp/site.tar", RemotePath: "/srv/app/site.tar", Status: domain.TransferRunning, Done: 65, Total: 100},
 				{ID: "t2", Direction: domain.TransferDownload, LocalPath: "/tmp/log.txt", RemotePath: "/srv/app/log.txt", Status: domain.TransferDone, Done: 100, Total: 100},
 				{ID: "t3", Direction: domain.TransferUpload, LocalPath: "/tmp/bad.txt", RemotePath: "/srv/app/bad.txt", Status: domain.TransferFailed, Error: "permission denied", Done: 12, Total: 100},
-			}
-		}
-		if tc.ai {
-			app.aiOpen = true
-			app.aiMessages = []ai.Message{
-				{Role: "user", Content: "Why is the deploy failing?"},
-				{Role: "assistant", Content: "The last command shows a permission error on /srv/app.", ToolCalls: []ai.ToolCall{{Function: ai.FunctionCall{Name: "terminal.read"}}}},
-				{Role: "tool", Content: "cp: cannot create regular file '/srv/app/site.tar': Permission denied"},
 			}
 		}
 		if tc.plugins {

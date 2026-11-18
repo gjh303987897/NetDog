@@ -22,7 +22,6 @@ Electron、React、Vite、xterm.js 與 HTML 介面已從應用程式執行架構
 - SSH 本機連接埠轉送、主機金鑰確認與獨立 known_hosts
 - AES-GCM 憑證加密、舊版 `enc:v1` 密文遷移與 Vault 匯入
 - 私有 GitHub Gist 同步、三方合併、保留本機憑證與歷史還原
-- OpenAI 相容 AI 助理，支援串流輸出、終端寫入核准、主機/終端/SFTP 工具
 - 可安裝的 WASM 沙箱外掛、明確授權、外掛獨立儲存與原生面板，並相容受信任的本機程序外掛
 - SSH 負載、記憶體、磁碟與程序監控面板
 - `netcatty://` 深層連結、系統匣與簽章更新
