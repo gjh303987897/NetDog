@@ -107,6 +107,8 @@ func (a *App) mobileView(c *ui.Context) {
 	// MyGo already pads the root for system bars and the software keyboard.
 	ui.Column(c).Fill().Children(func() {
 		switch {
+		case a.Section == SectionStorage:
+			a.storageView(c, true)
 		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
 			id := a.mobile.deleteHost
 			ui.Column(c).Fill().Center().Padding(16).Gap(12).Children(func() {
@@ -215,6 +217,9 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 		})
 		if wide && a.mobileGlassEnabled() {
 			a.mobileGlassNavigation(c, true, background)
+		}
+		if ui.Button(c, a.T("Storage")).Height(44).FillWidth().Clicked() {
+			a.Section = SectionStorage
 		}
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
 		if !a.notice.Empty() {

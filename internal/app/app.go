@@ -38,12 +38,14 @@ const (
 	SectionKnownHosts Section = "known-hosts"
 	SectionPlugins    Section = "plugins"
 	SectionSettings   Section = "settings"
+	SectionStorage    Section = "storage"
 )
 
 // App is the native shell state. It lives for the lifetime of the window.
 type App struct {
-	Window *mygo.Window
-	mobile *mobileWorkspace
+	storage storageWorkspace
+	Window  *mygo.Window
+	mobile  *mobileWorkspace
 
 	Section              Section
 	Query                string
@@ -544,6 +546,7 @@ func (a *App) CloseAll() {
 	a.StopAllPortForwards()
 	a.StopAutoSync()
 	a.StopBridge()
+	a.disconnectStorage()
 	for id := range a.fileManagers {
 		a.closeFileManager(id)
 	}

@@ -12,7 +12,7 @@
   "ios": {
     "minimumSystemVersion": "17.0",
     "infoPlist": {
-      "NSLocalNetworkUsageDescription": "Netcatty connects to SSH servers and jump hosts that you select on your local network."
+      "NSLocalNetworkUsageDescription": "Netcatty connects to the SSH hosts, WebDAV servers, SMB shares, and S3-compatible storage endpoints you select on your local network."
     }
   },
   "linux": {

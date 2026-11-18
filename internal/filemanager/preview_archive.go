@@ -76,7 +76,7 @@ func (r *scanReader) Read(p []byte) (int, error) {
 
 func (f *FS) archivePreview(ctx context.Context, p *Preview, size int64, format string) (*Preview, error) {
 	p.Kind, p.Format = PreviewArchive, format
-	in, err := f.Open(p.Path)
+	in, err := f.openContext(ctx, p.Path)
 	if err != nil {
 		return p, err
 	}
