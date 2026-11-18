@@ -27,6 +27,7 @@ type Options struct {
 	NativePreview bool
 	// NativeList exposes directory state to a touch UI and skips ANSI rendering.
 	NativeList bool
+	ShowHidden bool
 	// PreviewDisabled skips preview reads while preserving file operations.
 	PreviewDisabled bool
 }
@@ -251,7 +252,7 @@ func (s *Session) Resize(cols, rows int) error {
 func (s *Session) loop() {
 	m := &model{State: State{
 		Title: s.options.Title, Selected: map[string]bool{},
-		PreviewDisabled: s.previewDisabled.Load(),
+		PreviewDisabled: s.previewDisabled.Load(), Hidden: s.options.ShowHidden,
 	}, cols: 80, rows: 24}
 	defer close(s.done)
 	defer close(s.frames)
@@ -298,7 +299,10 @@ func (s *Session) loop() {
 			_ = fs.Close()
 			return nil, err
 		}
-		parent, _ := fs.List(fs.Parent(dir))
+		var parent []domain.FileEntry
+		if !s.options.NativeList {
+			parent, _ = fs.List(fs.Parent(dir))
+		}
 		return func(m *model) {
 			m.fs, m.Path, m.all, m.Parent = fs, dir, entries, parent
 			if fallback {
@@ -442,7 +446,10 @@ func (s *Session) navigate(m *model, directory, selected string) {
 		if err != nil {
 			return nil, err
 		}
-		parent, _ := fs.List(fs.Parent(dir))
+		var parent []domain.FileEntry
+		if !s.options.NativeList {
+			parent, _ = fs.List(fs.Parent(dir))
+		}
 		return func(m *model) {
 			m.Path, m.all, m.Parent = dir, entries, parent
 			m.Filter, m.Cursor, m.offset = "", 0, 0
@@ -542,7 +549,10 @@ func (s *Session) open(m *model) {
 			if err != nil {
 				return nil, err
 			}
-			parent, _ := fs.List(fs.Parent(entry.Path))
+			var parent []domain.FileEntry
+			if !s.options.NativeList {
+				parent, _ = fs.List(fs.Parent(entry.Path))
+			}
 			return func(m *model) {
 				m.Path, m.all, m.Parent = entry.Path, entries, parent
 				m.Filter, m.Cursor, m.offset, m.Selected = "", 0, 0, map[string]bool{}

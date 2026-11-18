@@ -97,6 +97,8 @@ func (a *App) mobileView(c *ui.Context) {
 	top, right, bottom, left := c.SafeArea()
 	ui.Column(c).Fill().Padding(top, right, bottom, left).Children(func() {
 		switch {
+		case a.Section == SectionStorage:
+			a.storageView(c, true)
 		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
 			id := a.mobile.deleteHost
 			ui.Column(c).Fill().Center().Padding(16).Gap(12).Children(func() {
@@ -156,6 +158,10 @@ func (a *App) mobileView(c *ui.Context) {
 
 func (a *App) mobileHostsView(c *ui.Context) {
 	ui.Column(c).Fill().Padding(12).Gap(10).Children(func() {
+		if ui.Button(c, a.T("Storage")).Height(44).FillWidth().Clicked() {
+			a.Section = SectionStorage
+		}
+
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "Netcatty").FontSize(24).Bold().Grow(1)
 			if ui.PrimaryButton(c, a.T("Add host")).Height(44).Clicked() {
