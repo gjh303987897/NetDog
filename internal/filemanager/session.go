@@ -25,6 +25,9 @@ type Options struct {
 	OnChange  func()
 	// NativePreview leaves the right-hand column to the host's native renderer.
 	NativePreview bool
+	// NativeList uses native controls and skips rendering terminal frames.
+	NativeList bool
+	ShowHidden bool
 	// PreviewDisabled skips preview reads while preserving file operations.
 	PreviewDisabled bool
 }
@@ -95,6 +98,7 @@ type Session struct {
 	ctx             context.Context
 	cancel          context.CancelFunc
 	input           chan []byte
+	actions         chan fileAction
 	sizes           chan [2]int
 	refresh         chan struct{}
 	results         chan result
@@ -114,7 +118,7 @@ func New(options Options) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Session{
 		options: options, ctx: ctx, cancel: cancel,
-		input: make(chan []byte, 64), sizes: make(chan [2]int, 1),
+		input: make(chan []byte, 64), actions: make(chan fileAction, 8), sizes: make(chan [2]int, 1),
 		refresh: make(chan struct{}, 1),
 		results: make(chan result, 8), preview: make(chan previewRequest, 1),
 		previews: make(chan previewResult, 1), pdfPages: make(chan pdfPageRequest, 1), frames: make(chan []byte, 1),
@@ -268,7 +272,7 @@ func (s *Session) Resize(cols, rows int) error {
 func (s *Session) loop() {
 	m := &model{State: State{
 		Title: s.options.Title, Selected: map[string]bool{},
-		PreviewDisabled: s.previewDisabled.Load(),
+		PreviewDisabled: s.previewDisabled.Load(), Hidden: s.options.ShowHidden,
 	}, cols: 80, rows: 24}
 	defer close(s.done)
 	defer close(s.frames)
@@ -315,7 +319,10 @@ func (s *Session) loop() {
 			_ = fs.Close()
 			return nil, err
 		}
-		parent, _ := fs.List(fs.Parent(dir))
+		var parent []domain.FileEntry
+		if !s.options.NativeList {
+			parent, _ = fs.List(fs.Parent(dir))
+		}
 		return func(m *model) {
 			m.fs, m.Path, m.all, m.Parent = fs, dir, entries, parent
 			if fallback {
@@ -346,6 +353,9 @@ func (s *Session) loop() {
 				requested.page >= 0 && requested.page < max(1, p.PDFPageCount) {
 				s.queuePreview(m, previewRequest{fs: m.fs, path: p.Path, pdfPage: requested}, p.Name)
 			}
+		case action := <-s.actions:
+			s.handleFileAction(m, action)
+			s.publish(m)
 		case bytes := <-s.input:
 			s.keys(m, string(bytes))
 			if m.inputBytes == "\x1b" {
@@ -403,6 +413,9 @@ func (s *Session) publish(m *model) {
 	if s.options.OnChange != nil {
 		s.options.OnChange()
 	}
+	if s.options.NativeList {
+		return
+	}
 	frame := []byte(s.render(m))
 	select {
 	case <-s.frames:
@@ -456,7 +469,10 @@ func (s *Session) navigate(m *model, directory, selected string) {
 		if err != nil {
 			return nil, err
 		}
-		parent, _ := fs.List(fs.Parent(dir))
+		var parent []domain.FileEntry
+		if !s.options.NativeList {
+			parent, _ = fs.List(fs.Parent(dir))
+		}
 		return func(m *model) {
 			m.Path, m.all, m.Parent = dir, entries, parent
 			m.Filter, m.Cursor, m.offset = "", 0, 0
@@ -570,7 +586,10 @@ func (s *Session) open(m *model) {
 			if err != nil {
 				return nil, err
 			}
-			parent, _ := fs.List(fs.Parent(entry.Path))
+			var parent []domain.FileEntry
+			if !s.options.NativeList {
+				parent, _ = fs.List(fs.Parent(entry.Path))
+			}
 			return func(m *model) {
 				m.Path, m.all, m.Parent = entry.Path, entries, parent
 				m.Filter, m.Cursor, m.offset, m.Selected = "", 0, 0, map[string]bool{}

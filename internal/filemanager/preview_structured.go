@@ -226,7 +226,7 @@ func (f *FS) logPreviewText(ctx context.Context, name string, size int64, tail b
 	if !tail || size <= PreviewLimit {
 		return f.previewText(ctx, name)
 	}
-	in, err := f.Open(name)
+	in, err := f.openContext(ctx, name)
 	if err != nil {
 		return "", false, err
 	}
