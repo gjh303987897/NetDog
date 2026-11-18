@@ -4,9 +4,10 @@
 
 ## 技术栈状态
 
-当前应用使用 Go + MyGo 原生 UI。应用入口为 `main.go`，窗口内容为
-`ui.View(state.View)`，终端为 MyGo `plugins/terminal`。运行源码没有
-Electron、React、Vite、xterm.js 或 HTML 界面。
+当前应用使用 Go + MyGo 原生 UI。桌面端从 `main.go` 启动，通过 MyGo
+`plugins/terminal` 使用 Ghostty。Android、iOS 和 iPadOS 共用 `main_mobile.go`
+和 Go VT 模拟器。两套入口均使用 `ui.View(state.View)` 绘制窗口。
+运行源码没有 Electron、React、Vite、xterm.js 或 HTML 界面。
 
 开发、测试和打包直接使用 Go，版本以 `go.mod` 为准，应用元数据以
 `mygo.json` 为准。已移除 `package.json`、`.npmrc` 和 npm 快捷脚本。

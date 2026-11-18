@@ -1,7 +1,7 @@
 # Netcatty Agents Guide
 
-Netcatty is a native Go desktop SSH manager built with
-[MyGo](https://github.com/egoist/mygo). Go modules (`go.mod` / `go.sum`) and
+Netcatty is a native Go SSH manager for desktop, Android, iOS and iPadOS built
+with [MyGo](https://github.com/egoist/mygo). Go modules (`go.mod` / `go.sum`) and
 `mygo.json` are the build and packaging sources of truth. Development, tests and
 packaging use Go commands directly; Node.js and npm are not part of the toolchain.
 
@@ -40,7 +40,9 @@ not a dependency on the old runtime; preserve them when editing persistence.
   archives, AppImage and Flatpak packaging.
 - `internal/theme/`: Netcatty design tokens over MyGo's accessible theme.
 - `internal/i18n/`: embedded English and Simplified Chinese MyGo catalogs.
-- `main.go`: process lifecycle, window, menus and state attachment.
+- `main.go`: desktop lifecycle, window, menus and state attachment.
+- `main_mobile.go`, `internal/mobileterm`: shared Android, iOS and iPadOS
+  startup, and the Go VT terminal used by the mobile workspace.
 
 Dependencies flow inward: app -> store/domain; domain imports no app code.
 View code may read domain models, but transport and persistence stay outside it.
@@ -51,7 +53,8 @@ View code may read domain models, but transport and persistence stay outside it.
   do not use `ui.WebView`, HTML, DOM or browser-rendered controls.
 - Never keep `ui.Element` values in app state. Store durable identity in the model,
   `ui.Handle` or `ui.ListState`.
-- Use `plugins/terminal` for terminal panes. Do not reintroduce xterm.js.
+- Use MyGo `plugins/terminal` for desktop panes and `internal/mobileterm` for
+  mobile SSH sessions. Do not reintroduce xterm.js.
 - Marshal background changes through `mygo.RunOnMain`, `Window.Update` or
   `Window.Invalidate`.
 - Cache theme identities; rebuilding a `ui.Theme` every frame forces terminals to
@@ -149,6 +152,8 @@ go build -tags mygo_nowebview -o netcatty-native .
   `mygo.json` and build with `mygo_nowebview`.
 - Local cross-platform archives, AppImage and Flatpak use
   `go run ./cmd/netcatty-build`; see `docs/features/local-cross-build.md`.
+- Build and package mobile targets from `main` with the same pinned MyGo CLI.
+  See `docs/features/android.md` and `docs/features/ios.md` for platform tools.
 - GitHub Actions workflows have been removed. Do not assume automated checks or
   releases exist; run local checks and report the actual validation performed.
 

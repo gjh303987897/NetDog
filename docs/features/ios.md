@@ -1,10 +1,12 @@
 # iOS 与 iPadOS 首版
 
-`feat/ios` 分支沿用 Android 的 Go 移动工作区，使用 MyGo v0.10.0 构建原生界面，支持 iOS 和 iPadOS 17.0 及以上版本。
+iPhone、iPad 和 Android 版共用 `main` 分支中的 Go 移动工作区。iOS 和 iPadOS 版使用 MyGo v0.10.0 构建原生界面，支持系统版本 17.0 及以上。
 
 iPhone 和较窄的 iPad 窗口使用单栏，主机、会话和设置从底部切换。窗口扣除系统安全区后达到 740 点宽度时，左侧常驻主机列表，右侧显示会话或设置。iPad 横竖屏切换或调整窗口宽度时，当前 SSH 连接、终端焦点和滚动位置会保留，远端 PTY 会收到新的行列数。
 
 首版支持 SSH 和跳板机、私钥文件导入、SFTP 上传和下载、已支持格式的文件预览、远端资源监控和 WASM 插件管理。保险库密钥保存在系统 Keychain。连接同一局域网内的 SSH 服务器时，系统可能会请求本地网络权限。桌面端的本地 shell、分屏、串口、Telnet、Mosh、ET 和终端扩展未接入此版本。
+
+在「主机」页面点按「存储」可连接 WebDAV、SMB 和 S3。配置方式见[存储连接指南](storage-connections.md)。
 
 SFTP 文件列表中点击文件即可进入预览。压缩日志和归档沿用[文件管理器的读取限制](file-manager.md#全窗格预览)。
 `.pdf` 优先使用 PDFKit，支持滚动翻页、双指缩放和选择文字。`.heic` 和 `.heif` 优先使用 Image I/O 生成缩略图。
