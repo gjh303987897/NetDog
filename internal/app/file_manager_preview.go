@@ -14,7 +14,7 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 	if preview != pane.preview {
 		pane.preview, pane.previewBitmap = preview, nil
 		pane.previewUI.load(preview)
-		if preview != nil && preview.Kind == filemanager.PreviewImage && preview.Image != nil {
+		if preview != nil && preview.Image != nil {
 			pane.previewBitmap = ui.NewBitmap(preview.Image)
 		}
 	}
@@ -38,6 +38,9 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 				if preview.Kind == filemanager.PreviewArchive {
 					ui.Text(c, a.T("%s archive · %d entries shown", strings.ToUpper(preview.Format), len(preview.Archive))).
 						FontSize(11).TextColor(c.Theme().TextMuted)
+				}
+				if preview.Kind == filemanager.PreviewPDF && preview.PDFPageCount > 0 {
+					a.filePreviewPDFControls(c, pane, preview)
 				}
 				if preview.Kind != filemanager.PreviewLoading {
 					a.filePreviewControls(c, pane, preview)
@@ -63,7 +66,12 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 				ui.Image(c, pane.previewBitmap).Fill().MinWidth(0).MinHeight(0).Fit(ui.Contain).
 					Label(a.T("Image preview of %s", preview.Name))
 			})
-		case preview.Kind == filemanager.PreviewUnavailable:
+		case preview.Kind == filemanager.PreviewPDF && pane.previewBitmap != nil:
+			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Padding(12).Children(func() {
+				ui.Image(c, pane.previewBitmap).Fill().MinWidth(0).MinHeight(0).Fit(ui.Contain).
+					Label(a.T("Page %d of %d", preview.PDFPage+1, preview.PDFPageCount))
+			})
+		case preview.Kind == filemanager.PreviewUnavailable || preview.Kind == filemanager.PreviewPDF:
 			ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
 				ui.Text(c, a.T(preview.Message)).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
@@ -97,6 +105,8 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 			case filemanager.PreviewLog:
 				if preview.Tail {
 					message = "Showing the end of the log (up to 256 KiB)."
+				} else if preview.Format == "gzip" {
+					message = "Showing the beginning of the compressed log (up to 256 KiB)."
 				}
 			case filemanager.PreviewJSONLines, filemanager.PreviewTable:
 				message = "Preview is limited to 200 records and 256 KiB."
@@ -104,6 +114,19 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 				message = "Archive preview is limited to 500 entries and bounded directory reads."
 			}
 			ui.Text(c, a.T(message)).FillWidth().Padding(10).FontSize(11).TextColor(c.Theme().TextMuted)
+		}
+	})
+}
+
+func (a *App) filePreviewPDFControls(c *ui.Context, pane *fileManagerPane, preview *filemanager.Preview) {
+	ui.Row(c.Key("file-preview-pdf-pages")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		previous, next := a.T("Previous page"), a.T("Next page")
+		if ui.Button(c, "‹").Label(previous).Tooltip(previous).Disabled(preview.PDFPage <= 0).Clicked() {
+			pane.session.ShowPDFPage(preview, preview.PDFPage-1)
+		}
+		ui.Text(c, a.T("Page %d of %d", preview.PDFPage+1, preview.PDFPageCount)).FontSize(12)
+		if ui.Button(c, "›").Label(next).Tooltip(next).Disabled(preview.PDFPage+1 >= preview.PDFPageCount).Clicked() {
+			pane.session.ShowPDFPage(preview, preview.PDFPage+1)
 		}
 	})
 }

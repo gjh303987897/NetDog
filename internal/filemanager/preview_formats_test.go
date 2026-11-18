@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/klauspost/compress/zstd"
 
 	"netcatty/internal/domain"
 )
@@ -174,10 +177,19 @@ func archiveFixture(t *testing.T, format string, entries int) []byte {
 		return out.Bytes()
 	}
 	var target io.Writer = &out
-	var gz *gzip.Writer
-	if format == "tar.gz" {
-		gz = gzip.NewWriter(&out)
-		target = gz
+	var compressor io.WriteCloser
+	switch format {
+	case "tar.gz":
+		compressor = gzip.NewWriter(&out)
+	case "tar.zst":
+		var err error
+		compressor, err = zstd.NewWriter(&out, zstd.WithEncoderConcurrency(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if compressor != nil {
+		target = compressor
 	}
 	writer := tar.NewWriter(target)
 	for i := range entries {
@@ -195,8 +207,8 @@ func archiveFixture(t *testing.T, format string, entries int) []byte {
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if gz != nil {
-		if err := gz.Close(); err != nil {
+	if compressor != nil {
+		if err := compressor.Close(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -204,11 +216,14 @@ func archiveFixture(t *testing.T, format string, entries int) []byte {
 }
 
 func TestArchiveFormatsMetadataEntryBoundsAndCorruptInputs(t *testing.T) {
-	for _, format := range []string{"zip", "tar", "tar.gz", "tgz"} {
+	for _, format := range []string{"zip", "tar", "tar.gz", "tgz", "tar.zst", "tzst"} {
 		t.Run(format, func(t *testing.T) {
 			encoder := format
-			if format == "tgz" {
+			switch format {
+			case "tgz":
 				encoder = "tar.gz"
+			case "tzst":
+				encoder = "tar.zst"
 			}
 			for _, entries := range []int{0, 4, PreviewArchiveEntries + 1} {
 				data := archiveFixture(t, encoder, entries)
@@ -226,6 +241,71 @@ func TestArchiveFormatsMetadataEntryBoundsAndCorruptInputs(t *testing.T) {
 				t.Fatal("corrupt archive was shown as a valid empty listing")
 			}
 		})
+	}
+}
+
+// This fixture was made by Python's tarfile and lzma modules, independent of
+// the streaming XZ reader used by the preview.
+func xzFixture(t *testing.T) []byte {
+	t.Helper()
+	data, err := base64.StdEncoding.DecodeString("/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4Cf/AH1dADgciiI0898RqRCMl9BFvCI65qyUws4zPCzlopvSKzEJu5r9IvXI38zw2BppxNW/u9eQuiZ+VNUf3P20UobTDzvJKGvQj4B7jhLhzOsOmXzs+ZJ7kJXW5wXJJH+qa9hDDseqU6YG7XtzCsYZRqm9MiYMpzgcsC/UGpEMFYEAAAAAALNrGaxaeL03AAGZAYBQAABtIrlFscRn+wIAAAAABFla")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestXZArchivePreview(t *testing.T) {
+	for _, name := range []string{"package.TAR.XZ", "package.txz"} {
+		p := loadFixturePreview(t, name, string(xzFixture(t)))
+		if p.Kind != PreviewArchive || p.Format != "tar.xz" || p.Truncated || len(p.Archive) != 3 ||
+			p.Archive[0].Kind != "directory" || p.Archive[2].Name != "project/file-2.txt" || p.Archive[2].Size != 8 {
+			t.Fatalf("unexpected XZ archive preview: %+v", p)
+		}
+	}
+	p := loadFixturePreview(t, "broken.tar.xz", string(xzFixture(t)[:25]))
+	if p.Kind != PreviewUnavailable || p.Message == "" {
+		t.Fatal("truncated XZ data was shown as a valid archive")
+	}
+}
+
+func gzipFixture(t *testing.T, content string) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	writer := gzip.NewWriter(&out)
+	if _, err := io.WriteString(writer, content); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func TestCompressedLogPreview(t *testing.T) {
+	const sample = "2026-11-18T10:00:00Z ERROR 请求失败\n"
+	for _, name := range []string{"server.log.gz", "server.LOG.1.GZ", "syslog.1.gz", "messages-20261118.gz"} {
+		p := loadFixturePreview(t, name, string(gzipFixture(t, sample)))
+		if p.Kind != PreviewLog || p.Format != "gzip" || p.Tail || p.Truncated || p.Text != sample {
+			t.Fatalf("unexpected compressed log preview: %+v", p)
+		}
+	}
+	prefix := sample + strings.Repeat("a", PreviewLimit-len(sample)-1)
+	p := loadFixturePreview(t, "large.log.gz", string(gzipFixture(t, prefix+"你好")))
+	if p.Kind != PreviewLog || p.Tail || !p.Truncated || p.Text != prefix {
+		t.Fatal("compressed log preview did not preserve a bounded UTF-8 prefix")
+	}
+	for _, data := range []string{"plain text", string(gzipFixture(t, "a\x00b"))} {
+		p := loadFixturePreview(t, "broken.log.gz", data)
+		if p.Kind != PreviewUnavailable || p.Message == "" {
+			t.Fatal("malformed or binary compressed log was displayed as text")
+		}
+	}
+	// Enough empty members to exceed the input budget before producing any text.
+	empty := gzipFixture(t, "")
+	p = loadFixturePreview(t, "empty.log.gz", strings.Repeat(string(empty), compressedLogReadLimit/len(empty)+1))
+	if p.Kind != PreviewUnavailable || !strings.Contains(p.Message, "reading limit") {
+		t.Fatal("compressed log ignored its input budget")
 	}
 }
 
@@ -313,7 +393,7 @@ func TestZIPReadsOnlyBoundedDirectoryIncludingZIP64(t *testing.T) {
 	oversized := bytes.Clone(data)
 	binary.LittleEndian.PutUint32(oversized[len(oversized)-22+12:], zipDirectoryLimit+1)
 	_, _, err = zipPreview(context.Background(), bytes.NewReader(oversized), int64(len(oversized)))
-	if !errors.Is(err, errArchiveLimit) {
+	if !errors.Is(err, errPreviewReadLimit) {
 		t.Fatalf("ZIP directory size limit: %v", err)
 	}
 }
@@ -359,6 +439,9 @@ func TestStructuredPreviewsUseFinalSFTPJumpTarget(t *testing.T) {
 		{"/files.zip", archiveFixture(t, "zip", 3), PreviewArchive},
 		{"/files.tar", archiveFixture(t, "tar", 3), PreviewArchive},
 		{"/files.tgz", archiveFixture(t, "tar.gz", 3), PreviewArchive},
+		{"/files.tar.zst", archiveFixture(t, "tar.zst", 3), PreviewArchive},
+		{"/files.tar.xz", xzFixture(t), PreviewArchive},
+		{"/syslog.1.gz", gzipFixture(t, "ERROR final\n"), PreviewLog},
 	} {
 		if err := raw.Write(tc.name, tc.data); err != nil {
 			t.Fatal(err)
