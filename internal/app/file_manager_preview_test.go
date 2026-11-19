@@ -285,6 +285,7 @@ func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
 			tt := ui.NewTester(a.View, 1180, 760)
 			showFilePreview(t, tt, pane)
 			waitFilePreview(t, tt, pane, filemanager.PreviewImage)
+			tt.Advance(time.Second)
 			list, ok := tt.Find(a.T("File preview"))
 			if !ok || pane.previewBitmap == nil {
 				t.Fatal("default file preview did not load")

@@ -17,6 +17,37 @@ var workspacePaneAnimation = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond},
 }
 
+var paneEntrySettleTime = workspacePaneAnimation.Spring.SettleTime()
+
+func (a *App) focusNewPane(id string) {
+	if a.mobile == nil {
+		a.openingPanes[id] = time.Time{}
+	}
+	a.requestPaneFocus(id)
+}
+
+func (a *App) animatePaneEntry(c *ui.Context, box ui.Element, id string) {
+	started, opening := a.openingPanes[id]
+	if !opening {
+		return
+	}
+	// Keep entry time with the pane ID so moving between split containers
+	// preserves its current scale. Transform the final layout to avoid PTY reflow.
+	now := c.Now()
+	if started.IsZero() {
+		started = now
+		a.openingPanes[id] = now
+	}
+	elapsed := now.Sub(started)
+	if c.Instant() || elapsed >= paneEntrySettleTime {
+		delete(a.openingPanes, id)
+		return
+	}
+	scale := float32(0.9 + 0.1*workspacePaneAnimation.Spring.Progress(elapsed))
+	box.Scale(scale, scale)
+	c.AnimationFrame()
+}
+
 func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, compact bool) {
 	if c.Preferences().ReduceMotion {
 		c.DisableAnimations()
@@ -41,6 +72,7 @@ func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, comp
 		motion.Animation, motion.Duration = nil, -1
 	}
 	box.Transition(motion)
+	a.animatePaneEntry(c, box, id)
 	if compact {
 		// A constant border width avoids resizing PTYs when focus changes.
 		border := ui.Transparent

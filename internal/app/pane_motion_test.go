@@ -133,6 +133,57 @@ func TestSplittingAndCollapsingPaneAnimateSurvivingSession(t *testing.T) {
 	}
 }
 
+func TestNewWorkspacePanesAnimateTheirOwnEntry(t *testing.T) {
+	for _, tc := range []struct {
+		action domain.ShortcutAction
+		label  string
+	}{
+		{domain.ShortcutSplitLeft, "Terminal pane New terminal"},
+		{domain.ShortcutFileManager, "File manager pane"},
+		{domain.ShortcutMonitor, "System monitor pane"},
+	} {
+		t.Run(string(tc.action), func(t *testing.T) {
+			a, _ := testFileManagerApp(t, t.TempDir())
+			a.Sessions[0].HostID = "test-local"
+			a.Hosts = []domain.Host{{ID: "test-local", Label: "New terminal", Protocol: domain.ProtocolLocal}}
+			tt := ui.NewTester(a.View, 1320, 820)
+			original := paneRect(t, tt, "Local files")
+			bounds := func() ui.Rect {
+				t.Helper()
+				r, ok := tt.Find(tc.label)
+				if !ok {
+					t.Fatalf("new pane %q is missing", tc.label)
+				}
+				return r
+			}
+			a.runTerminalShortcut(tc.action)
+			tt.Frame()
+			start := bounds()
+			if !nearPaneRect(paneRect(t, tt, "Local files"), original) {
+				t.Fatal("creating a pane jumped the existing terminal to its new position")
+			}
+			tt.Advance(90 * time.Millisecond)
+			tt.Frame()
+			middle := bounds()
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			settled := bounds()
+			if start.W >= middle.W || middle.W >= settled.W ||
+				start.H >= middle.H || middle.H >= settled.H {
+				t.Fatalf("new pane did not expand with the split: start=%+v middle=%+v settled=%+v", start, middle, settled)
+			}
+			if next := paneRect(t, tt, "Local files"); next.X <= original.X || settled.X+settled.W > next.X {
+				t.Fatalf("new pane did not settle to the left of the existing one: %+v / %+v", settled, next)
+			}
+			tt.SetPreferences(ui.Preferences{})
+			tt.Advance(time.Second)
+			tt.Frame()
+			if !nearPaneRect(bounds(), settled) {
+				t.Fatal("turning motion back on replayed the entry")
+			}
+		})
+	}
+}
+
 type paneResizeConn struct {
 	*fileManagerTestConn
 	resizeMu sync.Mutex

@@ -73,7 +73,7 @@ func (a *App) addToolPane(owner string, kind toolKind) {
 			tool.scroll = &ui.ScrollState{}
 		}
 		a.toolPanes[id] = tool
-		a.requestPaneFocus(id)
+		a.focusNewPane(id)
 	}
 }
 
@@ -93,6 +93,7 @@ func (a *App) closeToolPane(id string) {
 		a.requestPaneFocus(tool.owner)
 	}
 	delete(a.toolPanes, id)
+	delete(a.openingPanes, id)
 	switch tool.kind {
 	case toolFiles:
 		a.closeFileManager(tool.owner)

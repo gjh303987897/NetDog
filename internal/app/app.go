@@ -54,6 +54,7 @@ type App struct {
 	Active               string
 	focusedTerminal      string
 	splitTrees           map[string]*domain.Pane
+	openingPanes         map[string]time.Time
 	Dark                 bool
 	Settings             domain.Settings
 	settingsShortcuts    bool
@@ -169,6 +170,7 @@ func New() *App {
 		terminals:          make(map[string]desktopTerminal),
 		sessionConns:       make(map[string]*sshTransport.Conn),
 		splitTrees:         make(map[string]*domain.Pane),
+		openingPanes:       make(map[string]time.Time),
 		portRuns:           make(map[string]*portRuntime),
 		portStatus:         make(map[string]i18n.Message),
 		portErrors:         make(map[string]string),
@@ -210,7 +212,7 @@ func (a *App) OpenHost(host domain.Host) {
 		Local:  host.Protocol == domain.ProtocolLocal,
 	})
 	a.Sessions = append(a.Sessions, session)
-	a.requestPaneFocus(id)
+	a.focusNewPane(id)
 	a.Section = SectionHosts
 	a.startHostSession(id, host)
 	a.persist()
@@ -319,7 +321,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 		Status: domain.SessionConnecting, Local: host.Protocol == domain.ProtocolLocal,
 	})
 	a.Sessions = append(a.Sessions, child)
-	a.requestPaneFocus(newID)
+	a.focusNewPane(newID)
 	a.startHostSession(newID, host)
 	_ = a.persist()
 }
@@ -485,6 +487,7 @@ func (a *App) CloseSession(id string) {
 }
 
 func (a *App) closeTerminal(id string) {
+	delete(a.openingPanes, id)
 	if a.mobile != nil {
 		a.mobile.close(id)
 	}
@@ -494,6 +497,7 @@ func (a *App) closeTerminal(id string) {
 	for paneID, tool := range a.toolPanes {
 		if tool.owner == id {
 			delete(a.toolPanes, paneID)
+			delete(a.openingPanes, paneID)
 		}
 	}
 	a.closeFileManager(id)
@@ -563,6 +567,7 @@ func (a *App) CloseAll() {
 	a.activeTool = ""
 	a.pendingToolFocus = ""
 	clear(a.toolPanes)
+	clear(a.openingPanes)
 	a.splitTrees = make(map[string]*domain.Pane)
 	a.monitorData = make(map[string]monitorState)
 }
