@@ -35,9 +35,15 @@ func TestSidebarToggleExpandsWorkspaceAndPreservesContext(t *testing.T) {
 				first.Feed([]byte("persistent first terminal\r\n"))
 				second.Feed([]byte("persistent second terminal\r\n"))
 				t.Cleanup(a.CloseAll)
-				tt := ui.NewTesterWith(a.View, 1000, 680, ui.TesterOptions{
-					Preferences: ui.Preferences{ReduceMotion: true},
-				})
+				tt := ui.NewTester(a.View, 1000, 680)
+				firstPane := func() ui.Rect {
+					r, ok := tt.Find(a.T("Terminal pane %s", "First terminal"))
+					if !ok {
+						t.Fatal("first terminal pane is missing")
+					}
+					return r
+				}
+				shown := firstPane()
 				cols, rows := first.Size()
 				if err := tt.Click(a.T("Hide sidebar")); err != nil {
 					t.Fatal(err)
@@ -55,9 +61,23 @@ func TestSidebarToggleExpandsWorkspaceAndPreservesContext(t *testing.T) {
 				if wider <= cols || sameRows != rows {
 					t.Fatalf("terminal did not receive the released width: %dx%d -> %dx%d", cols, rows, wider, sameRows)
 				}
+				hidden := firstPane()
+				if hidden.X >= shown.X || hidden.W <= shown.W {
+					t.Fatalf("terminal pane did not expand on the first frame: shown=%+v hidden=%+v", shown, hidden)
+				}
+				tt.Advance(time.Second)
 				tt.Frame()
-				if settledCols, _ := first.Size(); settledCols != wider {
-					t.Fatal("terminal width kept animating after the toggle")
+				if !nearPaneRect(firstPane(), hidden) {
+					t.Fatal("terminal pane kept animating after the toggle")
+				}
+				if err := tt.Click(a.T("Show sidebar")); err != nil {
+					t.Fatal(err)
+				}
+				if !nearPaneRect(firstPane(), shown) {
+					t.Fatal("terminal pane did not return to its original bounds on the first frame")
+				}
+				if err := tt.Click(a.T("Hide sidebar")); err != nil {
+					t.Fatal(err)
 				}
 				a.Section = SectionSettings
 				tt.Frame()
@@ -76,6 +96,19 @@ func TestSidebarToggleExpandsWorkspaceAndPreservesContext(t *testing.T) {
 				if a.terminals["one"] != first || a.terminals["two"] != second || a.Active != "one" ||
 					a.splitTrees["one"] != layout || layout.Percent != 60 || a.Query != "Edge" || a.Selected != "edge-1" {
 					t.Fatal("navigation toggle changed terminal or vault context")
+				}
+				a.Section = SectionHosts
+				tt.Frame()
+				beforeSwap := firstPane()
+				a.swapPane("one", domain.PaneRight)
+				tt.Frame()
+				if !nearPaneRect(firstPane(), beforeSwap) {
+					t.Fatal("sidebar toggle made a subsequent pane swap jump")
+				}
+				tt.Advance(time.Second)
+				tt.Frame()
+				if firstPane().X <= beforeSwap.X {
+					t.Fatal("pane swap did not move the terminal to the right")
 				}
 			})
 		}
@@ -127,9 +160,13 @@ func TestSidebarShortcutPreservesTerminalFocusAndInput(t *testing.T) {
 			tt := ui.NewTester(a.View, 1000, 680)
 			tt.Type("a")
 			waitTerminalExtension(t, a, func() bool { return strings.HasSuffix(conn.text(), "a") })
+			shown := paneRect(t, tt, "Terminal")
 			tt.Key(a.sidebarShortcutModifiers(), ui.KeyB)
 			if !a.Settings.SidebarHidden {
 				t.Fatal("shortcut did not hide navigation while the terminal has focus")
+			}
+			if hidden := paneRect(t, tt, "Terminal"); hidden.X >= shown.X || hidden.W <= shown.W {
+				t.Fatal("shortcut did not expand the terminal pane on the first frame")
 			}
 			tt.Type("b")
 			waitTerminalExtension(t, a, func() bool { return strings.HasSuffix(conn.text(), "b") })
@@ -143,6 +180,9 @@ func TestSidebarShortcutPreservesTerminalFocusAndInput(t *testing.T) {
 			tt.Key(a.sidebarShortcutModifiers(), ui.KeyB)
 			if a.Settings.SidebarHidden {
 				t.Fatal("shortcut did not restore navigation")
+			}
+			if !nearPaneRect(paneRect(t, tt, "Terminal"), shown) {
+				t.Fatal("shortcut did not restore the terminal pane bounds on the first frame")
 			}
 			tt.Type("c")
 			tt.Key(ui.Ctrl, ui.KeyB)
