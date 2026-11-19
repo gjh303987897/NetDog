@@ -23,7 +23,6 @@ type fileManagerPane struct {
 	terminal      desktopTerminal
 	locale        string
 	previewOpen   bool
-	panelPercent  float32
 	preview       *filemanager.Preview
 	previewBitmap *ui.Bitmap
 	previewPDF    applepreview.DocumentView
@@ -80,7 +79,7 @@ func (a *App) openFileManager(id string) {
 	cache = filepath.Join(cache, "file-manager")
 	parent := a.Window
 	pane := &fileManagerPane{
-		locale: a.Locale(), panelPercent: 50, markdown: markdown.Options{WrapCode: true},
+		locale: a.Locale(), markdown: markdown.Options{WrapCode: true},
 	}
 	a.fileManagers[id] = pane
 	pane.session = filemanager.New(filemanager.Options{
@@ -160,8 +159,10 @@ func (a *App) openFileManager(id string) {
 			return
 		}
 	}
-	a.Active, a.Section = id, SectionHosts
-	a.pendingTerminalFocus, a.pendingFileFocus = "", id
+	a.Section = SectionHosts
+	if !mobile {
+		a.addToolPane(id, toolFiles)
+	}
 	go filemanager.CleanOpenCache(cache, time.Now())
 	a.refresh()
 }
@@ -175,15 +176,13 @@ func (a *App) closeFileManager(id string) {
 			go pane.terminal.Close()
 		}
 	}
-	if a.focusedFileManager == id {
-		a.focusedFileManager = ""
-	}
-	if a.pendingFileFocus == id {
-		a.pendingFileFocus = ""
-	}
 }
 
 func (a *App) dismissFileManager(id string) {
+	if paneID := a.toolPaneID(id, toolFiles); paneID != "" {
+		a.closeToolPane(paneID)
+		return
+	}
 	a.closeFileManager(id)
 	if a.Active == id {
 		a.pendingTerminalFocus = id
@@ -199,8 +198,8 @@ func (a *App) SetFilePreviewEnabled(enabled bool) error {
 	a.Settings.FilePreviewDisabled = !enabled
 	if !enabled {
 		for id, pane := range a.fileManagers {
-			if pane.previewOpen && a.focusedFileManager == id {
-				a.pendingFileFocus = id
+			if paneID := a.toolPaneID(id, toolFiles); pane.previewOpen && paneID != "" && a.activePane() == paneID {
+				a.requestPaneFocus(paneID)
 			}
 			pane.setPreviewOpen(false)
 		}
@@ -236,14 +235,14 @@ func (a *App) fileManagerPreviewButton(c *ui.Context, id string) {
 	}
 	if ui.Button(c, label).Tooltip(tooltip).Disabled(a.Settings.FilePreviewDisabled).Shrink(0).KeepFocus().Clicked() {
 		pane.setPreviewOpen(!pane.previewOpen)
-		a.pendingTerminalFocus, a.pendingFileFocus = "", id
+		a.requestPaneFocus(a.toolPaneID(id, toolFiles))
 		a.refresh()
 	}
 }
 
-func (a *App) fileManagerTabTarget(id string) string {
-	if active, ok := a.session(a.Active); ok && active.RootID == id {
-		return active.ID
+func (a *App) tabPaneTarget(id string) string {
+	if a.workspaceRoot(a.Active) == id {
+		return a.activePane()
 	}
 	return id
 }
@@ -267,6 +266,7 @@ func (a *App) fileManagerMenu(m *ui.Menu, id string) {
 }
 
 func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
+	paneID := a.toolPaneID(id, toolFiles)
 	pane := a.fileManagers[id]
 	if pane == nil || pane.terminal == nil {
 		return
@@ -275,9 +275,7 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 		pane.locale = locale
 		pane.session.Refresh()
 	}
-	surface := ui.Column(c.Key("file-manager-panel-" + id)).Fill().MinWidth(0).MinHeight(0).Clip().
-		Label(a.T("File manager pane")).Role(ui.RoleGroup).Background(colors.PanelRaised)
-	a.panelIntro(c, surface)
+	surface := ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(colors.PanelRaised)
 	surface.Children(func() {
 		ui.Row(c).FillWidth().Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("Files")).Bold().SingleLine().Grow(1).MinWidth(0)
@@ -287,36 +285,27 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 				ui.Icon(c, iconClose).FontSize(12)
 			}).Clicked() {
 				a.dismissFileManager(id)
+				c.Invalidate()
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
 		if pane.previewOpen {
 			content := ui.Box(c.Key("file-manager-preview-body-" + id)).Grow(1).FillWidth().MinWidth(0).MinHeight(0).
 				Focusable().FocusRing(false).Label(a.T("File preview surface"))
-			a.fileManagerFocus(content, id)
+			a.toolPaneFocus(content, paneID)
 			content.Children(func() { a.fileManagerPreviewView(c, pane) })
 			if content.Shortcut(0, ui.KeyEscape) {
 				pane.setPreviewOpen(false)
-				a.pendingFileFocus = id
+				a.requestPaneFocus(paneID)
 			}
 		} else {
 			view := desktopTerminalView(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
-			a.fileManagerFocus(view, id)
+			a.toolPaneFocus(view, paneID)
 		}
 	})
-	if surface.FocusWithin() && a.pendingTerminalFocus == "" && a.pendingFileFocus == "" {
-		a.Active, a.focusedTerminal, a.focusedFileManager = id, id, id
-		a.reconcileMonitor()
-	}
+	a.trackToolFocus(surface, paneID)
 	surface.ContextMenu(func(m *ui.Menu) {
 		a.fileManagerMenu(m, id)
+		a.splitMenu(m, paneID)
 	})
-}
-
-func (a *App) fileManagerFocus(view ui.Element, id string) {
-	if a.pendingFileFocus == id && a.pendingTerminalFocus == "" {
-		view.Focus()
-		a.pendingFileFocus = ""
-		a.Active, a.focusedTerminal, a.focusedFileManager = id, id, id
-	}
 }

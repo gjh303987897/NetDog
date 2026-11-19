@@ -79,16 +79,7 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 				default:
 					surface := ui.Column(c.Key("terminal-surface")).Fill()
 					a.terminalShortcuts(c, surface)
-					surface.Children(func() {
-						if a.monitorVisible() {
-							ui.SplitPercent(c.Key("system-monitor-split"), &a.monitorPercent,
-								func() { a.monitorPanel(c, colors) },
-								func() { a.terminalWorkspace(c, colors) },
-							).Fill().SplitReset(50)
-						} else {
-							a.terminalWorkspace(c, colors)
-						}
-					})
+					surface.Children(func() { a.terminalWorkspace(c, colors) })
 				}
 			})
 		})
@@ -114,10 +105,7 @@ func (a *App) workspaceFeedback(c *ui.Context) {
 }
 
 func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette) {
-	rootID := a.Active
-	if active, ok := a.session(rootID); ok && active.RootID != "" {
-		rootID = active.RootID
-	}
+	rootID := a.workspaceRoot(a.Active)
 	ui.Box(c.Key("terminal-workspace")).Fill().Clip().Children(func() {
 		if root := a.splitTrees[rootID]; root != nil {
 			a.paneView(c, root, colors)
@@ -1028,8 +1016,8 @@ func (a *App) sessionTabs(c *ui.Context) {
 					})
 				})
 				tab.ContextMenu(func(m *ui.Menu) {
-					target := a.fileManagerTabTarget(session.ID)
-					a.fileManagerMenu(m, target)
+					target := a.tabPaneTarget(session.ID)
+					a.fileManagerMenu(m, a.paneOwner(target))
 					a.splitMenu(m, target)
 					if a.defaultPluginActive(builtin.MarkdownID) && m.Item(a.T("Open Markdown")).Chosen() {
 						a.SelectSession(session.ID)
@@ -1096,7 +1084,7 @@ func (a *App) emptyWorkSurface(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) activeTerminal(c *ui.Context, colors theme.Palette) {
-	a.terminalPane(c, a.Active, colors, false)
+	a.workspacePane(c, a.Active, colors, false)
 }
 
 func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool) {
@@ -1136,16 +1124,6 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
-		if pane := a.fileManagers[id]; pane != nil {
-			ui.SplitPercent(c.Key("file-manager-dock-"+id), &pane.panelPercent,
-				func() { a.fileManagerView(c, id, colors) },
-				func() {
-					content := ui.Column(c.Key("file-manager-terminal-" + id)).Fill().MinWidth(0).MinHeight(0)
-					content.Children(func() { a.sessionTerminalContent(c, content, id, autoFocus, compact) })
-				},
-			).Fill().MinWidth(0).MinHeight(0).SplitReset(50)
-			return
-		}
 		a.sessionTerminalContent(c, surface, id, autoFocus, compact)
 	})
 }

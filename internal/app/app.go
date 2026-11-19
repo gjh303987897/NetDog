@@ -61,8 +61,9 @@ type App struct {
 	shortcutError        i18n.Message
 	shortcutErrorAction  domain.ShortcutAction
 	pendingTerminalFocus string
-	focusedFileManager   string
-	pendingFileFocus     string
+	activeTool           string
+	pendingToolFocus     string
+	toolPanes            map[string]workspaceTool
 	language             atomic.Pointer[string]
 	Keys                 []domain.SSHKey
 	Snippets             []domain.Snippet
@@ -140,9 +141,8 @@ type App struct {
 	updateStatus    i18n.Message
 	pendingUpdate   *mygo.Update
 	monitorOpen     bool
-	monitorPercent  float32
 	monitorData     map[string]monitorState
-	monitorRun      *monitorRun
+	monitorRuns     map[string]*monitorRun
 	pluginViews     map[string]*pluginView
 	bridge          *bridge
 
@@ -174,8 +174,9 @@ func New() *App {
 		portErrors:         make(map[string]string),
 		transferStop:       make(chan struct{}),
 		transferWake:       make(chan struct{}, 1),
-		monitorPercent:     50,
+		toolPanes:          make(map[string]workspaceTool),
 		monitorData:        make(map[string]monitorState),
+		monitorRuns:        make(map[string]*monitorRun),
 		pluginViews:        make(map[string]*pluginView),
 		terminalExtensions: make(map[string]*terminalExtension),
 		fileManagers:       make(map[string]*fileManagerPane),
@@ -209,8 +210,7 @@ func (a *App) OpenHost(host domain.Host) {
 		Local:  host.Protocol == domain.ProtocolLocal,
 	})
 	a.Sessions = append(a.Sessions, session)
-	a.Active = id
-	a.pendingTerminalFocus = id
+	a.requestPaneFocus(id)
 	a.Section = SectionHosts
 	a.startHostSession(id, host)
 	a.persist()
@@ -220,7 +220,7 @@ func (a *App) OpenHost(host domain.Host) {
 func (a *App) newSessionID() string {
 	for {
 		id := fmt.Sprintf("session-%d", a.nextSession.Add(1))
-		if _, exists := a.session(id); !exists {
+		if _, exists := a.session(id); !exists && a.toolPanes[id].owner == "" {
 			return id
 		}
 	}
@@ -281,7 +281,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 		a.stateMu.Lock()
 		defer a.stateMu.Unlock()
 	}
-	session, ok := a.session(id)
+	session, ok := a.session(a.paneOwner(id))
 	if !ok {
 		return
 	}
@@ -319,8 +319,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 		Status: domain.SessionConnecting, Local: host.Protocol == domain.ProtocolLocal,
 	})
 	a.Sessions = append(a.Sessions, child)
-	a.Active = newID
-	a.pendingTerminalFocus = newID
+	a.requestPaneFocus(newID)
 	a.startHostSession(newID, host)
 	_ = a.persist()
 }
@@ -446,30 +445,12 @@ func (a *App) CloseSession(id string) {
 		activeInWorkspace = true
 	}
 	if session.RootID != "" {
-		root := a.splitTrees[session.RootID]
-		next, removed := domain.RemovePane(root, id)
-		if removed {
-			if next == nil || next.Leaf() {
-				delete(a.splitTrees, session.RootID)
-			} else {
-				a.splitTrees[session.RootID] = next
-			}
-			a.closeTerminal(id)
-			a.removeSession(id)
-			if a.Active == id {
-				if remaining := domain.PaneSessions(next); len(remaining) > 0 {
-					a.Active = remaining[0]
-				} else {
-					a.Active = session.RootID
-				}
-			}
-			_ = a.persist()
-		}
+		a.closeTerminalPane(id)
 		return
 	}
 	if root := a.splitTrees[id]; root != nil {
 		for _, childID := range domain.PaneSessions(root) {
-			if childID != id {
+			if childID != id && a.toolPanes[childID].owner == "" {
 				a.closeTerminal(childID)
 				a.removeSession(childID)
 			}
@@ -497,7 +478,9 @@ func (a *App) CloseSession(id string) {
 		default:
 			a.Active = a.Sessions[index].ID
 		}
+		a.requestPaneFocus(a.Active)
 	}
+	a.reconcileMonitor()
 	_ = a.persist()
 }
 
@@ -507,6 +490,11 @@ func (a *App) closeTerminal(id string) {
 	}
 	if a.pendingTerminalFocus == id {
 		a.pendingTerminalFocus = ""
+	}
+	for paneID, tool := range a.toolPanes {
+		if tool.owner == id {
+			delete(a.toolPanes, paneID)
+		}
 	}
 	a.closeFileManager(id)
 	a.closeTerminalExtensions(id)
@@ -572,8 +560,9 @@ func (a *App) CloseAll() {
 	a.Active = ""
 	a.focusedTerminal = ""
 	a.pendingTerminalFocus = ""
-	a.focusedFileManager = ""
-	a.pendingFileFocus = ""
+	a.activeTool = ""
+	a.pendingToolFocus = ""
+	clear(a.toolPanes)
 	a.splitTrees = make(map[string]*domain.Pane)
 	a.monitorData = make(map[string]monitorState)
 }
@@ -1241,8 +1230,7 @@ func (a *App) setSFTPError(err error) {
 func (a *App) SelectSession(id string) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
-	a.Active = id
-	a.pendingTerminalFocus = id
+	a.requestPaneFocus(id)
 	a.Section = SectionHosts
 	a.reconcileMonitor()
 }
@@ -1432,7 +1420,7 @@ func (a *App) persist() error {
 		Known:    a.Known,
 		Ports:    a.Ports,
 		OpenTabs: append([]domain.Session(nil), a.Sessions...),
-		Layouts:  a.splitTrees,
+		Layouts:  a.terminalLayouts(),
 	})
 	a.saveErr = err
 	return err

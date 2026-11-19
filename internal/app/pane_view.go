@@ -10,25 +10,32 @@ import (
 	"netcatty/internal/theme"
 )
 
-type terminalPaneMatch struct{ id string }
+type workspacePaneMatch struct{ id string }
 type paneSplitKey struct{ pane *domain.Pane }
 
-var terminalPaneAnimation = ui.Animation{
+var workspacePaneAnimation = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond},
 }
 
-func (a *App) terminalPane(c *ui.Context, id string, colors theme.Palette, compact bool) {
+func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, compact bool) {
 	if c.Preferences().ReduceMotion {
 		c.DisableAnimations()
 	}
-	active := id == a.Active
+	active := id == a.activePane()
 	box := ui.Column(c.Key("pane-" + id)).Grow(1).FillWidth().Clip().Background(colors.Panel)
-	if session, ok := a.session(id); ok {
+	tool, isTool := a.toolPanes[id]
+	if isTool {
+		label := "File manager pane"
+		if tool.kind == toolMonitor {
+			label = "System monitor pane"
+		}
+		box.Role(ui.RoleGroup).Label(a.T(label))
+	} else if session, ok := a.session(id); ok {
 		box.Role(ui.RoleGroup).Label(a.T("Terminal pane %s", session.Title))
 	}
 	motion := ui.ElementTransition{
-		Position: true, Size: true, Animation: &terminalPaneAnimation,
-		Match: terminalPaneMatch{id}, ScaleContent: true,
+		Position: true, Size: true, Animation: &workspacePaneAnimation,
+		Match: workspacePaneMatch{id}, ScaleContent: true,
 	}
 	if c.Preferences().ReduceMotion || c.Instant() {
 		motion.Animation, motion.Duration = nil, -1
@@ -44,7 +51,14 @@ func (a *App) terminalPane(c *ui.Context, id string, colors theme.Palette, compa
 		box.Border(1, border)
 	}
 	box.Children(func() {
-		a.sessionTerminal(c, colors, id, active, compact)
+		switch {
+		case !isTool:
+			a.sessionTerminal(c, colors, id, active, compact)
+		case tool.kind == toolFiles:
+			a.fileManagerView(c, tool.owner, colors)
+		case tool.kind == toolMonitor:
+			a.monitorPanel(c, tool.owner, colors)
+		}
 	})
 }
 
@@ -53,7 +67,7 @@ func (a *App) paneView(c *ui.Context, pane *domain.Pane, colors theme.Palette) {
 		return
 	}
 	if pane.Leaf() {
-		a.terminalPane(c, pane.SessionID, colors, true)
+		a.workspacePane(c, pane.SessionID, colors, true)
 		return
 	}
 	if len(pane.Children) != 2 {
@@ -136,7 +150,7 @@ func (a *App) paneSplit(c *ui.Context, pane *domain.Pane, colors theme.Palette) 
 			} else {
 				e.MinWidth(minPane)
 			}
-			if slices.Contains(domain.PaneSessions(child), a.Active) {
+			if slices.Contains(domain.PaneSessions(child), a.activePane()) {
 				e.ZIndex(1)
 			}
 		}

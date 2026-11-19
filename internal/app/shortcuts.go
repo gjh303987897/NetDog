@@ -159,11 +159,7 @@ func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
 	case domain.ShortcutFileManager:
 		a.toggleFileManager(a.Active)
 	case domain.ShortcutClosePane:
-		if a.focusedFileManager == a.Active && a.fileManagers[a.Active] != nil {
-			a.dismissFileManager(a.Active)
-		} else {
-			a.closePane(a.Active)
-		}
+		a.closePane(a.activePane())
 	default:
 		direction := map[domain.ShortcutAction]domain.PaneDirection{
 			domain.ShortcutSplitLeft: domain.PaneLeft, domain.ShortcutFocusLeft: domain.PaneLeft,
@@ -175,11 +171,11 @@ func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
 		}[action]
 		switch action {
 		case domain.ShortcutSplitLeft, domain.ShortcutSplitRight, domain.ShortcutSplitUp, domain.ShortcutSplitDown:
-			a.SplitSessionToward(a.Active, direction)
+			a.SplitSessionToward(a.activePane(), direction)
 		case domain.ShortcutFocusLeft, domain.ShortcutFocusRight, domain.ShortcutFocusUp, domain.ShortcutFocusDown:
 			a.focusPane(direction)
 		case domain.ShortcutSwapLeft, domain.ShortcutSwapRight, domain.ShortcutSwapUp, domain.ShortcutSwapDown:
-			a.swapPane(a.Active, direction)
+			a.swapPane(a.activePane(), direction)
 		}
 	}
 }
@@ -187,15 +183,7 @@ func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
 func (a *App) swapPane(id string, direction domain.PaneDirection) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
-	session, ok := a.session(id)
-	if !ok {
-		return
-	}
-	rootID := session.RootID
-	if rootID == "" {
-		rootID = session.ID
-	}
-	root := a.splitTrees[rootID]
+	root := a.splitTrees[a.workspaceRoot(id)]
 	next := domain.AdjacentPane(root, id, direction)
 	if next == "" || !domain.SwapPanes(root, id, next) {
 		return
@@ -205,38 +193,15 @@ func (a *App) swapPane(id string, direction domain.PaneDirection) {
 		a.notice = i18n.M("Could not save pane layout. Please try again.")
 		return
 	}
-	a.Active = id
-	if a.focusedFileManager == id {
-		a.pendingTerminalFocus, a.pendingFileFocus = "", id
-	} else {
-		a.pendingTerminalFocus = id
-	}
+	a.requestPaneFocus(id)
 	a.reconcileMonitor()
 	a.refresh()
 }
 
 func (a *App) focusPane(direction domain.PaneDirection) {
-	session, ok := a.session(a.Active)
-	if !ok {
-		return
-	}
-	if a.fileManagers[a.Active] != nil {
-		if a.focusedFileManager == a.Active && direction == domain.PaneRight {
-			a.pendingFileFocus, a.pendingTerminalFocus = "", a.Active
-			return
-		}
-		if a.focusedFileManager != a.Active && direction == domain.PaneLeft {
-			a.pendingTerminalFocus, a.pendingFileFocus = "", a.Active
-			return
-		}
-	}
-	rootID := session.RootID
-	if rootID == "" {
-		rootID = session.ID
-	}
-	if next := domain.AdjacentPane(a.splitTrees[rootID], a.Active, direction); next != "" {
-		a.Active, a.pendingTerminalFocus = next, next
-		a.reconcileMonitor()
+	id := a.activePane()
+	if next := domain.AdjacentPane(a.splitTrees[a.workspaceRoot(id)], id, direction); next != "" {
+		a.requestPaneFocus(next)
 	}
 }
 
@@ -244,16 +209,28 @@ func (a *App) focusPane(direction domain.PaneDirection) {
 func (a *App) terminalFocus(view ui.Element, id string, autoFocus bool) {
 	if a.pendingTerminalFocus == id {
 		view.Focus()
-		a.pendingTerminalFocus, a.pendingFileFocus = "", ""
-		a.focusedTerminal, a.Active, a.focusedFileManager = id, id, ""
-	} else if autoFocus && a.focusedFileManager != id && a.pendingFileFocus != id {
+		a.pendingTerminalFocus = ""
+		a.focusedTerminal, a.Active, a.activeTool = id, id, ""
+	} else if autoFocus && a.activeTool == "" && a.pendingToolFocus == "" {
 		view.AutoFocus()
 	}
-	if a.pendingTerminalFocus == "" && view.FocusWithin() &&
-		(a.focusedTerminal != id || a.Active != id || a.focusedFileManager != "") {
+	if a.pendingTerminalFocus == "" && a.pendingToolFocus == "" && view.FocusWithin() {
 		a.focusedTerminal, a.Active = id, id
-		a.focusedFileManager = ""
-		a.reconcileMonitor()
+		a.activeTool = ""
+	}
+}
+
+func (a *App) toolPaneFocus(view ui.Element, id string) {
+	if a.pendingToolFocus == id {
+		view.Focus()
+		a.pendingToolFocus = ""
+	}
+}
+
+func (a *App) trackToolFocus(view ui.Element, id string) {
+	if a.pendingTerminalFocus == "" && a.pendingToolFocus == "" && view.FocusWithin() {
+		a.activeTool = id
+		a.Active = a.paneOwner(id)
 	}
 }
 
@@ -308,30 +285,24 @@ func (a *App) splitMenu(m *ui.Menu, id string) {
 			a.SplitSessionToward(id, split.direction)
 		}
 	}
-	if session, ok := a.session(id); ok {
-		rootID := session.RootID
-		if rootID == "" {
-			rootID = id
-		}
-		if root := a.splitTrees[rootID]; root != nil {
-			m.Separator()
-			for _, swap := range []struct {
-				action    domain.ShortcutAction
-				direction domain.PaneDirection
-			}{
-				{domain.ShortcutSwapLeft, domain.PaneLeft},
-				{domain.ShortcutSwapRight, domain.PaneRight},
-				{domain.ShortcutSwapUp, domain.PaneUp},
-				{domain.ShortcutSwapDown, domain.PaneDown},
-			} {
-				item := m.Item(a.T(shortcutLabel(swap.action))).
-					Disabled(domain.AdjacentPane(root, id, swap.direction) == "")
-				if mods, key := shortcutKey(bindings[swap.action]); key != ui.KeyUnknown {
-					item.Shortcut(mods, key)
-				}
-				if item.Chosen() {
-					a.swapPane(id, swap.direction)
-				}
+	if root := a.splitTrees[a.workspaceRoot(id)]; root != nil {
+		m.Separator()
+		for _, swap := range []struct {
+			action    domain.ShortcutAction
+			direction domain.PaneDirection
+		}{
+			{domain.ShortcutSwapLeft, domain.PaneLeft},
+			{domain.ShortcutSwapRight, domain.PaneRight},
+			{domain.ShortcutSwapUp, domain.PaneUp},
+			{domain.ShortcutSwapDown, domain.PaneDown},
+		} {
+			item := m.Item(a.T(shortcutLabel(swap.action))).
+				Disabled(domain.AdjacentPane(root, id, swap.direction) == "")
+			if mods, key := shortcutKey(bindings[swap.action]); key != ui.KeyUnknown {
+				item.Shortcut(mods, key)
+			}
+			if item.Chosen() {
+				a.swapPane(id, swap.direction)
 			}
 		}
 	}

@@ -47,7 +47,7 @@ func ShortcutDefinitions() []ShortcutDefinition {
 		{ShortcutMonitor, "Toggle system monitor"},
 		{ShortcutFileManager, "Toggle file manager"},
 		{ShortcutNewTerminal, "New local terminal"},
-		{ShortcutClosePane, "Close current terminal"},
+		{ShortcutClosePane, "Close current pane"},
 		{ShortcutSplitLeft, "Split left"},
 		{ShortcutSplitRight, "Split right"},
 		{ShortcutSplitUp, "Split up"},

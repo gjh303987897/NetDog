@@ -214,11 +214,9 @@ func TestWriteSnapshots(t *testing.T) {
 			defer app.CloseAll()
 		}
 		if tc.monitor {
-			app.monitorOpen = true
 			app.Sessions = []domain.Session{{ID: "monitor-demo", Title: "Production server", Status: domain.SessionConnected}}
 			app.Active = "monitor-demo"
-			app.monitorRun = &monitorRun{id: "monitor-demo", cancel: func() {}}
-			app.monitorData["monitor-demo"] = monitorState{Snapshot: monitorFixture()}
+			seedMonitorPane(app, "monitor-demo", func() {})
 			extensionTerminal(t, app, "monitor-demo").Feed([]byte("ops@production:~$ "))
 			t.Cleanup(app.CloseAll)
 		}

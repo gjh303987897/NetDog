@@ -10,11 +10,14 @@ import (
 	"netcatty/internal/theme"
 )
 
-func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
-	state := a.monitorData[a.Active]
+func (a *App) monitorPanel(c *ui.Context, id string, colors theme.Palette) {
+	paneID := a.toolPaneID(id, toolMonitor)
+	state := a.monitorData[id]
 	s := state.Snapshot
 	panel := ui.Column(c.Key("system-monitor")).Fill().Background(colors.PanelRaised)
-	a.panelIntro(c, panel)
+	if a.mobile != nil {
+		a.panelIntro(c, panel)
+	}
 	panel.Children(func() {
 		ui.Row(c).FillWidth().Padding(10, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("System monitor")).Bold().SingleLine().Shrink(1)
@@ -22,13 +25,23 @@ func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
 			if ui.ButtonBase(c).Label(a.T("Close monitor")).Tooltip(a.T("Close monitor")).KeepFocus().Size(26, 26).Radius(5).Children(func() {
 				ui.Icon(c, iconClose).FontSize(12)
 			}).Clicked() {
-				a.ToggleMonitor()
+				if a.mobile != nil {
+					a.ToggleMonitor()
+				} else {
+					a.closeToolPane(paneID)
+					c.Invalidate()
+				}
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
-		ui.Scroll(c).Label(a.T("System metrics")).Fill().Padding(12).Children(func() {
+		scroll := ui.Scroll(c).Label(a.T("System metrics")).Fill().Padding(12)
+		if paneID != "" {
+			scroll.TrackScroll(a.toolPanes[paneID].scroll).Focusable().FocusRing(false)
+			a.toolPaneFocus(scroll, paneID)
+		}
+		scroll.Children(func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
-				if session, ok := a.session(a.Active); ok {
+				if session, ok := a.session(id); ok {
 					ui.Text(c, a.T("Current target: %s", session.Title)).FontSize(12).Bold()
 				}
 				if s.Hostname != "" {
@@ -43,7 +56,7 @@ func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
 					ui.Text(c, a.T("Sampling failed")).FontSize(12).TextColor(c.Theme().Danger)
 					ui.Text(c, a.T(state.Error)).FontSize(11).Selectable()
 					if ui.Button(c, a.T("Retry monitoring")).Clicked() {
-						a.stopMonitor("")
+						a.stopMonitor(id)
 						a.reconcileMonitor()
 					}
 				}
@@ -135,6 +148,15 @@ func (a *App) monitorPanel(c *ui.Context, colors theme.Palette) {
 			})
 		})
 	})
+	if paneID != "" {
+		a.trackToolFocus(panel, paneID)
+		panel.ContextMenu(func(m *ui.Menu) {
+			a.splitMenu(m, paneID)
+			if m.Item(a.T("Close monitor")).Chosen() {
+				a.closeToolPane(paneID)
+			}
+		})
+	}
 }
 
 func (a *App) monitorCard(c *ui.Context, title string, body func()) {

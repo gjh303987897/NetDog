@@ -367,15 +367,15 @@ func TestCustomTerminalShortcutsFocusScopeAndKeyRepeat(t *testing.T) {
 			tt := ui.NewTester(a.View, 1180, 760)
 			tt.Type("before")
 			tt.Key(0, ui.KeyF7)
-			if !a.monitorOpen || !tt.HasText("System monitor") {
+			if !a.MonitorOpen() || !tt.HasText("System monitor") {
 				t.Fatal("custom shortcut did not show the monitor")
 			}
 			tt.KeyRepeat(0, ui.KeyF7)
-			if !a.monitorOpen {
+			if !a.MonitorOpen() {
 				t.Fatal("held key repeatedly toggled the monitor")
 			}
 			tt.Key(0, ui.KeyF7)
-			if a.monitorOpen {
+			if a.MonitorOpen() {
 				t.Fatal("monitor cannot be hidden by the same shortcut")
 			}
 			tt.Key(0, ui.KeyF8)
@@ -400,7 +400,7 @@ func TestCustomTerminalShortcutsFocusScopeAndKeyRepeat(t *testing.T) {
 			tt.Key(0, ui.KeyF7)
 			tt.Key(0, ui.KeyF8)
 			pressShortcut(tt, a.shortcuts()[domain.ShortcutSplitLeft])
-			if a.monitorOpen || a.fileManagers[id] != nil || len(a.Sessions) != 1 {
+			if a.MonitorOpen() || a.fileManagers[id] != nil || len(a.Sessions) != 1 {
 				t.Fatal("pane shortcuts captured keys in the vault search field")
 			}
 			if err := tt.Click("Settings"); err != nil {
@@ -408,7 +408,7 @@ func TestCustomTerminalShortcutsFocusScopeAndKeyRepeat(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyF7)
 			pressShortcut(tt, a.shortcuts()[domain.ShortcutNewTerminal])
-			if a.Section != SectionSettings || a.monitorOpen || len(a.Sessions) != 1 {
+			if a.Section != SectionSettings || a.MonitorOpen() || len(a.Sessions) != 1 {
 				t.Fatal("terminal shortcuts ran on the settings page")
 			}
 			if err := tt.Click("Local files"); err != nil {
@@ -420,7 +420,7 @@ func TestCustomTerminalShortcutsFocusScopeAndKeyRepeat(t *testing.T) {
 			}
 			tt.Frame()
 			tt.Key(0, ui.KeyF7)
-			if a.monitorOpen {
+			if a.MonitorOpen() {
 				t.Fatal("disabled shortcut still runs")
 			}
 		})

@@ -295,9 +295,7 @@ func TestWriteMacAppearanceSnapshots(t *testing.T) {
 				app.Section = SectionSettings
 			}
 			if tc.monitor {
-				app.monitorOpen = true
-				app.monitorRun = &monitorRun{id: "one", cancel: func() {}}
-				app.monitorData["one"] = monitorState{Snapshot: monitorFixture()}
+				seedMonitorPane(app, "one", func() {})
 				t.Cleanup(app.CloseAll)
 			}
 			width, height := 1180, 760

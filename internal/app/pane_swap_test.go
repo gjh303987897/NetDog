@@ -177,3 +177,66 @@ func TestSwapPreservesOpenFileManagerAndPluginState(t *testing.T) {
 		t.Fatal("cannot return to the original shell during the swap animation")
 	}
 }
+
+func TestToolPanesSwapAcrossSplitsAndKeepTheirTargets(t *testing.T) {
+	a, _ := testFileManagerApp(t, t.TempDir())
+	id := a.Active
+	a.Sessions = append(a.Sessions, domain.Session{ID: "child", RootID: id, Title: "Child", Status: domain.SessionConnected})
+	root := &domain.Pane{SessionID: id}
+	domain.SplitPaneToward(&root, id, "child", domain.PaneDown)
+	a.splitTrees[id] = root
+	a.openFileManager(id)
+	files := waitManager(t, a, id)
+	stopped := false
+	run := seedMonitorPane(a, "child", func() { stopped = true })
+	monitorID := a.toolPaneID("child", toolMonitor)
+
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.store = s
+	tt := ui.NewTester(a.View, 1540, 920)
+	rect := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing pane %q", label)
+		}
+		return r
+	}
+	initial := rect("System monitor pane")
+	a.swapPane(monitorID, domain.PaneUp)
+	tt.Frame()
+	if !nearPaneRect(rect("System monitor pane"), initial) {
+		t.Fatal("monitor jumped across the split instead of animating")
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if rect("System monitor pane").Y >= rect("File manager pane").Y || !tt.Focused("System metrics") {
+		t.Fatal("monitor and file manager did not exchange positions with focus following the monitor")
+	}
+	pressShortcut(tt, a.shortcuts()[domain.ShortcutSwapRight])
+	tt.Advance(time.Second)
+	tt.Frame()
+	if rect("System monitor pane").X <= paneRect(t, tt, "Local files").X ||
+		!tt.HasText("Current target: Child") || a.monitorRuns["child"] != run || stopped {
+		t.Fatal("swapping with the terminal changed the monitor target or interrupted sampling")
+	}
+	if !tt.Focused("System metrics") || a.fileManagers[id] != files {
+		t.Fatal("swapping tools discarded file state or keyboard focus")
+	}
+
+	loaded, found, err := s.Load()
+	if err != nil || !found {
+		t.Fatalf("could not load terminal layout: %v", err)
+	}
+	if leaves := domain.PaneSessions(loaded.Layouts[id]); !reflect.DeepEqual(leaves, []string{id, "child"}) {
+		t.Fatalf("saved layout did not keep just the terminal panes: %v", leaves)
+	}
+
+	pressShortcut(tt, a.shortcuts()[domain.ShortcutClosePane])
+	if a.monitorRuns["child"] != nil || !stopped || len(a.Sessions) != 2 || a.fileManagers[id] != files {
+		t.Fatal("closing the focused monitor affected another pane or kept sampling")
+	}
+}

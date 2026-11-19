@@ -242,7 +242,7 @@ func TestClosePaneShortcutCanBeRecordedDisabledAndUsedFromMenu(t *testing.T) {
 			a.Section, a.settingsShortcuts = SectionSettings, true
 			tt := ui.NewTester(a.View, 1000, 760)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			label := a.T("Close current terminal")
+			label := a.T("Close current pane")
 			if err := tt.Click(a.T("Edit shortcut for %s", label)); err != nil {
 				t.Fatal(err)
 			}

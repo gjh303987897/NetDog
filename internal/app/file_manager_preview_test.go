@@ -219,7 +219,7 @@ func TestFileManagerPreviewButtonPreservesSelectionAndSession(t *testing.T) {
 			if state.Cursor != 1 || len(state.Selected) != 2 || state.Clipboard != 1 || state.PreviewContent != nil {
 				t.Fatal("selection, clipboard or hidden preview changed unexpectedly")
 			}
-			pane.panelPercent = 62
+			a.splitTrees[id].Percent = 62
 			tt.Frame()
 			list, _ = tt.Find(a.T("File manager"))
 			for range 2 {
@@ -244,13 +244,13 @@ func TestFileManagerPreviewButtonPreservesSelectionAndSession(t *testing.T) {
 			}
 			state = pane.session.Snapshot()
 			if state.Cursor != 1 || len(state.Selected) != 2 || state.Clipboard != 1 ||
-				state.Path != dir || pane.panelPercent != 62 || a.fileManagers[id] != pane ||
+				state.Path != dir || a.splitTrees[id].Percent != 62 || a.fileManagers[id] != pane ||
 				a.terminals[id] != shell || a.Settings.FilePreviewDisabled {
 				t.Fatal("preview toggles changed the file state, live shell or saved setting")
 			}
 			waitShortcutInput(t, conn, "")
 			a.update(func() {
-				a.closeFileManager(id)
+				a.dismissFileManager(id)
 				a.openFileManager(id)
 			})
 			reopened := waitManager(t, a, id)
@@ -281,7 +281,7 @@ func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
 			id, shell := a.Active, a.terminals[a.Active]
 			a.openFileManager(id)
 			pane := waitManager(t, a, id)
-			pane.panelPercent = 62
+			a.splitTrees[id].Percent = 62
 			tt := ui.NewTester(a.View, 1180, 760)
 			showFilePreview(t, tt, pane)
 			waitFilePreview(t, tt, pane, filemanager.PreviewImage)
@@ -342,7 +342,7 @@ func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
 			showFilePreview(t, tt, pane)
 			p := waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
 			if a.Settings.FilePreviewDisabled || p.Name != "b.md" || !tt.HasText("Current selection") ||
-				pane.panelPercent != 62 || a.fileManagers[id] != pane || a.terminals[id] != shell {
+				a.splitTrees[id].Percent != 62 || a.fileManagers[id] != pane || a.terminals[id] != shell {
 				t.Fatal("re-enabling previews lost the selection, split ratio or live session")
 			}
 			saved, _, err := s.Load()
@@ -354,7 +354,7 @@ func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
 				t.Fatal(err)
 			}
 			a.update(func() {
-				a.closeFileManager(id)
+				a.dismissFileManager(id)
 				a.openFileManager(id)
 			})
 			waitFilePreviewDisabled(t, waitManager(t, a, id))

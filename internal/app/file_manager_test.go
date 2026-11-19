@@ -241,7 +241,7 @@ func TestFileManagerUnsupportedTransportAndSplitTarget(t *testing.T) {
 	}
 	a.Sessions = append(a.Sessions, domain.Session{ID: "root"}, domain.Session{ID: "child", RootID: "root"})
 	a.Active = "child"
-	if a.fileManagerTabTarget("root") != "child" {
+	if a.tabPaneTarget("root") != "child" {
 		t.Fatal("tab menu ignored the focused split pane")
 	}
 }

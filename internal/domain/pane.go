@@ -20,7 +20,7 @@ const (
 	PaneDown  PaneDirection = "down"
 )
 
-// Pane is a terminal leaf or a split node.
+// Pane is a workspace leaf or a split node. SessionID identifies the leaf.
 type Pane struct {
 	SessionID string         `json:"sessionId,omitempty"`
 	Direction SplitDirection `json:"direction,omitempty"`
@@ -62,8 +62,37 @@ func NormalizePane(root *Pane) *Pane {
 	return normalize(root, 0)
 }
 
-// Leaf reports whether the pane is a terminal.
+// Leaf reports whether the pane contains a single view.
 func (p *Pane) Leaf() bool { return len(p.Children) == 0 }
+
+// FilterPanes keeps the selected leaves and collapses splits with one side.
+// It leaves the original tree intact and shares unmodified branches.
+func FilterPanes(root *Pane, keep func(id string) bool) *Pane {
+	if root == nil {
+		return nil
+	}
+	if root.Leaf() {
+		if keep(root.SessionID) {
+			return root
+		}
+		return nil
+	}
+	if len(root.Children) != 2 {
+		return nil
+	}
+	first := FilterPanes(root.Children[0], keep)
+	second := FilterPanes(root.Children[1], keep)
+	if first == nil {
+		return second
+	}
+	if second == nil {
+		return first
+	}
+	if first == root.Children[0] && second == root.Children[1] {
+		return root
+	}
+	return &Pane{Direction: root.Direction, Percent: root.Percent, Children: []*Pane{first, second}}
+}
 
 // SplitPane replaces a leaf with two children and returns the new root.
 func SplitPane(root **Pane, sessionID, newSessionID string, direction SplitDirection) bool {

@@ -281,9 +281,7 @@ func TestSidebarToggleKeepsMonitorAndCurrentTarget(t *testing.T) {
 	a.Active = "one"
 	term := extensionTerminal(t, a, "one")
 	stopped := false
-	run := &monitorRun{id: "one", cancel: func() { stopped = true }}
-	a.monitorOpen, a.monitorRun = true, run
-	a.monitorData["one"] = monitorState{Snapshot: monitorFixture()}
+	run := seedMonitorPane(a, "one", func() { stopped = true })
 	t.Cleanup(a.CloseAll)
 	tt := ui.NewTester(a.View, 1180, 760)
 	for _, label := range []string{"Hide sidebar", "Show sidebar"} {
@@ -291,7 +289,7 @@ func TestSidebarToggleKeepsMonitorAndCurrentTarget(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !tt.HasText("System monitor") || !tt.HasText("production.internal") ||
-			a.monitorRun != run || stopped || a.Active != "one" || a.terminals["one"] != term {
+			a.monitorRuns["one"] != run || stopped || a.Active != "one" || a.terminals["one"] != term {
 			t.Fatal("navigation toggle interrupted monitoring or changed its target")
 		}
 	}

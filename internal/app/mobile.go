@@ -300,7 +300,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 			return
 		}
 		if a.monitorOpen {
-			a.monitorPanel(c, colors)
+			a.monitorPanel(c, a.Active, colors)
 			return
 		}
 		if a.mobileFilesView(c, session.ID) {

@@ -33,15 +33,21 @@ func monitorFixture() domain.SystemSnapshot {
 	}
 }
 
+func seedMonitorPane(a *App, id string, cancel context.CancelFunc) *monitorRun {
+	a.addToolPane(id, toolMonitor)
+	run := &monitorRun{id: id, cancel: cancel}
+	a.monitorRuns[id] = run
+	a.monitorData[id] = monitorState{Snapshot: monitorFixture()}
+	return run
+}
+
 func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
 	a := New()
 	a.Sessions = []domain.Session{{ID: "one", Title: "Production", Status: domain.SessionConnected}}
 	a.Active = "one"
 	term := extensionTerminal(t, a, "one")
 	term.Feed([]byte("ops@production:~$ "))
-	a.monitorOpen = true
-	a.monitorRun = &monitorRun{id: "one", cancel: func() {}}
-	a.monitorData["one"] = monitorState{Snapshot: monitorFixture()}
+	seedMonitorPane(a, "one", func() {})
 	t.Cleanup(a.CloseAll)
 	tt := ui.NewTester(a.View, 1320, 820)
 	tt.Frame()
@@ -63,8 +69,8 @@ func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
 		tt.Press(x, y)
 		tt.Move(x-80, y)
 		tt.Release(x-80, y)
-		if a.monitorPercent >= 49 {
-			t.Fatalf("monitor divider did not resize: %v", a.monitorPercent)
+		if a.splitTrees["one"].Percent >= 49 {
+			t.Fatalf("monitor divider did not resize: %v", a.splitTrees["one"].Percent)
 		}
 	} else {
 		t.Fatal("monitor divider is missing")
@@ -76,48 +82,55 @@ func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
 	if err := tt.Click("Close monitor"); err != nil {
 		t.Fatal(err)
 	}
-	if a.monitorOpen || a.monitorRun != nil || a.terminals["one"] != term {
+	if a.MonitorOpen() || len(a.monitorRuns) != 0 || a.terminals["one"] != term {
 		t.Fatal("closing monitor affected terminal or kept worker")
 	}
 	if err := tt.Click("System resources"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.monitorOpen || !tt.HasText("System monitor") {
+	if !a.MonitorOpen() || !tt.HasText("System monitor") {
 		t.Fatal("terminal toolbar did not open system resources")
 	}
+	tt.Advance(time.Second)
+	tt.Frame()
 	if err := tt.Click("System resources"); err != nil {
 		t.Fatal(err)
 	}
-	if a.monitorOpen || tt.HasText("System monitor") {
+	if a.MonitorOpen() || tt.HasText("System monitor") {
 		t.Fatal("terminal toolbar did not close system resources")
 	}
 	a.Section = SectionSettings
-	a.monitorOpen = true
+	a.addToolPane("one", toolMonitor)
 	tt.Frame()
-	if tt.HasText("System monitor") || a.monitorRun != nil {
+	if tt.HasText("System monitor") || len(a.monitorRuns) != 0 {
 		t.Fatal("monitor overlaps settings or keeps sampling hidden panel")
 	}
 }
 
-func TestMonitorToolbarRetargetsSplitSession(t *testing.T) {
+func TestMonitorToolbarKeepsEachSplitTarget(t *testing.T) {
 	a := New()
 	t.Cleanup(a.CloseAll)
 	a.Sessions = []domain.Session{
 		{ID: "one", Title: "First", Status: domain.SessionConnecting},
-		{ID: "two", Title: "Second", Status: domain.SessionConnecting},
+		{ID: "two", Title: "Second", RootID: "one", Status: domain.SessionConnecting},
 	}
+	a.splitTrees["one"] = &domain.Pane{SessionID: "one"}
+	root := a.splitTrees["one"]
+	domain.SplitPaneToward(&root, "one", "two", domain.PaneDown)
 	a.Active = "one"
 	a.toggleSessionMonitor("one")
-	if !a.monitorOpen || a.Active != "one" {
+	if !a.MonitorOpen() || a.Active != "one" {
 		t.Fatal("monitor did not open for selected terminal")
 	}
+	first := a.toolPaneID("one", toolMonitor)
 	a.toggleSessionMonitor("two")
-	if !a.monitorOpen || a.Active != "two" {
-		t.Fatal("another pane's button closed the monitor instead of retargeting")
+	second := a.toolPaneID("two", toolMonitor)
+	if second == "" || second == first || a.toolPaneID("one", toolMonitor) != first {
+		t.Fatal("another terminal did not open a separate monitor")
 	}
 	a.toggleSessionMonitor("two")
-	if a.monitorOpen || a.Active != "two" {
-		t.Fatal("current pane's button did not close the monitor")
+	if a.MonitorOpen() || a.Active != "two" || a.toolPaneID("one", toolMonitor) != first {
+		t.Fatal("closing this terminal's monitor affected another target")
 	}
 }
 
@@ -138,15 +151,19 @@ func TestMonitorLocalLifecycleAndUnsupportedTransports(t *testing.T) {
 		t.Fatalf("local sampling failed: %+v", state)
 	}
 	a.SelectSession("telnet")
-	if a.monitorRun != nil || a.monitorData["telnet"].Notice != "Monitoring requires a local or SSH session." {
+	if len(a.monitorRuns) != 0 || a.MonitorOpen() {
+		t.Fatal("switching workspaces left the local monitor active")
+	}
+	a.ToggleMonitor()
+	if len(a.monitorRuns) != 0 || a.monitorData["telnet"].Notice != "Monitoring requires a local or SSH session." {
 		t.Fatal("non-SSH session fell back to local monitoring")
 	}
 	a.SelectSession("local")
-	if a.monitorRun == nil {
+	if a.monitorRuns["local"] == nil {
 		t.Fatal("returning to local session did not restart sampling")
 	}
 	a.ToggleMonitor()
-	if a.monitorRun != nil {
+	if len(a.monitorRuns) != 0 {
 		t.Fatal("hide did not cancel monitoring")
 	}
 }
@@ -215,9 +232,7 @@ func TestWriteSystemMonitorSnapshots(t *testing.T) {
 			a.ApplyLanguage()
 			a.Sessions = []domain.Session{{ID: "demo", Title: "Production", Status: domain.SessionConnected}}
 			a.Active = "demo"
-			a.monitorOpen = true
-			a.monitorRun = &monitorRun{id: "demo", cancel: func() {}}
-			a.monitorData["demo"] = monitorState{Snapshot: monitorFixture()}
+			seedMonitorPane(a, "demo", func() {})
 			extensionTerminal(t, a, "demo").Feed([]byte("ops@production:~$ "))
 			t.Cleanup(a.CloseAll)
 			tt := ui.NewTester(a.View, tc.width, tc.height)

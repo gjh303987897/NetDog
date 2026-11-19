@@ -23,14 +23,21 @@ type monitorRun struct {
 }
 
 func (a *App) MonitorOpen() bool {
-	return a.monitorOpen // Called on the state/UI thread.
+	if a.mobile != nil {
+		return a.monitorOpen
+	}
+	return a.toolPaneID(a.Active, toolMonitor) != ""
 }
 
 func (a *App) ToggleMonitor() {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
+	if a.mobile == nil {
+		a.toggleSessionMonitor(a.Active)
+		return
+	}
 	a.monitorOpen = !a.monitorOpen
-	if a.mobile != nil && !a.monitorOpen {
+	if !a.monitorOpen {
 		a.pendingTerminalFocus = a.Active
 	}
 	a.reconcileMonitor()
@@ -38,40 +45,54 @@ func (a *App) ToggleMonitor() {
 }
 
 func (a *App) toggleSessionMonitor(id string) {
-	// A split pane's button first targets that pane. If another pane's monitor
-	// is already open, retarget it instead of hiding it.
-	if a.monitorOpen && a.Active != id {
-		a.SelectSession(id)
+	if _, ok := a.session(id); !ok {
 		return
 	}
-	a.SelectSession(id)
-	a.ToggleMonitor()
+	if paneID := a.toolPaneID(id, toolMonitor); paneID != "" {
+		a.closeToolPane(paneID)
+	} else {
+		a.addToolPane(id, toolMonitor)
+	}
+	a.reconcileMonitor()
+	a.refresh()
 }
 
-func (a *App) monitorVisible() bool {
-	if a.mobile != nil && a.mobile.page != mobileSessions {
+func (a *App) monitorVisible(id string) bool {
+	if a.Section != SectionHosts || a.sftpOpen || a.hostEditor || id == "" {
 		return false
 	}
-	return a.monitorOpen && a.Section == SectionHosts && !a.sftpOpen &&
-		!a.hostEditor && len(a.Sessions) > 0
+	if a.mobile != nil {
+		return a.monitorOpen && a.mobile.page == mobileSessions && id == a.Active
+	}
+	return a.workspaceRoot(id) == a.workspaceRoot(a.Active) && a.toolPaneID(id, toolMonitor) != ""
 }
 
 // reconcileMonitor runs under the application state lock. It also catches tab
-// changes, split-pane focus, async connection readiness and navigation away.
+// changes, async connection readiness and navigation away.
 func (a *App) reconcileMonitor() {
-	session, exists := a.session(a.Active)
-	if !a.monitorVisible() || !exists {
-		a.stopMonitor("")
+	for id, run := range a.monitorRuns {
+		session, exists := a.session(id)
+		if !exists || !a.monitorVisible(id) || run.conn != a.sessionConns[id] || session.Status != domain.SessionConnected {
+			a.stopMonitor(id)
+		}
+	}
+	if a.mobile != nil {
+		a.ensureMonitor(a.Active)
+		return
+	}
+	for _, tool := range a.toolPanes {
+		if tool.kind == toolMonitor {
+			a.ensureMonitor(tool.owner)
+		}
+	}
+}
+
+func (a *App) ensureMonitor(id string) {
+	session, exists := a.session(id)
+	if !exists || !a.monitorVisible(id) || a.monitorRuns[id] != nil {
 		return
 	}
 	conn := a.sessionConns[session.ID]
-	if run := a.monitorRun; run != nil &&
-		(run.id != session.ID || run.conn != conn || session.Status != domain.SessionConnected) {
-		a.stopMonitor("")
-	}
-	if a.monitorRun != nil {
-		return
-	}
 	switch {
 	case session.Status == domain.SessionClosed:
 		a.monitorData[session.ID] = monitorState{Notice: "Terminal session is closed."}
@@ -85,7 +106,7 @@ func (a *App) reconcileMonitor() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	run := &monitorRun{id: session.ID, conn: conn, cancel: cancel}
-	a.monitorRun = run
+	a.monitorRuns[id] = run
 	a.monitorData[session.ID] = monitorState{}
 	execute, platform := monitor.LocalExec, runtime.GOOS
 	if !session.Local {
@@ -106,7 +127,7 @@ func (a *App) sampleMonitor(ctx context.Context, run *monitorRun, collector *mon
 			return
 		}
 		a.update(func() {
-			if a.monitorRun != run || ctx.Err() != nil {
+			if a.monitorRuns[run.id] != run || ctx.Err() != nil {
 				return
 			}
 			state := a.monitorData[run.id]
@@ -132,8 +153,15 @@ func (a *App) sampleMonitor(ctx context.Context, run *monitorRun, collector *mon
 }
 
 func (a *App) stopMonitor(id string) {
-	if run := a.monitorRun; run != nil && (id == "" || run.id == id) {
-		run.cancel()
-		a.monitorRun = nil
+	if id != "" {
+		if run := a.monitorRuns[id]; run != nil {
+			run.cancel()
+			delete(a.monitorRuns, id)
+		}
+		return
 	}
+	for _, run := range a.monitorRuns {
+		run.cancel()
+	}
+	clear(a.monitorRuns)
 }

@@ -14,6 +14,14 @@ import (
 func (a *App) closePane(id string) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
+	if _, ok := a.toolPanes[id]; ok {
+		a.closeToolPane(id)
+		return
+	}
+	a.closeTerminalPane(id)
+}
+
+func (a *App) closeTerminalPane(id string) {
 	session, found := a.session(id)
 	if !found {
 		return
@@ -27,22 +35,21 @@ func (a *App) closePane(id string) {
 	focusIndex := 0
 	if root := a.splitTrees[rootID]; root != nil {
 		focusIndex = slices.Index(domain.PaneSessions(root), id)
-		var removed bool
-		next, removed = domain.RemovePane(domain.NormalizePane(root), id)
-		if !removed {
+		if focusIndex == -1 {
 			return
 		}
+		next = domain.FilterPanes(root, func(paneID string) bool { return a.paneOwner(paneID) != id })
 		remaining = domain.PaneSessions(next)
 	}
 	newRootID := rootID
 	promote := id == rootID && len(remaining) > 0
 	var promoted domain.Session
 	if promote {
-		newRootID = remaining[0]
-		var ok bool
-		promoted, ok = a.session(newRootID)
-		if !ok {
-			return
+		for _, paneID := range remaining {
+			if session, ok := a.session(paneID); ok {
+				newRootID, promoted = paneID, session
+				break
+			}
 		}
 		promoted.RootID = ""
 	}
@@ -72,10 +79,11 @@ func (a *App) closePane(id string) {
 		layouts[newRootID] = next
 	}
 	active := a.Active
+	nextFocus := active
 	if active == id {
 		active = ""
 		if len(remaining) > 0 {
-			active = remaining[max(0, min(focusIndex, len(remaining)-1))]
+			active = a.paneOwner(remaining[min(focusIndex, len(remaining)-1)])
 		} else {
 			// Select a neighboring top-level tab, skipping its child panes.
 			for i := closedIndex; i < len(sessions); i++ {
@@ -93,6 +101,10 @@ func (a *App) closePane(id string) {
 				}
 			}
 		}
+		nextFocus = active
+		if len(remaining) > 0 {
+			nextFocus = remaining[min(focusIndex, len(remaining)-1)]
+		}
 	}
 	oldSessions, oldLayouts, oldActive := a.Sessions, a.splitTrees, a.Active
 	a.Sessions, a.splitTrees, a.Active = sessions, layouts, active
@@ -108,7 +120,7 @@ func (a *App) closePane(id string) {
 		a.focusedTerminal = ""
 	}
 	if oldActive == id {
-		a.pendingTerminalFocus = a.Active
+		a.requestPaneFocus(nextFocus)
 	}
 	a.reconcileMonitor()
 	a.refresh()

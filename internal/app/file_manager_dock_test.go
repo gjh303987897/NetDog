@@ -38,7 +38,7 @@ func TestFileManagerDockResizeFocusAndIndependentClose(t *testing.T) {
 			tt.Press(x, y)
 			tt.Move(x+60, y)
 			tt.Release(x+60, y)
-			if pane.panelPercent <= 50 {
+			if a.splitTrees[id].Percent <= 50 {
 				t.Fatal("file-manager divider did not resize its pane")
 			}
 			if err := tt.Click("Terminal"); err != nil {
@@ -47,7 +47,7 @@ func TestFileManagerDockResizeFocusAndIndependentClose(t *testing.T) {
 			tt.Type("shell")
 			waitShortcutInput(t, conn, "shell")
 			pressShortcut(tt, a.shortcuts()[domain.ShortcutFocusLeft])
-			if !tt.Focused("File manager") || a.focusedFileManager != id {
+			if !tt.Focused("File manager") || a.activePane() != a.toolPaneID(id, toolFiles) {
 				t.Fatal("directional focus did not reach the file-manager pane")
 			}
 			tt.Type(" ")
@@ -59,7 +59,7 @@ func TestFileManagerDockResizeFocusAndIndependentClose(t *testing.T) {
 				t.Fatal("file-manager input was not isolated from its shell")
 			}
 			pressShortcut(tt, a.shortcuts()[domain.ShortcutFocusRight])
-			if !tt.Focused("Terminal") || a.focusedFileManager != "" {
+			if !tt.Focused("Terminal") || a.activeTool != "" {
 				t.Fatal("directional focus did not return to the original terminal")
 			}
 			tt.Type("-still-running")
@@ -85,15 +85,13 @@ func TestFileManagerDockCoexistsWithMonitorAndManagementPages(t *testing.T) {
 	id, shell := a.Active, a.terminals[a.Active]
 	a.openFileManager(id)
 	pane := waitManager(t, a, id)
-	a.monitorOpen = true
-	a.monitorRun = &monitorRun{id: id, cancel: func() {}}
-	a.monitorData[id] = monitorState{Snapshot: monitorFixture()}
+	seedMonitorPane(a, id, func() {})
 	tt := ui.NewTester(a.View, 1600, 900)
 	tt.Frame()
 	metrics, metricsOK := tt.Find("System metrics")
 	files, filesOK := tt.Find("File manager pane")
 	term, termOK := tt.Find("Terminal")
-	if !metricsOK || !filesOK || !termOK || files.X < metrics.X+metrics.W || term.X < files.X+files.W {
+	if !metricsOK || !filesOK || !termOK || metrics.X < files.X+files.W || term.X < metrics.X+metrics.W {
 		t.Fatalf("monitor, file manager and terminal overlap: %+v / %+v / %+v", metrics, files, term)
 	}
 	if err := tt.Click("Settings"); err != nil {
@@ -108,7 +106,7 @@ func TestFileManagerDockCoexistsWithMonitorAndManagementPages(t *testing.T) {
 		t.Fatal("management navigation discarded the independent pane or its shell")
 	}
 	a.CloseSession(id)
-	if a.fileManagers[id] != nil || a.focusedFileManager != "" || a.pendingFileFocus != "" {
+	if a.fileManagers[id] != nil || a.activeTool != "" || a.pendingToolFocus != "" {
 		t.Fatal("closing the owner session retained a file-manager pane or focus request")
 	}
 }

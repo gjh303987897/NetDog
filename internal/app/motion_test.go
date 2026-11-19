@@ -175,9 +175,7 @@ func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 			stopped := false
 			switch kind {
 			case "monitor":
-				a.monitorOpen = true
-				a.monitorRun = &monitorRun{id: "one", cancel: func() { stopped = true }}
-				a.monitorData["one"] = monitorState{Snapshot: monitorFixture()}
+				seedMonitorPane(a, "one", func() { stopped = true })
 				label = "Close monitor"
 			case "ffmpeg":
 				raw, err := a.Plugins.Call(builtin.FFmpegID, "terminal.snapshot",
@@ -208,7 +206,7 @@ func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 			if a.terminals["one"] != term || a.Active != "one" {
 				t.Fatal("panel animation replaced or switched the terminal")
 			}
-			if kind == "monitor" && (!stopped || a.monitorRun != nil) {
+			if kind == "monitor" && (!stopped || a.monitorRuns["one"] != nil) {
 				t.Fatal("intro delayed monitor cancellation")
 			}
 			tt.Advance(time.Second)
