@@ -94,18 +94,16 @@ func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, comp
 	})
 }
 
-func (a *App) paneView(c *ui.Context, pane *domain.Pane, colors theme.Palette) {
-	if pane == nil {
-		return
-	}
+func (a *App) paneView(c *ui.Context, layout *paneLayout, size paneSize, colors theme.Palette) {
+	pane := layout.pane
 	if pane.Leaf() {
 		a.workspacePane(c, pane.SessionID, colors, true)
 		return
 	}
-	if len(pane.Children) != 2 {
+	if layout.first == nil {
 		return
 	}
-	a.paneSplit(c, pane, colors)
+	a.paneSplit(c, layout, size, colors)
 }
 
 // The split's containers deliberately do not clip. A matched terminal can move
@@ -113,8 +111,12 @@ func (a *App) paneView(c *ui.Context, pane *domain.Pane, colors theme.Palette) {
 // callback. Only the terminal pane clips its own contents. ScaleContent keeps
 // the grid at its destination size throughout a transition, avoiding repeated
 // PTY resize messages and terminal reflow on every animation frame.
-func (a *App) paneSplit(c *ui.Context, pane *domain.Pane, colors theme.Palette) {
+func (a *App) paneSplit(c *ui.Context, layout *paneLayout, size paneSize, colors theme.Palette) {
+	pane := layout.pane
 	vertical := pane.Direction == domain.SplitHorizontal
+	total := size.along(pane.Direction)
+	divider := min(paneDividerSize, total)
+	room := total - divider
 	split := ui.Row(c.Key(paneSplitKey{pane})).Fill().AlignItems(ui.Stretch).MinWidth(0).MinHeight(0)
 	if vertical {
 		split.Column()
@@ -123,18 +125,13 @@ func (a *App) paneSplit(c *ui.Context, pane *domain.Pane, colors theme.Palette) 
 		grip := ui.Box(c.Key("grip")).Absolute().ZIndex(2).Focusable().Role(ui.RoleSplitter).
 			Label(a.T("Divider")).FocusRingOffset(-1).Step(10)
 		back, forth := ui.KeyLeft, ui.KeyRight
-		total := split.LayoutBounds().W
 		if vertical {
 			grip.FillWidth().Height(6).Cursor(ui.CursorResizeNS).Orientation(ui.Horizontal)
-			back, forth, total = ui.KeyUp, ui.KeyDown, split.LayoutBounds().H
+			back, forth = ui.KeyUp, ui.KeyDown
 		} else {
 			grip.Width(6).FillHeight().Cursor(ui.CursorResizeEW).Orientation(ui.Vertical)
 		}
-		room := max(total-1, 0)
-		minPane := float32(40)
-		low, high := min(minPane, room/2), max(room-minPane, room/2)
-		position := max(low, min(pane.Percent*room/100, high))
-		grip.Range(float64(low), float64(high), float64(position))
+		low, high, position := layout.divider(room)
 		dx, dy, held := grip.Dragged()
 		overshoot := ui.Local(grip, "overshoot", func() float32 { return 0 })
 		want, changed := position, false
@@ -159,47 +156,87 @@ func (a *App) paneSplit(c *ui.Context, pane *domain.Pane, colors theme.Palette) 
 			want, changed = position+10, true
 		}
 		if grip.DoubleClicked() {
-			want, changed = room/2, true
-			grip.Focus()
-		}
-		if changed && room > 0 {
-			fit := max(low, min(want, high))
-			if held {
-				*overshoot = want - fit
+			// Save an even split even if one side is currently clamped.
+			if pane.Percent != 50 {
+				pane.Percent = 50
+				_, _, position = layout.divider(room)
+				c.DisableAnimations()
+				_ = a.persist()
 			}
-			percent := fit * 100 / room
-			if percent != pane.Percent {
-				pane.Percent = percent
+			grip.Focus()
+		} else if changed && high > low {
+			next := max(low, min(want, high))
+			if held {
+				*overshoot = want - next
+			}
+			if next != position {
+				pane.Percent = next * 100 / room
+				position = next
 				c.DisableAnimations()
 				_ = a.persist()
 			}
 		}
-		share := max(0, min(pane.Percent, 100)) / 100
-		first := ui.Box(c.Key("first")).Grow(share).Shrink(1).MinWidth(0).MinHeight(0)
-		configureChild := func(e ui.Element, child *domain.Pane) {
-			if vertical {
-				e.MinHeight(minPane)
-			} else {
-				e.MinWidth(minPane)
-			}
-			if slices.Contains(domain.PaneSessions(child), a.activePane()) {
+		grip.Range(float64(low), float64(high), float64(position))
+		share := float32(.5)
+		if room > 0 {
+			share = position / room
+		}
+		child := func(key string, child *paneLayout, fraction, length float32) {
+			e := ui.Box(c.Key(key)).Grow(fraction).Basis(0).MinWidth(0).MinHeight(0)
+			if slices.Contains(domain.PaneSessions(child.pane), a.activePane()) {
 				e.ZIndex(1)
 			}
+			e.Children(func() { a.paneView(c, child, size.withLength(pane.Direction, length), colors) })
 		}
-		configureChild(first, pane.Children[0])
-		first.Children(func() { a.paneView(c, pane.Children[0], colors) })
+		child("first", layout.first, share, position)
 		line := ui.Box(c.Key("line")).Shrink(0).Background(c.Theme().Border)
 		if held || grip.Hovered() {
 			line.Background(c.Theme().Accent)
 		}
 		if vertical {
-			line.Height(1).FillWidth()
+			line.Height(divider).FillWidth()
 		} else {
-			line.Width(1).FillHeight()
+			line.Width(divider).FillHeight()
 		}
 		grip.AttachTo(line, ui.AnchorCenter, ui.AnchorCenter).AttachEdgeMargin(0)
-		second := ui.Box(c.Key("second")).Grow(1 - share).Shrink(1).MinWidth(0).MinHeight(0)
-		configureChild(second, pane.Children[1])
-		second.Children(func() { a.paneView(c, pane.Children[1], colors) })
+		child("second", layout.second, 1-share, room-position)
 	})
+}
+
+// Track the unanimated workspace size rather than any individual pane. When
+// only the window grows or shrinks, predict the new size for this frame. The
+// draw callback also catches changes to surrounding chrome, such as the sidebar.
+func (a *App) measurePaneViewport(c *ui.Context, box ui.Element) paneSize {
+	type observation struct {
+		paneViewport
+		window paneSize
+	}
+	observed := ui.Local(box, "pane-viewport", func() observation { return observation{} })
+	w, h := c.Size()
+	window := paneSize{w, h}
+	size := window
+	scale := float32(1)
+	if observed.scale > 0 {
+		size = paneSize{
+			max(0, observed.size.width+(w-observed.window.width)),
+			max(0, observed.size.height+(h-observed.window.height)),
+		}
+		scale = observed.scale
+	}
+	lastLayout := ui.Local(box, "pane-layout-size", func() paneSize { return size })
+	if *lastLayout != size {
+		// Insets and surrounding chrome resize the panes, just as the
+		// window itself does. Only changes within the split tree animate.
+		c.DisableAnimations()
+		*lastLayout = size
+	}
+	a.paneViewport = paneViewport{size: size, scale: scale}
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		actual := paneViewport{size: paneSize{r.W, r.H}, scale: p.Scale()}
+		*observed = observation{paneViewport: actual, window: window}
+		if actual.size != size || actual.scale != scale {
+			c.Invalidate()
+		}
+	})
+	return size
 }

@@ -78,13 +78,13 @@ func TestPaneSwapMotionIsContinuousAndSettles(t *testing.T) {
 func TestPaneMotionHonorsReducedMotionAndWindowResize(t *testing.T) {
 	a := paneMotionFixture()
 	_, colors := a.appearance(false)
-	tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 800, 600)
+	tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 1000, 600)
 	a.swapPane("a", domain.PaneRight)
 	tt.Frame()
 	tt.Advance(40 * time.Millisecond)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled := paneRect(t, tt, "First")
-	if settled.X < 500 || tt.FramePending() {
+	if settled.X < 640 || tt.FramePending() {
 		t.Fatalf("Reduce Motion did not settle the swap: %+v", settled)
 	}
 	a.swapPane("a", domain.PaneLeft)
@@ -96,8 +96,8 @@ func TestPaneMotionHonorsReducedMotionAndWindowResize(t *testing.T) {
 	if tt.FramePending() {
 		t.Fatal("restoring motion replayed the previous swap")
 	}
-	tt.SetSize(1000, 700)
-	if r := paneRect(t, tt, "First"); r.W < 640 || r.H != 700 || tt.FramePending() {
+	tt.SetSize(1200, 700)
+	if r := paneRect(t, tt, "First"); r.W < 770 || r.H != 700 || tt.FramePending() {
 		t.Fatalf("resizing the window animated or failed to lay out the pane: %+v", r)
 	}
 }
@@ -263,7 +263,7 @@ func TestPaneDividerDragIsImmediateAndDoubleClickRestoresHalf(t *testing.T) {
 			root := a.splitTrees["a"]
 			root.Direction = direction
 			_, colors := a.appearance(false)
-			tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 800, 600)
+			tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 1240, 720)
 			r, ok := tt.Find("Divider")
 			if !ok {
 				t.Fatal("split divider is missing")
@@ -281,7 +281,7 @@ func TestPaneDividerDragIsImmediateAndDoubleClickRestoresHalf(t *testing.T) {
 			}
 			tt.Press(x, y)
 			tt.Move(x+dx, y+dy)
-			if root.Percent < 70 || tt.FramePending() {
+			if root.Percent < 68 || tt.FramePending() {
 				t.Fatal("divider did not follow the pointer immediately")
 			}
 			tt.Release(x+dx, y+dy)

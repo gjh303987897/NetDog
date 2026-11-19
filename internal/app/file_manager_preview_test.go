@@ -172,7 +172,7 @@ func TestFileManagerPreviewButtonPreservesSelectionAndSession(t *testing.T) {
 	}{
 		{"linux", domain.LanguageEnglish, 1180, false},
 		{"darwin", domain.LanguageEnglish, 1000, false},
-		{"windows", domain.LanguageChinese, 760, true},
+		{"windows", domain.LanguageChinese, 1040, true},
 	} {
 		t.Run(tc.platform, func(t *testing.T) {
 			dir := t.TempDir()

@@ -183,16 +183,33 @@ func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
 func (a *App) swapPane(id string, direction domain.PaneDirection) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
-	root := a.splitTrees[a.workspaceRoot(id)]
-	next := domain.AdjacentPane(root, id, direction)
-	if next == "" || !domain.SwapPanes(root, id, next) {
+	rootID := a.workspaceRoot(id)
+	root := a.splitTrees[rootID]
+	next := domain.AdjacentPane(a.positionedPanes(root), id, direction)
+	if next == "" {
 		return
+	}
+	before := measurePane(root, a.paneMinimum).minimum
+	if !domain.SwapPanes(root, id, next) {
+		return
+	}
+	if a.paneViewport.scale > 0 {
+		available := a.paneViewport.size
+		// A restored or resized layout may already be compressed. Allow a
+		// swap if it does not make the shortage worse along either axis.
+		limit := paneSize{max(available.width, before.width), max(available.height, before.height)}
+		if !limit.fits(measurePane(root, a.paneMinimum).minimum) {
+			domain.SwapPanes(root, id, next)
+			a.rejectPane(rootID, "", "Not enough space to swap these panes.")
+			return
+		}
 	}
 	if a.persist() != nil {
 		domain.SwapPanes(root, id, next)
 		a.notice = i18n.M("Could not save pane layout. Please try again.")
 		return
 	}
+	a.paneLimit = paneLimitNotice{}
 	a.requestPaneFocus(id)
 	a.reconcileMonitor()
 	a.refresh()
@@ -200,7 +217,8 @@ func (a *App) swapPane(id string, direction domain.PaneDirection) {
 
 func (a *App) focusPane(direction domain.PaneDirection) {
 	id := a.activePane()
-	if next := domain.AdjacentPane(a.splitTrees[a.workspaceRoot(id)], id, direction); next != "" {
+	root := a.positionedPanes(a.splitTrees[a.workspaceRoot(id)])
+	if next := domain.AdjacentPane(root, id, direction); next != "" {
 		a.requestPaneFocus(next)
 	}
 }
@@ -286,6 +304,7 @@ func (a *App) splitMenu(m *ui.Menu, id string) {
 		}
 	}
 	if root := a.splitTrees[a.workspaceRoot(id)]; root != nil {
+		positioned := a.positionedPanes(root)
 		m.Separator()
 		for _, swap := range []struct {
 			action    domain.ShortcutAction
@@ -297,7 +316,7 @@ func (a *App) splitMenu(m *ui.Menu, id string) {
 			{domain.ShortcutSwapDown, domain.PaneDown},
 		} {
 			item := m.Item(a.T(shortcutLabel(swap.action))).
-				Disabled(domain.AdjacentPane(root, id, swap.direction) == "")
+				Disabled(domain.AdjacentPane(positioned, id, swap.direction) == "")
 			if mods, key := shortcutKey(bindings[swap.action]); key != ui.KeyUnknown {
 				item.Shortcut(mods, key)
 			}

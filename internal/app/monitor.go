@@ -51,6 +51,9 @@ func (a *App) toggleSessionMonitor(id string) {
 	if paneID := a.toolPaneID(id, toolMonitor); paneID != "" {
 		a.closeToolPane(paneID)
 	} else {
+		if !a.canAddToolPane(id, toolMonitor) {
+			return
+		}
 		a.addToolPane(id, toolMonitor)
 	}
 	a.reconcileMonitor()

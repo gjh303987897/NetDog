@@ -59,14 +59,32 @@ func (a *App) toolPaneID(owner string, kind toolKind) string {
 	return ""
 }
 
+func (a *App) toolSplitRoot(owner string) *domain.Pane {
+	rootID := a.workspaceRoot(owner)
+	if root := a.splitTrees[rootID]; root != nil {
+		return root
+	}
+	return &domain.Pane{SessionID: rootID}
+}
+
+func (a *App) canAddToolPane(owner string, kind toolKind) bool {
+	if a.splitFits(a.toolSplitRoot(owner), owner, domain.PaneLeft, a.toolMinimum(kind)) {
+		return true
+	}
+	message := "Not enough space to open the file manager."
+	if kind == toolMonitor {
+		message = "Not enough space to open the system monitor."
+	}
+	a.rejectPane(a.workspaceRoot(owner), "", message)
+	return false
+}
+
 func (a *App) addToolPane(owner string, kind toolKind) {
 	rootID := a.workspaceRoot(owner)
-	root := a.splitTrees[rootID]
-	if root == nil {
-		root = &domain.Pane{SessionID: rootID}
-	}
+	root := a.toolSplitRoot(owner)
 	id := a.newSessionID()
 	if domain.SplitPaneToward(&root, owner, id, domain.PaneLeft) {
+		a.paneLimit = paneLimitNotice{}
 		a.splitTrees[rootID] = root
 		tool := workspaceTool{owner: owner, kind: kind}
 		if kind == toolMonitor {

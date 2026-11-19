@@ -78,7 +78,6 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 					a.emptyWorkSurface(c, colors)
 				default:
 					surface := ui.Column(c.Key("terminal-surface")).Fill()
-					a.terminalShortcuts(c, surface)
 					surface.Children(func() { a.terminalWorkspace(c, colors) })
 				}
 			})
@@ -105,12 +104,38 @@ func (a *App) workspaceFeedback(c *ui.Context) {
 }
 
 func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette) {
+	box := ui.Box(c.Key("terminal-workspace")).Fill().Clip()
+	size := a.measurePaneViewport(c, box)
+	a.terminalShortcuts(c, box)
 	rootID := a.workspaceRoot(a.Active)
-	ui.Box(c.Key("terminal-workspace")).Fill().Clip().Children(func() {
+	box.Children(func() {
 		if root := a.splitTrees[rootID]; root != nil {
-			a.paneView(c, root, colors)
+			a.paneView(c, measurePane(root, a.paneMinimum), size, colors)
 		} else {
 			a.activeTerminal(c, colors)
+		}
+		a.paneLimitFeedback(c, rootID)
+	})
+}
+
+func (a *App) paneLimitFeedback(c *ui.Context, rootID string) {
+	notice := a.paneLimit
+	if notice.root != rootID || notice.message.Empty() {
+		return
+	}
+	ui.Row(c.Key("pane-limit")).Absolute().Left(0).Right(0).Bottom(0).ZIndex(3).
+		Padding(6, 10).Gap(8).AlignItems(ui.Center).Background(c.Theme().Surface).Children(func() {
+		ui.Text(c, notice.message.Text(a.Locale())).Grow(1).MinWidth(0).FontSize(11).TextColor(c.Theme().TextMuted)
+		if session, ok := a.session(notice.session); ok {
+			if host, found := a.hostForSession(session); found &&
+				ui.Button(c, a.T("Open in new tab")).KeepFocus().Clicked() {
+				a.OpenHost(host)
+				c.Invalidate()
+			}
+		}
+		if ui.Button(c, a.T("Dismiss")).KeepFocus().Clicked() {
+			a.paneLimit = paneLimitNotice{}
+			c.Invalidate()
 		}
 	})
 }

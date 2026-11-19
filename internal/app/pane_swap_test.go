@@ -160,7 +160,7 @@ func TestSwapPreservesOpenFileManagerAndPluginState(t *testing.T) {
 	a.splitTrees[id] = root
 	extra := a.extension(id)
 	extra.MarkdownPath, extra.MarkdownName = "notes.md", "Notes"
-	tt := ui.NewTester(a.View, 1180, 760)
+	tt := ui.NewTester(a.View, 1400, 760)
 	pressShortcut(tt, a.shortcuts()[domain.ShortcutFileManager])
 	manager := waitManager(t, a, id)
 	tt.Frame()

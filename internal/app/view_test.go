@@ -52,7 +52,7 @@ func TestSplitDividerResizesAndPersists(t *testing.T) {
 			}
 			app.store = s
 			_, colors := app.appearance(false)
-			tt := ui.NewTester(func(c *ui.Context) { app.paneView(c, pane, colors) }, 800, 600)
+			tt := ui.NewTester(func(c *ui.Context) { app.terminalWorkspace(c, colors) }, 1000, 720)
 			r, ok := tt.Find("Divider")
 			if !ok {
 				t.Fatal("native split divider is missing")

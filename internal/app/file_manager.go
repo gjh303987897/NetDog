@@ -48,7 +48,8 @@ func (a *App) toggleFileManager(id string) {
 }
 
 func (a *App) openFileManager(id string) {
-	if !a.canOpenFileManager(id) || a.fileManagers[id] != nil {
+	if !a.canOpenFileManager(id) || a.fileManagers[id] != nil ||
+		(a.mobile == nil && !a.canAddToolPane(id, toolFiles)) {
 		return
 	}
 	session, _ := a.session(id)

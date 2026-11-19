@@ -55,6 +55,9 @@ type App struct {
 	focusedTerminal      string
 	splitTrees           map[string]*domain.Pane
 	openingPanes         map[string]time.Time
+	paneViewport         paneViewport
+	paneFontSize         paneFontSize
+	paneLimit            paneLimitNotice
 	Dark                 bool
 	Settings             domain.Settings
 	settingsShortcuts    bool
@@ -198,11 +201,10 @@ func (a *App) VisibleHosts() []domain.Host {
 
 // OpenHost creates a native terminal session for a host.
 func (a *App) OpenHost(host domain.Host) {
-	if !a.inView.Load() {
-		a.stateMu.Lock()
-		defer a.stateMu.Unlock()
-	}
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
 	host = a.resolveHostCredentials(domain.NormalizeHost(host))
+	a.paneLimit = paneLimitNotice{}
 	id := a.newSessionID()
 	session := domain.NormalizeSession(domain.Session{
 		ID:     id,
@@ -279,29 +281,21 @@ func (a *App) SplitSession(id string, direction domain.SplitDirection) {
 
 // SplitSessionToward adds a terminal in the selected direction within this tab.
 func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
-	if !a.inView.Load() {
-		a.stateMu.Lock()
-		defer a.stateMu.Unlock()
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	switch direction {
+	case domain.PaneLeft, domain.PaneRight, domain.PaneUp, domain.PaneDown:
+	default:
+		return
 	}
 	session, ok := a.session(a.paneOwner(id))
 	if !ok {
 		return
 	}
-	var host domain.Host
-	found := false
-	for _, candidate := range a.Hosts {
-		if candidate.ID == session.HostID {
-			host = a.resolveHostCredentials(candidate)
-			found = true
-			break
-		}
-	}
+	host, found := a.hostForSession(session)
 	if !found {
-		if !session.Local {
-			a.notice = i18n.M("The host for this session no longer exists.")
-			return
-		}
-		host = domain.Host{ID: session.HostID, Label: session.Title, Protocol: domain.ProtocolLocal}
+		a.notice = i18n.M("The host for this session no longer exists.")
+		return
 	}
 	rootID := session.RootID
 	if rootID == "" {
@@ -311,10 +305,15 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	if root == nil {
 		root = &domain.Pane{SessionID: rootID}
 	}
+	if !a.splitFits(root, id, direction, a.terminalMinimum()) {
+		a.rejectPane(rootID, session.ID, "Not enough space to split this tab.")
+		return
+	}
 	newID := a.newSessionID()
 	if !domain.SplitPaneToward(&root, id, newID, direction) {
 		return
 	}
+	a.paneLimit = paneLimitNotice{}
 	a.splitTrees[rootID] = root
 	child := domain.NormalizeSession(domain.Session{
 		ID: newID, HostID: host.ID, Title: host.Label, RootID: rootID,
@@ -322,8 +321,20 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	})
 	a.Sessions = append(a.Sessions, child)
 	a.focusNewPane(newID)
-	a.startHostSession(newID, host)
+	a.startHostSession(newID, a.resolveHostCredentials(host))
 	_ = a.persist()
+}
+
+func (a *App) hostForSession(session domain.Session) (domain.Host, bool) {
+	for _, candidate := range a.Hosts {
+		if candidate.ID == session.HostID {
+			return candidate, true
+		}
+	}
+	if session.Local {
+		return domain.Host{ID: session.HostID, Label: session.Title, Protocol: domain.ProtocolLocal}, true
+	}
+	return domain.Host{}, false
 }
 
 func (a *App) openRemoteSession(ctx context.Context, id string, route []domain.Host) {
@@ -1235,6 +1246,9 @@ func (a *App) setSFTPError(err error) {
 func (a *App) SelectSession(id string) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
+	if a.workspaceRoot(id) != a.workspaceRoot(a.Active) {
+		a.paneLimit = paneLimitNotice{}
+	}
 	a.requestPaneFocus(id)
 	a.Section = SectionHosts
 	a.reconcileMonitor()
