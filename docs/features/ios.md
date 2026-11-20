@@ -7,6 +7,7 @@ iPhone 和较窄的 iPad 窗口使用单栏，主机、会话和设置从底部�
 首版支持 SSH 和跳板机、私钥文件导入、SFTP 上传和下载、已支持格式的文件预览、远端资源监控和 WASM 插件管理。保险库密钥保存在系统 Keychain。连接同一局域网内的 SSH 服务器时，系统可能会请求本地网络权限。桌面端的本地 shell、分屏、串口、Telnet、Mosh、ET 和终端扩展未接入此版本。
 
 在「主机」页面点按「存储」可连接 WebDAV、SMB 和 S3。配置方式见[存储连接指南](storage-connections.md)。
+在同一页面点按「数据库」可浏览表和视图并执行只读查询。参见[数据库工作区](databases.md)。
 
 SFTP 文件列表中点击文件即可进入预览。压缩日志和归档沿用[文件管理器的读取限制](file-manager.md#全窗格预览)。
 `.pdf` 优先使用 PDFKit，支持滚动翻页、双指缩放和选择文字。`.heic` 和 `.heif` 优先使用 Image I/O 生成缩略图。
@@ -47,8 +48,9 @@ GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v0.10.0 dev 
 使用 iPhone 和 iPad 模拟器分别检查触屏输入和布局。在 iPad 上连接或启用硬件键盘，再检查快捷键、中文输入法和调整窗口大小后的终端焦点。检查深色和浅色、减弱动态效果、降低透明度、增强对比度，以及 iOS 17 或 18 的经典外观。局域网权限、Keychain 和系统文件选择器也需要在 Apple 平台验证。
 
 ```sh
-GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -platform ios/simulator
-GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v0.10.0 build -platform ios
+go install -p=1 github.com/egoist/mygo/cmd/mygo@v0.10.0
+GOMAXPROCS=1 go run -p=1 ./cmd/netcatty-maint package -platform ios/simulator
+GOMAXPROCS=1 go run -p=1 ./cmd/netcatty-maint package -platform ios
 ```
 
 模拟器构建输出到 `dist/ios-simulator/`，设备构建输出签名后的 `.ipa` 到 `dist/ios-arm64/`。设备构建需要 Xcode 中配置的 Apple 签名身份和匹配的描述文件。

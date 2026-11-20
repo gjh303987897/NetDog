@@ -123,7 +123,7 @@ func TestArchivesPreserveExecutablesAndBundleLinks(t *testing.T) {
 	}
 	for _, zipFormat := range []bool{true, false} {
 		dst := filepath.Join(t.TempDir(), "artifact")
-		if err := archive(src, dst, zipFormat); err != nil {
+		if err := archive(t.Context(), src, dst, zipFormat); err != nil {
 			t.Fatal(err)
 		}
 		seenBinary, seenLink := false, false
@@ -262,5 +262,56 @@ func TestArtifactManifestMatchesFileContent(t *testing.T) {
 	sums, err := os.ReadFile(filepath.Join(b.stage, "SHA256SUMS"))
 	if err != nil || string(sums) != want+"  "+filepath.Base(file)+"\n" {
 		t.Fatalf("incorrect SHA256SUMS: %q %v", sums, err)
+	}
+}
+
+func TestBuildPackagesEachTargetBeforeStartingNext(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a Unix shell as a build tool fixture")
+	}
+	opts, root := fixture(t)
+	opts.Targets = "windows/amd64,windows/arm64"
+	t.Setenv("NETCATTY_BUILD_JOBS", "1")
+	t.Setenv("NETCATTY_BUILD_TIMEOUT", "10s")
+	tools := t.TempDir()
+	// Stand in for the Go and MyGo invocations without rebuilding the app.
+	// The second target checks that the first one is already in the staging area.
+	script := `#!/bin/sh
+set -eu
+if [ "$1" = list ]; then
+    printf 'v0.10.0\n'
+    exit
+fi
+[ "$GOMAXPROCS" = 1 ]
+[ "$GOFLAGS" = '-tags=mygo_nowebview -p=1' ]
+[ "$TMPDIR" = "$GOTMPDIR" ]
+case "$GOTMPDIR" in */.mygo/netcatty-work-*) ;; *) exit 2;; esac
+[ "$4" = -platform ]
+[ "$6" = -o ]
+case "$5" in
+    windows/amd64) target=windows-amd64 ;;
+    windows/arm64)
+        target=windows-arm64
+        [ -f "$7/../artifacts/netcatty-1.2.3-windows-amd64.zip" ]
+        [ ! -e "$7/windows-amd64" ] ;;
+    *) exit 3 ;;
+esac
+mkdir -p "$7/$target"
+printf 'program' > "$7/$target/Netcatty.exe"
+printf 'library' > "$7/$target/ghostty-vt.dll"
+`
+	if err := writeFile(filepath.Join(tools, "go"), script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var log strings.Builder
+	if err := Build(t.Context(), opts, &log); err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	out := filepath.Join(root, "dist", "cross", "1.2.3")
+	for _, name := range []string{"netcatty-1.2.3-windows-amd64.zip", "netcatty-1.2.3-windows-arm64.zip", "SHA256SUMS", "manifest.json"} {
+		if _, err := os.Stat(filepath.Join(out, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

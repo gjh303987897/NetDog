@@ -3,6 +3,7 @@ package app
 import "github.com/egoist/mygo/ui"
 
 var (
+	iconDatabase     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>`))
 	iconHosts        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5.5h16v5H4zM4 13.5h16v5H4zM7 8h.01M7 16h.01M16 8h2M16 16h2"/></svg>`))
 	iconKeychain     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14.5 9.5a4 4 0 1 0-3.7 2.4L4 18.7V21h3l1-1v-2h2v-2h2.3l1.2-1.2a4 4 0 0 0 1-5.3Z"/></svg>`))
 	iconSnippets     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m8 8-4 4 4 4m8-8 4 4-4 4M14 5l-4 14"/></svg>`))

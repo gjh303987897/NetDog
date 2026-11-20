@@ -6,6 +6,7 @@ Android 版使用 Go 和 MyGo 原生界面，最低支持 Android 8.0（API 26�
 - 在会话页输入文本后按 **发送**，或用软键盘的回车发送文本并执行。工具栏提供 `Ctrl`、`Esc`、`Tab` 和方向键。需要在远端输入密码时，可用 `•••` 切换输入遮罩。上下拖动终端可查看回滚记录。
 - 在已连接的会话中打开 **SFTP** 浏览远端文件、上传和下载。点选文件可打开全屏预览，支持 Markdown、PDF、HEIC / HEIF、常见图片、代码、JSON、日志、表格和压缩包目录。**系统资源**显示目标机器的 CPU、内存、网络、磁盘和可用的 GPU 信息。
 - 在「主机」页面点按「存储」可连接 WebDAV、SMB 和 S3。配置方式见[存储连接指南](storage-connections.md)。
+- 在「主机」页面点按「数据库」可浏览表和视图并执行只读查询。参见[数据库工作区](databases.md)。
 - 在设置中可安装和管理 `.netcatty-plugin` 格式的 WASM 插件。新安装的插件默认停用，权限逐项授权。桌面端 FFmpeg 进度和终端 Markdown 扩展仍待接入 Android 终端。
 
 手机端目前聚焦 SSH。桌面分屏、本地 shell、串口、Telnet、Mosh、ET 和托盘不在首版中。Android 使用 Go VT 模拟器和 MyGo 绘制终端，桌面继续使用 MyGo 的 Ghostty 终端。保险库沿用现有格式，Android 使用存放在系统 Keystore 保护的凭据存储中的安装专属加密密钥。
@@ -17,8 +18,8 @@ Android 版使用 Go 和 MyGo 原生界面，最低支持 Android 8.0（API 26�
 在 `main` 分支的仓库根目录执行以下命令，生成包含 ARM64、ARMv7 和 x86_64 的 APK 及 AAB。
 
 ```sh
-go install github.com/egoist/mygo/cmd/mygo@v0.10.0
-GOFLAGS=-tags=mygo_nowebview "$(go env GOPATH)/bin/mygo" build -platform android
+go install -p=1 github.com/egoist/mygo/cmd/mygo@v0.10.0
+GOMAXPROCS=1 go run -p=1 ./cmd/netcatty-maint package -platform android
 ```
 
 将 `android` 换成 `android/arm64` 可只打包 ARM64。连接开启 USB 调试的设备后，用 ADB 安装 APK。

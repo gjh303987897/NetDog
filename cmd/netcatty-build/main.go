@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/signal"
 
 	"netcatty/internal/release"
 )
@@ -28,9 +27,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "unexpected arguments:", flag.Args())
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	if err := release.Build(ctx, opts, os.Stdout); err != nil {
+	if err := release.Build(context.Background(), opts, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "Build failed:", err)
 		os.Exit(1)
 	}

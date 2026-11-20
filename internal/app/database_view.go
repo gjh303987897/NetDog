@@ -1,0 +1,438 @@
+package app
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+
+	"netcatty/internal/database"
+	"netcatty/internal/domain"
+	"netcatty/internal/i18n"
+)
+
+func (a *App) databaseView(c *ui.Context, mobile bool) {
+	a.loadDatabaseConnections()
+	workspace := &a.database
+	width, _ := c.Size()
+	if !mobile && !a.Settings.SidebarHidden {
+		width -= sidebarWidth
+	}
+	_, right, _, left := c.SafeArea()
+	wide := width-left-right >= 760
+	ui.Column(c.Key("database-workspace")).Fill().MinWidth(0).MinHeight(0).Children(func() {
+		session := workspace.session
+		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			if mobile && session == nil && workspace.draft == nil && ui.Button(c, a.T("Back")).Height(44).Clicked() {
+				a.Section = SectionHosts
+			}
+			title := a.T("Databases")
+			if session != nil {
+				title = session.config.Name
+			}
+			ui.Text(c, title).Bold().FontSize(20).SingleLine().Grow(1).MinWidth(0)
+			if session != nil {
+				if session.operation != nil && ui.Button(c, a.T("Cancel request")).Height(40).Clicked() {
+					session.operation()
+				}
+				if ui.Button(c, a.T("Disconnect")).Height(40).Clicked() {
+					a.disconnectDatabase()
+				}
+			}
+		})
+		ui.Divider(c)
+		if !workspace.notice.Empty() {
+			ui.Text(c, workspace.notice.Text(a.Locale())).TextColor(c.Theme().Danger).Padding(8, 12)
+		}
+		switch {
+		case session != nil && session.client == nil:
+			ui.Text(c, a.T("Connecting to %s…", string(session.config.Engine))).Padding(12)
+		case session != nil:
+			a.databaseSessionView(c, session, wide)
+		case workspace.draft != nil:
+			a.databaseEditor(c, mobile)
+		default:
+			a.databaseConnectionsView(c)
+		}
+	})
+}
+
+func (a *App) databaseConnectionsView(c *ui.Context) {
+	workspace := &a.database
+	ui.Scroll(c).Fill().MinHeight(0).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(12).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).Children(func() {
+				if ui.PrimaryButton(c, a.T("Add database")).Grow(1).MinWidth(0).Height(44).Disabled(workspace.picking || workspace.loadError != nil).Clicked() {
+					workspace.draft = &domain.DatabaseConnection{Engine: domain.PostgreSQL, TLS: true}
+					workspace.notice = i18n.Message{}
+				}
+				if ui.Button(c, a.T("Open SQLite file")).Grow(1).MinWidth(0).Height(44).Disabled(workspace.picking).Clicked() {
+					a.chooseDatabaseFile()
+				}
+			})
+			if workspace.loadError != nil {
+				ui.Text(c, a.T("Could not load database connections: %s", workspace.loadError)).TextColor(c.Theme().Danger)
+				return
+			}
+			if len(workspace.connections) == 0 {
+				ui.Text(c, a.T("No database connections saved.")).TextColor(c.Theme().TextMuted)
+			}
+			for _, config := range workspace.connections {
+				ui.Column(c.Key(config.ID)).FillWidth().Padding(12).Gap(6).Radius(8).Background(c.Theme().Surface).Children(func() {
+					ui.Text(c, config.Name).Bold().SingleLine()
+					location := config.Address() + " / " + config.Database
+					if config.Engine == domain.SQLite {
+						location = config.File
+					}
+					ui.Text(c, string(config.Engine)+" · "+location).SingleLine().TextColor(c.Theme().TextMuted)
+					ui.Row(c).Gap(6).Children(func() {
+						if workspace.deleteID == config.ID {
+							if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
+								workspace.deleteID = ""
+							}
+							if ui.Button(c, a.T("Confirm deletion")).Height(44).Clicked() {
+								updated := slices.DeleteFunc(slices.Clone(workspace.connections), func(saved domain.DatabaseConnection) bool { return saved.ID == config.ID })
+								if a.saveDatabaseConnections(updated) {
+									workspace.deleteID = ""
+								}
+							}
+							return
+						}
+						if ui.PrimaryButton(c, a.T("Connect")).Height(44).Disabled(workspace.picking).Clicked() {
+							a.connectDatabase(config, "")
+						}
+						if ui.Button(c, a.T("Edit")).Height(44).Disabled(workspace.picking).Clicked() {
+							workspace.draft = &config
+							workspace.notice = i18n.Message{}
+						}
+						if ui.Button(c, a.T("Delete")).Height(44).Clicked() {
+							workspace.deleteID = config.ID
+						}
+					})
+				})
+			}
+		})
+	})
+}
+
+func (a *App) databaseEditor(c *ui.Context, mobile bool) {
+	workspace, draft := &a.database, a.database.draft
+	ui.Scroll(c.Key("database-editor")).Fill().MinHeight(0).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(620).Gap(8).Padding(12).Children(func() {
+			field := func(value *string, label, hint string, secret bool) {
+				ui.Column(c.Key(label)).FillWidth().Gap(4).Children(func() {
+					ui.Text(c, a.T(label)).FontSize(12)
+					input := ui.TextInput(c, value).Label(a.T(label)).Placeholder(hint).FillWidth().Height(44)
+					if secret {
+						input.Password()
+					}
+				})
+			}
+			engines := []string{string(domain.PostgreSQL), string(domain.MySQL), string(domain.MariaDB)}
+			if !mobile || draft.Engine == domain.SQLite {
+				engines = append(engines, string(domain.SQLite))
+			}
+			engine := string(draft.Engine)
+			ui.Text(c, a.T("Database engine")).FontSize(12)
+			if ui.Select(c, &engine, engines).Label(a.T("Database engine")).Height(44).FillWidth().Changed() {
+				*draft = domain.DatabaseConnection{ID: draft.ID, Name: draft.Name, Engine: domain.DatabaseEngine(engine), TLS: true}
+			}
+			field(&draft.Name, "Name", "", false)
+			if draft.Engine == domain.SQLite {
+				if !mobile && ui.Button(c, a.T("Choose SQLite file")).Height(44).Disabled(workspace.picking).Clicked() {
+					a.chooseDatabaseFile()
+				}
+				ui.Text(c, draft.File).FontSize(12).SingleLine()
+			} else {
+				field(&draft.Host, "Database server", "db.example.com", false)
+				field(&draft.Port, "Database port", draft.Engine.DefaultPort(), false)
+				field(&draft.Database, "Database name", "", false)
+				field(&draft.Username, "Username", "", false)
+				field(&draft.Password, "Password", "", true)
+				ui.Checkbox(c, &draft.TLS, a.T("Use TLS and verify the server"))
+				a.databaseJumpHost(c, draft)
+				ui.Text(c, a.T("Use a database account with read-only permissions.")).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
+					workspace.draft = nil
+					workspace.notice = i18n.Message{}
+				}
+				if ui.PrimaryButton(c, a.T("Save")).Height(44).Disabled(workspace.picking).Clicked() && workspace.draft != nil {
+					a.saveDatabaseDraft()
+				}
+			})
+		})
+	})
+}
+
+func (a *App) databaseJumpHost(c *ui.Context, config *domain.DatabaseConnection) {
+	labels, ids := []string{a.T("Direct connection")}, []string{""}
+	selected := labels[0]
+	for _, host := range a.Hosts {
+		if domain.NormalizeHost(host).Protocol != domain.ProtocolSSH {
+			continue
+		}
+		label := host.Label + " · " + host.Address()
+		if slices.Contains(labels, label) {
+			label += " [" + host.ID + "]"
+		}
+		labels, ids = append(labels, label), append(ids, host.ID)
+		if host.ID == config.JumpHostID {
+			selected = label
+		}
+	}
+	if !slices.Contains(ids, config.JumpHostID) {
+		selected = a.T("Unavailable jump host")
+		labels, ids = append(labels, selected), append(ids, config.JumpHostID)
+	}
+	ui.Text(c, a.T("Jump host")).FontSize(12)
+	if ui.Select(c, &selected, labels).Label(a.T("Jump host")).Height(44).FillWidth().Changed() {
+		if i := slices.Index(labels, selected); i >= 0 {
+			config.JumpHostID = ids[i]
+		}
+	}
+}
+
+func (a *App) databaseSessionView(c *ui.Context, session *databaseSession, wide bool) {
+	busy := session.operation != nil
+	ui.Row(c).Gap(8).FillWidth().Padding(6, 12).AlignItems(ui.Center).Children(func() {
+		if ui.Button(c, a.T("Tables and views")).MinWidth(0).Height(40).Disabled(busy || !session.console && !session.browse).Clicked() {
+			session.console, session.browse, session.schema = false, false, false
+			session.setResult(session.browseResult)
+		}
+		if ui.Button(c, a.T("SQL query")).MinWidth(0).Height(40).Disabled(busy || session.console).Clicked() {
+			session.console, session.schema = true, false
+			session.setResult(session.queryResult)
+		}
+		if wide {
+			ui.Text(c, a.T("Read only")).Grow(1).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+		}
+	})
+	if busy {
+		ui.Text(c, a.T("Waiting for database…")).Padding(4, 12).FontSize(12).TextColor(c.Theme().TextMuted)
+	}
+	if !session.notice.Empty() {
+		text := ui.Text(c, session.notice.Text(a.Locale())).Padding(4, 12).FontSize(12)
+		if session.failed {
+			text.TextColor(c.Theme().Danger)
+		}
+	}
+	if !wide && !session.console && !session.browse {
+		a.databaseObjectList(c, session)
+		return
+	}
+	ui.Row(c).Grow(1).MinHeight(0).FillWidth().AlignItems(ui.Stretch).Children(func() {
+		if wide {
+			ui.Column(c).Width(220).Shrink(0).MinHeight(0).Background(c.Theme().Surface).Children(func() { a.databaseObjectList(c, session) })
+			ui.Divider(c).Width(1).FillHeight()
+		}
+		ui.Column(c).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Children(func() {
+			switch {
+			case session.console:
+				a.databaseConsole(c, session)
+			case session.object != nil && session.browse:
+				a.databaseBrowser(c, session)
+			default:
+				ui.Text(c, a.T("Choose a table or view.")).Padding(12).TextColor(c.Theme().TextMuted)
+			}
+		})
+	})
+}
+
+func (a *App) databaseObjectList(c *ui.Context, session *databaseSession) {
+	ui.Row(c).FillWidth().Gap(6).Padding(8).Children(func() {
+		ui.TextInput(c, &session.objectSearch).Label(a.T("Search tables and views")).Placeholder(a.T("Search tables and views")).Grow(1).MinWidth(0).Height(40)
+		if ui.Button(c, "↻").Label(a.T("Refresh")).Height(40).Disabled(session.operation != nil).Clicked() {
+			a.refreshDatabaseObjects(session)
+		}
+	})
+	if session.moreObjects {
+		ui.Text(c, a.T("Showing the first %d database objects.", 2000)).FontSize(12).Padding(6)
+	}
+	search := strings.ToLower(strings.TrimSpace(session.objectSearch))
+	items := session.objects
+	if search != "" {
+		items = nil
+		for _, object := range session.objects {
+			if strings.Contains(strings.ToLower(object.DisplayName()), search) {
+				items = append(items, object)
+			}
+		}
+	}
+	if len(items) == 0 {
+		ui.Text(c, a.T("No matching tables or views.")).Padding(8).TextColor(c.Theme().TextMuted)
+		return
+	}
+	table := ui.Table(c, nil, []ui.TableColumn{{Title: a.T("Tables and views")}}, len(items), func(row, col int) {
+		object := items[row]
+		button := ui.ButtonBase(c.Key(object)).Label(object.DisplayName()).Height(40).FillWidth().MinWidth(0).Justify(ui.Start).Padding(4, 8).Disabled(session.operation != nil)
+		if session.object != nil && *session.object == object && session.browse && !session.console {
+			button.Background(c.Theme().SurfaceHover)
+		}
+		button.Children(func() {
+			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+				icon := iconDatabase
+				if object.View {
+					icon = iconFile
+				}
+				ui.Icon(c, icon).FontSize(13)
+				ui.Text(c, object.DisplayName()).SingleLine().MinWidth(0).Tooltip(object.DisplayName())
+			})
+		})
+		if button.Clicked() {
+			a.databaseObject(session, object)
+		}
+	})
+	table.Grow(1).FillWidth().MinHeight(0)
+}
+
+func (a *App) databaseBrowser(c *ui.Context, session *databaseSession) {
+	busy := session.operation != nil
+	ui.Row(c).Padding(6, 12).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
+		name := session.object.DisplayName()
+		ui.Text(c, name).Bold().SingleLine().Grow(1).MinWidth(0).Tooltip(name)
+		label := "Table structure"
+		if session.schema {
+			label = "Table data"
+		}
+		if ui.Button(c, a.T(label)).Height(40).Clicked() {
+			session.schema = !session.schema
+		}
+	})
+	if session.schema {
+		cols := []ui.TableColumn{{Title: a.T("Column"), Width: 128}, {Title: a.T("Data type"), Width: 116}, {Title: a.T("Nullable"), Width: 85}, {Title: a.T("Primary key"), Width: 100}}
+		ui.Table(c, nil, cols, len(session.columns), func(row, col int) {
+			field := session.columns[row]
+			value := []string{field.Name, field.Type, a.databaseYesNo(field.Nullable), a.databaseYesNo(field.PrimaryKey)}[col]
+			ui.Text(c, value).SingleLine().Tooltip(value)
+		}).Grow(1).FillWidth().MinHeight(0)
+		return
+	}
+	fields := make([]string, len(session.columns))
+	for i, field := range session.columns {
+		fields[i] = field.Name
+	}
+	ui.Row(c).Padding(4, 12).Gap(6).FillWidth().AlignItems(ui.Center).Children(func() {
+		if session.filter.Column == "" && len(fields) > 0 {
+			session.filter.Column = fields[0]
+		}
+		ui.Select(c, &session.filter.Column, fields).Label(a.T("Filter column")).Width(112).MinWidth(0).Height(40)
+		filter := ui.TextInput(c, &session.filter.Contains).Label(a.T("Contains")).Placeholder(a.T("Contains")).Grow(1).MinWidth(0).Height(40)
+		if (ui.Button(c, a.T("Filter")).Height(40).Disabled(busy).Clicked() || filter.Submitted()) && !busy {
+			a.databasePage(session, 0, session.filter, true)
+		}
+	})
+	ui.Row(c).Padding(4, 12).Gap(6).FillWidth().AlignItems(ui.Center).Children(func() {
+		if ui.Button(c, a.T("Previous")).Height(40).Disabled(busy || len(session.previousOffsets) == 0).Clicked() {
+			a.databasePage(session, session.previousOffsets[len(session.previousOffsets)-1], session.appliedFilter, false)
+		}
+		if ui.Button(c, a.T("Next")).Height(40).Disabled(busy || !session.result.More || len(session.result.Rows) == 0).Clicked() {
+			a.databasePage(session, session.offset+len(session.result.Rows), session.appliedFilter, false)
+		}
+		if len(session.result.Rows) > 0 {
+			ui.Text(c, a.T("Rows %d–%d", session.offset+1, session.offset+len(session.result.Rows))).FontSize(12).Grow(1).MinWidth(0).SingleLine()
+		}
+	})
+	a.databaseResult(c, session)
+}
+
+func (a *App) databaseYesNo(value bool) string {
+	if value {
+		return a.T("Yes")
+	}
+	return a.T("No")
+}
+
+func (a *App) databaseConsole(c *ui.Context, session *databaseSession) {
+	ui.Row(c).Gap(8).Padding(4, 12).FillWidth().AlignItems(ui.Center).Children(func() {
+		if ui.PrimaryButton(c, a.T("Run query")).Height(40).Disabled(session.operation != nil).Clicked() {
+			a.databaseQuery(session)
+		}
+		ui.Text(c, a.T("One read-only SELECT per run.")).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine()
+	})
+	editor.View(c.Key("database-sql"), &session.sql).Label(a.T("SQL query")).Height(112).MinHeight(60).FillWidth()
+	ui.Divider(c)
+	a.databaseResult(c, session)
+}
+
+func (a *App) databaseResult(c *ui.Context, session *databaseSession) {
+	result := session.result
+	if len(result.Columns) == 0 {
+		return
+	}
+	if session.details && session.row >= 0 && session.row < len(result.Rows) {
+		a.databaseRowDetails(c, session)
+		return
+	}
+	if session.chart {
+		a.databaseChartView(c, session)
+		return
+	}
+	if len(result.Rows) > 0 {
+		ui.Row(c).Gap(6).Padding(4, 12).FillWidth().Children(func() {
+			if ui.Button(c, a.T("Row details")).Height(40).MinWidth(0).Disabled(session.row < 0 || session.row >= len(result.Rows)).Clicked() {
+				session.details = true
+			}
+			if ui.Button(c, a.T("Chart")).Height(40).MinWidth(0).Clicked() {
+				session.chart = true
+			}
+			if ui.Button(c, a.T("Export CSV")).Height(40).MinWidth(0).Disabled(session.exporting).Clicked() {
+				a.exportDatabaseCSV(session)
+			}
+		})
+	}
+	if result.Truncated || session.console && result.More {
+		ui.Text(c, a.T("Some result data reached the display limit.")).Padding(4, 12).FontSize(12).TextColor(c.Theme().TextMuted)
+	}
+	if len(result.Rows) == 0 {
+		ui.Text(c, a.T("No rows returned.")).Padding(8, 12)
+	}
+	columns := make([]ui.TableColumn, len(result.Columns))
+	for i, name := range result.Columns {
+		columns[i] = ui.TableColumn{ID: strconv.Itoa(i), Title: name, Width: 140, MinWidth: 56}
+	}
+	grid := ui.Table(c.Key("database-results"), &session.grid, columns, len(result.Rows), func(row, col int) {
+		cell := result.Rows[row][col]
+		label := a.databaseCellText(cell)
+		text := ui.Text(c, label).Font("monospace").FontSize(12).SingleLine()
+		if cell.Null || cell.Binary {
+			text.TextColor(c.Theme().TextMuted)
+		}
+	}).Label(a.T("Query results")).Grow(1).FillWidth().MinHeight(0)
+	if grid.Submitted() && session.row >= 0 && session.row < len(result.Rows) {
+		session.details = true
+	}
+}
+
+func (a *App) databaseRowDetails(c *ui.Context, session *databaseSession) {
+	if ui.Button(c, a.T("Back to results")).Height(40).Margin(4, 12).Clicked() {
+		session.details = false
+	}
+	result := session.result
+	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+		ui.Column(c).Gap(6).Padding(12).FillWidth().Children(func() {
+			for i, cell := range result.Rows[session.row] {
+				ui.Column(c.Key(i)).FillWidth().Padding(8).Gap(3).Radius(6).Background(c.Theme().Surface).Children(func() {
+					ui.Text(c, result.Columns[i]).FontSize(12).Bold()
+					ui.Text(c, a.databaseCellText(cell)).Font("monospace").FillWidth()
+				})
+			}
+		})
+	})
+}
+
+func (a *App) databaseCellText(cell database.Cell) string {
+	switch {
+	case cell.Null:
+		return "NULL"
+	case cell.Binary:
+		return a.T("Binary · %s bytes", cell.Text)
+	case cell.Truncated:
+		return cell.Text + "…"
+	default:
+		return cell.Text
+	}
+}

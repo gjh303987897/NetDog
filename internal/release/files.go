@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"fmt"
 	"io"
 	"io/fs"
@@ -77,7 +78,7 @@ func writeFile(path, content string, mode fs.FileMode) error {
 
 // archive keeps executable bits and macOS framework symlinks when built on
 // Linux. Zip is used for Windows, tar.gz for macOS app bundles.
-func archive(src, dst string, zipFormat bool) (err error) {
+func archive(ctx context.Context, src, dst string, zipFormat bool) (err error) {
 	out, err := os.Create(dst)
 	if err != nil {
 		return err
@@ -112,6 +113,9 @@ func archive(src, dst string, zipFormat bool) (err error) {
 	}
 	return filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || path == src {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		info, err := entry.Info()
@@ -169,7 +173,21 @@ func archive(src, dst string, zipFormat bool) (err error) {
 			return err
 		}
 		defer f.Close()
-		_, err = io.Copy(w, f)
+		_, err = io.Copy(w, archiveReader{ctx, f})
 		return err
 	})
+}
+
+// archiveReader gives a long compression operation a cancellation point at
+// each read, including when the current artifact is a single large file.
+type archiveReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r archiveReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
 }

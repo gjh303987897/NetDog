@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"netcatty/internal/buildguard"
 	"netcatty/internal/maintenance"
 )
 
@@ -57,6 +58,8 @@ type artifact struct {
 }
 
 type builder struct {
+	limits    buildguard.Limits
+	buildTemp string
 	opts      Options
 	cfg       config
 	targets   []target
@@ -80,6 +83,7 @@ func Build(ctx context.Context, opts Options, log io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(log, "Netcatty %s → %s\n", b.cfg.Version, filepath.Join(b.opts.Out, b.cfg.Version))
+	fmt.Fprintf(log, "Build targets run in sequence. Go jobs: %d. Time limit: %s.\n", b.limits.Jobs, b.limits.Timeout)
 	for _, t := range b.targets {
 		formats := "zip"
 		if t.OS == "darwin" {
@@ -92,6 +96,11 @@ func Build(ctx context.Context, opts Options, log io.Writer) error {
 	if opts.DryRun {
 		return nil
 	}
+	ctx, finish, err := b.limits.Start(ctx, b.root)
+	if err != nil {
+		return err
+	}
+	defer finish()
 	if err := b.preflight(); err != nil {
 		return err
 	}
@@ -103,6 +112,11 @@ func Build(ctx context.Context, opts Options, log io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(b.work)
+	b.buildTemp, err = buildguard.Temp(b.root)
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(b.buildTemp)
 	b.source, b.stage = filepath.Join(b.work, "source"), filepath.Join(b.work, "artifacts")
 	if err := b.snapshot(); err != nil {
 		return err
@@ -121,21 +135,30 @@ func Build(ctx context.Context, opts Options, log io.Writer) error {
 		return fmt.Errorf("expected a released MyGo dependency, got %q", mygoVersion)
 	}
 	packages := filepath.Join(b.work, "packages")
-	args := []string{"run", "github.com/egoist/mygo/cmd/mygo@" + mygoVersion, "build",
-		"-platform", joinTargets(b.targets), "-o", packages,
-		"-skip-dmg", "-skip-notarize", "-skip-installer", "-sign", "-"}
-	if err := b.run(ctx, b.source, nil, "go", args...); err != nil {
-		return err
-	}
-	for _, t := range b.targets {
-		if err := ctx.Err(); err != nil {
+	for i, t := range b.targets {
+		if err := buildguard.Result(ctx, nil); err != nil {
 			return err
 		}
-		if err := b.packageTarget(ctx, t, filepath.Join(packages, t.dir())); err != nil {
-			return fmt.Errorf("package %s: %w", t, err)
+		fmt.Fprintf(log, "\n[%d/%d] Building %s\n", i+1, len(b.targets), t)
+		args := []string{"run", "github.com/egoist/mygo/cmd/mygo@" + mygoVersion, "build",
+			"-platform", t.String(), "-o", packages,
+			"-skip-dmg", "-skip-notarize", "-skip-installer", "-sign", "-"}
+		if err := b.run(ctx, b.source, nil, "go", args...); err != nil {
+			return fmt.Errorf("build %s: %w", t, err)
+		}
+		fmt.Fprintf(log, "[%d/%d] Packaging %s\n", i+1, len(b.targets), t)
+		packageDir := filepath.Join(packages, t.dir())
+		if err := b.packageTarget(ctx, t, packageDir); err != nil {
+			return fmt.Errorf("package %s: %w", t, buildguard.Result(ctx, err))
+		}
+		if err := os.RemoveAll(packageDir); err != nil {
+			return err
 		}
 	}
 	if err := b.writeManifest(); err != nil {
+		return err
+	}
+	if err := buildguard.Result(ctx, nil); err != nil {
 		return err
 	}
 	final := filepath.Join(b.opts.Out, b.cfg.Version)
@@ -158,7 +181,11 @@ func plan(opts Options, log io.Writer) (*builder, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &builder{opts: opts, root: root, log: log}
+	limits, err := buildguard.FromEnv()
+	if err != nil {
+		return nil, err
+	}
+	b := &builder{opts: opts, root: root, log: log, limits: limits}
 	if err := json.Unmarshal(raw, &b.cfg); err != nil {
 		return nil, err
 	}
@@ -300,14 +327,6 @@ func (b *builder) snapshot() error {
 	return os.WriteFile(filepath.Join(b.source, "mygo.json"), append(data, '\n'), 0o644)
 }
 
-func joinTargets(targets []target) string {
-	values := make([]string, len(targets))
-	for i, t := range targets {
-		values[i] = t.String()
-	}
-	return strings.Join(values, ",")
-}
-
 func (b *builder) env(extra []string) []string {
 	var env []string
 	overrides := []string{"GOOS", "GOARCH", "GOAMD64", "GOARM64", "CGO_ENABLED", "GOFLAGS", "MYGO_INSPECTOR", "TMPDIR", "TMP", "TEMP"}
@@ -317,27 +336,26 @@ func (b *builder) env(extra []string) []string {
 			env = append(env, value)
 		}
 	}
-	env = append(env, "CGO_ENABLED=0", "GOAMD64=v1", "GOARM64=v8.0", "GOFLAGS=-tags=mygo_nowebview", "MYGO_INSPECTOR=0",
-		"TMPDIR="+b.work, "TMP="+b.work, "TEMP="+b.work)
-	return append(env, extra...)
+	env = append(env, "CGO_ENABLED=0", "GOAMD64=v1", "GOARM64=v8.0", "MYGO_INSPECTOR=0")
+	return b.limits.Env(append(env, extra...), "-tags=mygo_nowebview", b.buildTemp)
 }
 
 func (b *builder) run(ctx context.Context, dir string, env []string, tool string, args ...string) error {
 	fmt.Fprintf(b.log, "\n> %s %s\n", filepath.Base(tool), strings.Join(args, " "))
-	cmd := exec.CommandContext(ctx, tool, args...)
+	cmd := buildguard.Command(ctx, tool, args...)
 	cmd.Dir, cmd.Env = dir, b.env(env)
 	cmd.Stdout, cmd.Stderr = b.log, b.log
-	if err := cmd.Run(); err != nil {
+	if err := buildguard.Result(ctx, cmd.Run()); err != nil {
 		return fmt.Errorf("%s: %w", tool, err)
 	}
 	return nil
 }
 
 func (b *builder) output(ctx context.Context, dir, tool string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, tool, args...)
+	cmd := buildguard.Command(ctx, tool, args...)
 	cmd.Dir, cmd.Env = dir, b.env(nil)
 	output, err := cmd.CombinedOutput()
-	if err != nil {
+	if err := buildguard.Result(ctx, err); err != nil {
 		return nil, fmt.Errorf("%s: %w\n%s", tool, err, output)
 	}
 	return output, nil

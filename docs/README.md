@@ -19,6 +19,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [SSH jump hosts and multi-hop connections](features/ssh-jump-hosts.md)
 - [Built-in terminal file manager with native code, JSON, log, table, archive, Markdown and image previews](features/file-manager.md)
 - [WebDAV, SMB, and S3 storage connections](features/storage-connections.md)
+- [PostgreSQL, MySQL, MariaDB and SQLite database workspace](features/databases.md)
 - [Custom keyboard shortcuts, directional splits, pane navigation and animated swaps](features/keyboard-shortcuts.md)
 - [Importing SSH key files and encrypted private keys](features/ssh-key-files.md)
 - [Native system monitoring across local and SSH targets](features/system-monitor.md)
@@ -36,23 +37,23 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 Run from the repository root:
 
 ```sh
-go run -tags mygo_nowebview .
+go run -p=1 -tags mygo_nowebview .
 ```
 
 Check and build:
 
 ```sh
-go run ./cmd/netcatty-maint check-native
-go test ./...
-go test -race ./...
-go vet ./...
+go run -p=1 ./cmd/netcatty-maint check-native
+go test -p=1 ./...
+go test -p=1 -race ./...
+go vet -p=1 ./...
 gofmt -l .
-go build -tags mygo_nowebview -o netcatty-native .
+go build -p=1 -tags mygo_nowebview -o netcatty-native .
 ```
 
 `gofmt -l .` must produce no output. Packaging uses
-`go run ./cmd/netcatty-maint package` with the pinned MyGo CLI installed, or
-`go run ./cmd/netcatty-build` for local cross-platform distribution packages.
+`go run -p=1 ./cmd/netcatty-maint package` with the pinned MyGo CLI installed, or
+`go run -p=1 ./cmd/netcatty-build` for local cross-platform distribution packages.
 GitHub Actions workflows have been removed; run checks locally.
 
 ## Assets and historical records

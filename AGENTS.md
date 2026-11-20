@@ -124,35 +124,38 @@ Use the Go version in `go.mod` and the MyGo version pinned there. No npm install
 frontend dev server or JavaScript build step is needed.
 
 ```sh
-go run -tags mygo_nowebview .
+go run -p=1 -tags mygo_nowebview .
 ```
 
 Run repository checks directly:
 
 ```sh
-go run ./cmd/netcatty-maint check-native
-go test ./...
-go test -race ./...
-go vet ./...
+go run -p=1 ./cmd/netcatty-maint check-native
+go test -p=1 ./...
+go test -p=1 -race ./...
+go vet -p=1 ./...
 gofmt -l .
-go build -tags mygo_nowebview -o netcatty-native .
+go build -p=1 -tags mygo_nowebview -o netcatty-native .
 ```
 
 - `gofmt -l .` must produce no output; use `gofmt -w` on changed Go files.
 - Use `ui.NewTester` for interactions.
 - Snapshot outputs live in `internal/app/testdata/`.
 - After changing default plugin sources or the guest SDK, regenerate embedded
-  modules with `go run ./cmd/netcatty-plugin build-defaults`. Run
-  `go run ./cmd/netcatty-plugin build-defaults -check` to verify freshness.
+  modules with `go run -p=1 ./cmd/netcatty-plugin build-defaults`. Run
+  `go run -p=1 ./cmd/netcatty-plugin build-defaults -check` to verify freshness.
   Main application code must not import plugin implementations directly.
 - Domain and store tests are mandatory for state changes.
 - Install the MyGo CLI at the version pinned in `go.mod`, then package with
-  `go run ./cmd/netcatty-maint package`. Keep `linux.webview: false` in
+  `go run -p=1 ./cmd/netcatty-maint package`. Keep `linux.webview: false` in
   `mygo.json` and build with `mygo_nowebview`.
 - Local cross-platform archives, AppImage and Flatpak use
-  `go run ./cmd/netcatty-build`; see `docs/features/local-cross-build.md`.
+  `go run -p=1 ./cmd/netcatty-build`; see `docs/features/local-cross-build.md`.
 - Build and package mobile targets from `main` with the same pinned MyGo CLI.
   See `docs/features/android.md` and `docs/features/ios.md` for platform tools.
+- Run broad tests and cross builds one command at a time. On machines with a
+  RAM-backed temporary directory, set `TMPDIR` and `GOTMPDIR` to a directory on
+  disk before invoking Go. Local packaging commands apply their own limits.
 - GitHub Actions workflows have been removed. Do not assume automated checks or
   releases exist; run local checks and report the actual validation performed.
 

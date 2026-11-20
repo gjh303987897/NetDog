@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -49,7 +50,7 @@ func (b *builder) packageTarget(ctx context.Context, t target, src string) error
 		return err
 	}
 	file := filepath.Join(b.stage, name+ext)
-	if err := archive(payload, file, t.OS == "windows"); err != nil {
+	if err := archive(ctx, payload, file, t.OS == "windows"); err != nil {
 		return err
 	}
 	return b.record(t, format, file)
@@ -105,7 +106,7 @@ exec "$appdir/usr/lib/netcatty/netcatty" "$@"
 	}
 	// A host appimagetool can package either architecture without executing the
 	// target binary. --runtime-file also supports fully offline packaging.
-	args := []string{"--no-appstream", "--comp", "zstd", "--mksquashfs-opt", "-processors", "--mksquashfs-opt", "2"}
+	args := []string{"--no-appstream", "--comp", "zstd", "--mksquashfs-opt", "-processors", "--mksquashfs-opt", strconv.Itoa(b.limits.Jobs)}
 	if b.opts.AppImageRuntimeDir != "" {
 		args = append(args, "--runtime-file", filepath.Join(b.opts.AppImageRuntimeDir, "runtime-"+t.linuxArch()))
 	}

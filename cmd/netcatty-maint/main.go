@@ -2,13 +2,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"strings"
 
+	"netcatty/internal/buildguard"
 	"netcatty/internal/maintenance"
 )
 
@@ -39,15 +39,25 @@ func run(args []string) error {
 		if err := maintenance.CheckNative("."); err != nil {
 			return err
 		}
-		command := exec.Command("mygo", append([]string{"build"}, args[1:]...)...)
-		for _, value := range os.Environ() {
-			if !strings.HasPrefix(strings.ToUpper(value), "GOFLAGS=") {
-				command.Env = append(command.Env, value)
-			}
+		limits, err := buildguard.FromEnv()
+		if err != nil {
+			return err
 		}
-		command.Env = append(command.Env, "GOFLAGS="+maintenance.NativeGoFlags(os.Getenv("GOFLAGS")))
-		command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
-		return command.Run()
+		ctx, finish, err := limits.Start(context.Background(), ".")
+		if err != nil {
+			return err
+		}
+		defer finish()
+		work, err := buildguard.Temp(".")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(work)
+		fmt.Printf("Packaging with %d Go jobs and a %s time limit.\n", limits.Jobs, limits.Timeout)
+		command := buildguard.Command(ctx, "mygo", append([]string{"build"}, args[1:]...)...)
+		command.Env = limits.Env(os.Environ(), maintenance.NativeGoFlags(os.Getenv("GOFLAGS")), work)
+		command.Stdout, command.Stderr = os.Stdout, os.Stderr
+		return buildguard.Result(ctx, command.Run())
 	case "issue-format", "spam-comment":
 		path := os.Getenv("GITHUB_EVENT_PATH")
 		file, err := os.Open(path)

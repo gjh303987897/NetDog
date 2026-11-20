@@ -144,6 +144,8 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 	switch a.Section {
 	case SectionStorage:
 		a.storageView(c, false)
+	case SectionDatabase:
+		a.databaseView(c, false)
 	case SectionSettings:
 		a.settingsPage(c, colors)
 	case SectionKeychain:
@@ -713,6 +715,7 @@ func (a *App) sidebarNavigation(c *ui.Context, colors theme.Palette) {
 				ui.Badge(c, fmt.Sprint(len(a.Hosts)))
 			})
 			ui.SidebarItem(c, string(SectionStorage), iconFolderClosed, a.T("Storage"))
+			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases"))
 			ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
 			ui.SidebarItem(c, string(SectionSnippets), iconSnippets, a.T("Snippets"))
 			ui.SidebarItem(c, string(SectionPorts), iconPorts, a.T("Port Forwarding"))
@@ -1412,6 +1415,8 @@ func sectionTitle(section Section) string {
 		return "Known Hosts"
 	case SectionStorage:
 		return "Storage"
+	case SectionDatabase:
+		return "Databases"
 	case SectionSettings:
 		return "Settings"
 	case SectionPlugins:
@@ -1423,7 +1428,7 @@ func sectionTitle(section Section) string {
 
 func parseSection(value string) Section {
 	switch Section(value) {
-	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionStorage:
+	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionStorage, SectionDatabase:
 		return Section(value)
 	default:
 		return SectionHosts

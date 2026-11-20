@@ -26,20 +26,20 @@ the terminal plugin needs glibc 2.28+ and downloads `libghostty-vt` on first use
 ```bash
 git clone https://github.com/binaricat/Netcatty.git
 cd Netcatty
-go run -tags mygo_nowebview .
+go run -p=1 -tags mygo_nowebview .
 ```
 
 ## Build, Format and Test
 
 ```bash
-go run ./cmd/netcatty-maint check-native
-go build -tags mygo_nowebview -o netcatty-native .
+go run -p=1 ./cmd/netcatty-maint check-native
+go build -p=1 -tags mygo_nowebview -o netcatty-native .
 gofmt -l .
-go test ./...
-go test -race ./...
-go vet ./...
-go install github.com/egoist/mygo/cmd/mygo@v0.10.0
-go run ./cmd/netcatty-maint package
+go test -p=1 ./...
+go test -p=1 -race ./...
+go vet -p=1 ./...
+go install -p=1 github.com/egoist/mygo/cmd/mygo@v0.10.0
+go run -p=1 ./cmd/netcatty-maint package
 ```
 
 `gofmt -l .` must produce no output; format changed Go files with `gofmt -w`.
@@ -50,7 +50,7 @@ The packaging command enforces `mygo_nowebview`; `mygo.json` sets
 `linux.webview: false` to avoid a WebKitGTK runtime dependency.
 
 For Windows/macOS archives and Linux AppImage/Flatpak, run
-`go run ./cmd/netcatty-build`; see [local cross-builds](docs/features/local-cross-build.md).
+`go run -p=1 ./cmd/netcatty-build`; see [local cross-builds](docs/features/local-cross-build.md).
 GitHub Actions workflows have been removed; checks and packaging run locally.
 
 ## Plugin Requirements
@@ -68,8 +68,8 @@ and manifests from
 SDK, regenerate and check those assets:
 
 ```sh
-go run ./cmd/netcatty-plugin build-defaults
-go run ./cmd/netcatty-plugin build-defaults -check
+go run -p=1 ./cmd/netcatty-plugin build-defaults
+go run -p=1 ./cmd/netcatty-plugin build-defaults -check
 ```
 
 Commit the generated assets with the source change. Native checks and tests reject

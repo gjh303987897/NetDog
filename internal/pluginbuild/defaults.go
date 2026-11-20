@@ -12,12 +12,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 
+	"netcatty/internal/buildguard"
 	"netcatty/internal/domain"
 )
 
@@ -109,7 +109,16 @@ func Build(ctx context.Context, root string, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	work, err := os.MkdirTemp("", "netcatty-default-wasm-")
+	limits, err := buildguard.FromEnv()
+	if err != nil {
+		return err
+	}
+	ctx, finish, err := limits.Start(ctx, root)
+	if err != nil {
+		return err
+	}
+	defer finish()
+	work, err := buildguard.Temp(root)
 	if err != nil {
 		return err
 	}
@@ -121,7 +130,7 @@ func Build(ctx context.Context, root string, log io.Writer) error {
 	var artifacts []artifact
 	for _, name := range names {
 		filename := filepath.Join(work, name+".wasm")
-		cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-buildvcs=false",
+		cmd := buildguard.Command(ctx, "go", "build", "-trimpath", "-buildvcs=false",
 			"-buildmode=c-shared", "-ldflags=-s -w", "-o", filename, "./plugins/"+name+"/guest")
 		cmd.Dir = root
 		for _, entry := range os.Environ() {
@@ -132,9 +141,9 @@ func Build(ctx context.Context, root string, log io.Writer) error {
 			}
 			cmd.Env = append(cmd.Env, entry)
 		}
-		cmd.Env = append(cmd.Env, "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0", "GOFLAGS=")
+		cmd.Env = limits.Env(append(cmd.Env, "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0"), "", work)
 		cmd.Stdout, cmd.Stderr = log, log
-		if err := cmd.Run(); err != nil {
+		if err := buildguard.Result(ctx, cmd.Run()); err != nil {
 			return fmt.Errorf("build %s: %w", name, err)
 		}
 		code, err := os.ReadFile(filename)

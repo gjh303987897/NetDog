@@ -3,7 +3,7 @@
 入口由 Go 实现，不需要 Node.js、npm 或 GitHub Actions：
 
 ```sh
-go run ./cmd/netcatty-build
+go run -p=1 ./cmd/netcatty-build
 ```
 
 默认在 Linux 主机上交叉编译以下目标，输出到 `dist/cross/<版本>/`：
@@ -62,38 +62,51 @@ ARM64 构建主机改用同一版本的 `appimagetool-aarch64.AppImage`。
 
 MyGo CLI 自动取自项目依赖中的精确版本，不需要提前安装全局 `mygo` 命令。
 
+## 构建资源限制
+
+Netcatty 的本地跨平台打包、`netcatty-maint package` 和默认 WASM 插件构建共享一把工作目录锁。
+同一工作目录里已有构建时，第二条命令会立即返回。跨平台打包逐个构建和打包目标，默认最多运行一个 Go 编译任务，AppImage 压缩和 Android Gradle 也沿用该并发数。编译临时文件放在仓库所在文件系统的 `.mygo/` 目录。
+
+每次执行默认限时 30 分钟。超时或按 `Ctrl+C` 会停止构建命令和它启动的子进程。可以用 `NETCATTY_BUILD_TIMEOUT` 调整总时间，用 `NETCATTY_BUILD_JOBS` 调整并发。子进程的 Go 运行时内存目标为 768 MiB，由 Go 垃圾回收器管理。
+
+直接调用 `go build`、`go test` 或 `mygo build` 时，可以用环境变量限制这些命令自己的并发。下列示例只执行指定平台并限制启动包装器的 Go 编译并发：
+
+```sh
+GOMAXPROCS=1 NETCATTY_BUILD_TIMEOUT=15m go run -p=1 ./cmd/netcatty-build -targets windows/amd64
+```
+
 ## 常用命令
 
 先查看计划，不执行构建、不要求已安装打包工具：
 
 ```sh
-go run ./cmd/netcatty-build -dry-run
+go run -p=1 ./cmd/netcatty-build -dry-run
 ```
 
 指定版本和输出目录：
 
 ```sh
-go run ./cmd/netcatty-build -version v1.2.3 -out dist/cross
+go run -p=1 ./cmd/netcatty-build -version v1.2.3 -out dist/cross
 ```
 
 只打包 Windows 和 macOS；也可在 Windows/macOS 构建主机上运行：
 
 ```sh
-go run ./cmd/netcatty-build \
+go run -p=1 ./cmd/netcatty-build \
   -targets windows/amd64,windows/arm64,darwin/amd64,darwin/arm64
 ```
 
 只生成 Linux Flatpak，或只生成 AppImage：
 
 ```sh
-go run ./cmd/netcatty-build -targets linux/amd64,linux/arm64 -linux-formats flatpak
-go run ./cmd/netcatty-build -targets linux/amd64,linux/arm64 -linux-formats appimage
+go run -p=1 ./cmd/netcatty-build -targets linux/amd64,linux/arm64 -linux-formats flatpak
+go run -p=1 ./cmd/netcatty-build -targets linux/amd64,linux/arm64 -linux-formats appimage
 ```
 
 指定工具位置：
 
 ```sh
-go run ./cmd/netcatty-build \
+go run -p=1 ./cmd/netcatty-build \
   -appimagetool /path/to/appimagetool \
   -flatpak /usr/bin/flatpak
 ```
@@ -102,7 +115,7 @@ AppImage 工具默认联网获取对应架构的 Type 2 runtime。离线打包�
 `runtime-x86_64` 和 `runtime-aarch64`，并指定：
 
 ```sh
-go run ./cmd/netcatty-build -appimage-runtime-dir /path/to/runtimes
+go run -p=1 ./cmd/netcatty-build -appimage-runtime-dir /path/to/runtimes
 ```
 
 `-flatpak-runtime-version` 可覆盖默认 `org.freedesktop.Platform` 的 `25.08`

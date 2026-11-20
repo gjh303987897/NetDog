@@ -280,6 +280,14 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 	surface.Children(func() {
 		ui.Row(c).FillWidth().Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("Files")).Bold().SingleLine().Grow(1).MinWidth(0)
+			if session, ok := a.session(id); ok && session.Local {
+				if entry, found := pane.session.CurrentEntry(); found {
+					if !entry.Mode.IsDir() && isSQLiteDatabaseFile(entry.Name) &&
+						ui.Button(c, a.T("Open in Databases")).Shrink(0).KeepFocus().Clicked() {
+						a.openLocalDatabaseFile(entry.Path)
+					}
+				}
+			}
 			a.fileManagerPreviewButton(c, id)
 			if ui.ButtonBase(c).Label(a.T("Close file manager")).Tooltip(a.T("Close file manager")).
 				KeepFocus().Size(26, 26).Shrink(0).Radius(5).Children(func() {

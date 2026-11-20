@@ -202,6 +202,15 @@ func (s *Session) Snapshot() State {
 	return copy
 }
 
+// CurrentEntry reads the cursor target from the immutable published state.
+func (s *Session) CurrentEntry() (domain.FileEntry, bool) {
+	state := s.state.Load()
+	if state == nil || state.Busy || state.Cursor < 0 || state.Cursor >= len(state.Entries) {
+		return domain.FileEntry{}, false
+	}
+	return state.Entries[state.Cursor], true
+}
+
 // CurrentPreview returns immutable content without copying directory listings
 // or selection maps on every UI frame.
 func (s *Session) CurrentPreview() *Preview {
