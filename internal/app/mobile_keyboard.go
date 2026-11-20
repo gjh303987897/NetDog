@@ -10,7 +10,7 @@ import (
 )
 
 func (a *App) mobileKeyboardShortcuts(c *ui.Context) {
-	if !a.mobile.apple || a.hostEditor || a.keyEditor || a.sshClose != nil ||
+	if !a.mobile.apple || a.hostEditor || a.keyEditor || a.sshClose != nil || a.sshConfigImport != nil ||
 		a.persistentSSH.draft != nil || a.Section == SectionPersistentSSH || a.mobile.page == mobileSettings {
 		return
 	}

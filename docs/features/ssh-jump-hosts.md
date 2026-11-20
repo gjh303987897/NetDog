@@ -62,7 +62,7 @@ SSH 隧道或网络通道。此功能不会自动在内网端创建常驻隧道�
   保留；旧记录没有该字段时仍直接连接，凭据继续由 Store 加密。
 - 跳转配置目前只用于 SSH 主机，不扩展 Telnet、Serial、Mosh 或 ET 的终端连接。
   Mosh/ET 主机已有的直接 SSH 服务访问（SFTP/转发）继续使用其 SSH 参数。
-- 不读取 `~/.ssh/config`，不自动导入 `ProxyJump`。SSH 终端重连沿用已连接的跳板路由，
+- [导入 OpenSSH 客户端配置](ssh-config-import.md)时，可以把 `ProxyJump` 转为主机库中的跳板机。SSH 终端重连沿用已连接的跳板路由，
   详见[重连与会话恢复](ssh-reconnect.md)。
 
 ## 自动化验证

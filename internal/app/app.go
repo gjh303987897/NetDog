@@ -108,6 +108,7 @@ type App struct {
 	saveErr         error
 	notice          i18n.Message
 	hostEditor      bool
+	sshConfigImport *sshConfigImport
 	editingHost     string
 	hostDraft       domain.Host
 	hostTestStatus  i18n.Message
@@ -1493,6 +1494,7 @@ func (a *App) View(c *ui.Context) {
 	a.language.Store(&language)
 	if a.mobile != nil {
 		a.mobileView(c)
+		a.sshConfigImportView(c)
 		a.sshCloseView(c)
 		a.persistentTaskDialog(c)
 		a.reconcilePersistentSSH()
@@ -1501,6 +1503,7 @@ func (a *App) View(c *ui.Context) {
 	a.windowShortcuts(c)
 	a.reconcileMonitor()
 	a.shell(c)
+	a.sshConfigImportView(c)
 	a.sshCloseView(c)
 	a.persistentTaskDialog(c)
 	a.reconcilePersistentSSH()

@@ -764,6 +764,7 @@ func (a *App) hostList(c *ui.Context) {
 		list.FillHeight()
 	}
 	list.Children(func() {
+		a.sshConfigImportButton(c, false)
 		if len(hosts) == 0 {
 			ui.Column(c).Fill().Center().Padding(24).Children(func() {
 				if len(a.Hosts) == 0 {

@@ -222,6 +222,7 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 			a.Section = SectionPersistentSSH
 		}
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
+		a.sshConfigImportButton(c, true)
 		if !a.notice.Empty() {
 			ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
 		}

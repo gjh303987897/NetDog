@@ -116,7 +116,7 @@ func (a *App) windowShortcuts(c *ui.Context) {
 		a.shortcutError = i18n.Message{}
 	}
 	// The recorder owns every key until it is dismissed.
-	if a.shortcutEdit.Open || a.sshClose != nil || a.persistentSSH.draft != nil {
+	if a.shortcutEdit.Open || a.sshClose != nil || a.sshConfigImport != nil || a.persistentSSH.draft != nil {
 		return
 	}
 	bindings := a.shortcuts()
@@ -133,7 +133,7 @@ func (a *App) windowShortcuts(c *ui.Context) {
 }
 
 func (a *App) terminalShortcuts(c *ui.Context, surface ui.Element) {
-	if a.shortcutEdit.Open || a.sshClose != nil || a.persistentSSH.draft != nil {
+	if a.shortcutEdit.Open || a.sshClose != nil || a.sshConfigImport != nil || a.persistentSSH.draft != nil {
 		return
 	}
 	bindings := a.shortcuts()
