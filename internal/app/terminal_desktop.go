@@ -10,7 +10,6 @@ import (
 
 	"netcatty/internal/domain"
 	externalTransport "netcatty/internal/transport/external"
-	sshTransport "netcatty/internal/transport/ssh"
 )
 
 func desktopTerminalView(c *ui.Context, term desktopTerminal) ui.Element {
@@ -96,7 +95,7 @@ func (a *App) terminalOptions(id string) terminal.Options {
 	}
 }
 
-func (a *App) attachDesktopTerminal(id string, conn io.ReadWriteCloser) {
+func (a *App) attachDesktopTerminal(id string, conn io.ReadWriteCloser) bool {
 	options := a.terminalOptions(id)
 	options.Conn = conn
 	options.OnTitle = func(title string) {
@@ -104,19 +103,18 @@ func (a *App) attachDesktopTerminal(id string, conn io.ReadWriteCloser) {
 	}
 	options.OnExit = func(code int) {
 		a.update(func() {
-			a.setSessionClosed(id, code)
+			if _, ssh := conn.(*sshPTY); !ssh {
+				a.setSessionClosed(id, code)
+			}
 		})
 	}
 	term, err := terminal.New(options)
 	if err != nil {
-		_ = conn.Close()
+		go conn.Close()
 		a.setSessionError(id, err.Error())
-		return
+		return false
 	}
 	a.terminals[id] = term
 	a.watchTerminalExtensions(id, term)
-	if ssh, ok := conn.(*sshTransport.Conn); ok {
-		a.sessionConns[id] = ssh
-	}
-	a.setSessionStatus(id, domain.SessionConnected)
+	return true
 }

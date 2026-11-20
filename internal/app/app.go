@@ -30,15 +30,16 @@ import (
 type Section string
 
 const (
-	SectionHosts      Section = "hosts"
-	SectionKeychain   Section = "keychain"
-	SectionSnippets   Section = "snippets"
-	SectionPorts      Section = "port-forwarding"
-	SectionKnownHosts Section = "known-hosts"
-	SectionPlugins    Section = "plugins"
-	SectionSettings   Section = "settings"
-	SectionStorage    Section = "storage"
-	SectionDatabase   Section = "database"
+	SectionHosts         Section = "hosts"
+	SectionKeychain      Section = "keychain"
+	SectionSnippets      Section = "snippets"
+	SectionPorts         Section = "port-forwarding"
+	SectionKnownHosts    Section = "known-hosts"
+	SectionPlugins       Section = "plugins"
+	SectionSettings      Section = "settings"
+	SectionStorage       Section = "storage"
+	SectionDatabase      Section = "database"
+	SectionPersistentSSH Section = "persistent-ssh"
 )
 
 // App is the native shell state. It lives for the lifetime of the window.
@@ -94,6 +95,9 @@ type App struct {
 	nextSession     atomic.Uint64
 	terminals       map[string]desktopTerminal
 	sessionConns    map[string]*sshTransport.Conn
+	sshSessions     map[string]*sshSession
+	sshClose        *sshCloseDialog
+	persistentSSH   persistentSSHWorkspace
 	themeDark       bool
 	themePlatform   string
 	themeGlass      bool
@@ -174,6 +178,7 @@ func New() *App {
 		windowPlatform:     runtime.GOOS,
 		terminals:          make(map[string]desktopTerminal),
 		sessionConns:       make(map[string]*sshTransport.Conn),
+		sshSessions:        make(map[string]*sshSession),
 		splitTrees:         make(map[string]*domain.Pane),
 		openingPanes:       make(map[string]time.Time),
 		portRuns:           make(map[string]*portRuntime),
@@ -203,6 +208,14 @@ func (a *App) VisibleHosts() []domain.Host {
 
 // OpenHost creates a native terminal session for a host.
 func (a *App) OpenHost(host domain.Host) {
+	a.openHost(host, false)
+}
+
+func (a *App) openHost(host domain.Host, persistent bool) {
+	a.openHostWithTmux(host, persistent, "")
+}
+
+func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
 	host = a.resolveHostCredentials(domain.NormalizeHost(host))
@@ -215,6 +228,12 @@ func (a *App) OpenHost(host domain.Host) {
 		Status: domain.SessionConnecting,
 		Local:  host.Protocol == domain.ProtocolLocal,
 	})
+	if persistent && host.Protocol == domain.ProtocolSSH {
+		if name == "" {
+			name = a.newTmuxSessionName()
+		}
+		session.SSHSessionName = name
+	}
 	a.Sessions = append(a.Sessions, session)
 	a.focusNewPane(id)
 	a.Section = SectionHosts
@@ -253,19 +272,7 @@ func (a *App) startHostSession(id string, host domain.Host) {
 	case domain.ProtocolET:
 		go a.openExternalSession(id, host, domain.ProtocolET)
 	case domain.ProtocolSSH:
-		route, err := a.sshRoute(host)
-		if err != nil {
-			a.setSessionError(id, err.Error())
-			return
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		if a.mobile != nil {
-			a.mobile.connecting[id] = cancel
-		}
-		go func() {
-			defer cancel()
-			a.openRemoteSession(ctx, id, route)
-		}()
+		a.startSSHSession(id, host)
 	default:
 		a.setSessionError(id, a.T("Unsupported protocol: %s", host.Protocol))
 	}
@@ -339,24 +346,6 @@ func (a *App) hostForSession(session domain.Session) (domain.Host, bool) {
 	return domain.Host{}, false
 }
 
-func (a *App) openRemoteSession(ctx context.Context, id string, route []domain.Host) {
-	a.stateMu.Lock()
-	knownHosts := a.knownHostsPath
-	verify := a.Settings.VerifyHostKeys
-	a.stateMu.Unlock()
-	conn, err := sshTransport.DialRouteWithApproval(ctx, route, knownHosts, verify, a.approveHostKey)
-	if err != nil {
-		a.update(func() {
-			if a.mobile != nil {
-				delete(a.mobile.connecting, id)
-			}
-			a.setSessionError(id, err.Error())
-		})
-		return
-	}
-	a.openConnection(id, conn)
-}
-
 func (a *App) openTelnetSession(id string, host domain.Host) {
 	address, err := telnetTransport.Address(host.Hostname, host.Port)
 	if err != nil {
@@ -393,15 +382,13 @@ func (a *App) openConnection(id string, conn interface {
 			return
 		}
 		if a.mobile != nil {
-			if ssh, ok := conn.(*sshTransport.Conn); ok {
-				a.attachMobileTerminal(id, ssh)
-			} else {
-				go conn.Close()
-				a.setSessionError(id, a.T("Mobile devices support SSH connections only."))
-			}
+			go conn.Close()
+			a.setSessionError(id, a.T("Mobile devices support SSH connections only."))
 			return
 		}
-		a.attachDesktopTerminal(id, conn)
+		if a.attachDesktopTerminal(id, conn) {
+			a.setSessionStatus(id, domain.SessionConnected)
+		}
 	})
 }
 
@@ -409,6 +396,8 @@ func (a *App) setSessionStatus(id string, status domain.SessionStatus) {
 	for i := range a.Sessions {
 		if a.Sessions[i].ID == id {
 			a.Sessions[i].Status = status
+			a.Sessions[i].Error = ""
+			a.Sessions[i].ExitCode = nil
 			return
 		}
 	}
@@ -447,10 +436,14 @@ func (a *App) OpenLocalTerminal() {
 
 // CloseSession closes a native terminal and chooses the nearest remaining tab.
 func (a *App) CloseSession(id string) {
-	if !a.inView.Load() {
-		a.stateMu.Lock()
-		defer a.stateMu.Unlock()
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	if !a.confirmSSHClose(id, false) {
+		a.closeSession(id)
 	}
+}
+
+func (a *App) closeSession(id string) {
 	session, found := a.session(id)
 	if !found {
 		return
@@ -501,6 +494,7 @@ func (a *App) CloseSession(id string) {
 
 func (a *App) closeTerminal(id string) {
 	delete(a.openingPanes, id)
+	a.closeSSHSession(id)
 	if a.mobile != nil {
 		a.mobile.close(id)
 	}
@@ -546,6 +540,16 @@ func (a *App) CloseAll() {
 	a.StopBridge()
 	a.disconnectStorage()
 	a.disconnectDatabase()
+	a.stopPersistentSSH()
+	if a.sshClose != nil {
+		if a.sshClose.cancel != nil {
+			a.sshClose.cancel()
+		}
+		a.sshClose = nil
+	}
+	for id := range a.sshSessions {
+		a.closeSSHSession(id)
+	}
 	a.database.pickerVersion++
 	a.database.picking = false
 	for id := range a.fileManagers {
@@ -567,9 +571,6 @@ func (a *App) CloseAll() {
 		if a.mobile.glass != nil {
 			a.mobile.glass.close()
 			a.mobile.glass = nil
-		}
-		for id := range a.mobile.connecting {
-			a.mobile.close(id)
 		}
 		for id := range a.mobile.terminals {
 			a.mobile.close(id)
@@ -1322,11 +1323,13 @@ func (a *App) AttachStore(s *store.Store) error {
 		a.Selected = state.Selected
 		a.Hosts = state.Hosts
 		a.Settings = state.Settings
+		a.persistentSSH.records = state.PersistentSSH
 		a.ApplyLanguage()
 		a.Keys = state.Keys
 		a.Snippets = state.Snippets
 		a.Known = state.Known
 		a.Ports = state.Ports
+		a.restorePersistentSSHRecords(state.OpenTabs)
 		if a.mobile == nil && state.Settings.RestoreSessions && len(state.OpenTabs) > 0 {
 			a.Sessions = state.OpenTabs
 			a.splitTrees = state.Layouts
@@ -1435,16 +1438,17 @@ func (a *App) persist() error {
 		return nil
 	}
 	err := a.store.Save(store.State{
-		Section:  string(a.Section),
-		Selected: a.Selected,
-		Hosts:    a.Hosts,
-		Settings: a.Settings,
-		Keys:     a.Keys,
-		Snippets: a.Snippets,
-		Known:    a.Known,
-		Ports:    a.Ports,
-		OpenTabs: append([]domain.Session(nil), a.Sessions...),
-		Layouts:  a.terminalLayouts(),
+		Section:       string(a.Section),
+		Selected:      a.Selected,
+		Hosts:         a.Hosts,
+		Settings:      a.Settings,
+		Keys:          a.Keys,
+		Snippets:      a.Snippets,
+		Known:         a.Known,
+		Ports:         a.Ports,
+		OpenTabs:      append([]domain.Session(nil), a.Sessions...),
+		Layouts:       a.terminalLayouts(),
+		PersistentSSH: a.persistentSSH.records,
 	})
 	a.saveErr = err
 	return err
@@ -1489,9 +1493,15 @@ func (a *App) View(c *ui.Context) {
 	a.language.Store(&language)
 	if a.mobile != nil {
 		a.mobileView(c)
+		a.sshCloseView(c)
+		a.persistentTaskDialog(c)
+		a.reconcilePersistentSSH()
 		return
 	}
 	a.windowShortcuts(c)
 	a.reconcileMonitor()
 	a.shell(c)
+	a.sshCloseView(c)
+	a.persistentTaskDialog(c)
+	a.reconcilePersistentSSH()
 }

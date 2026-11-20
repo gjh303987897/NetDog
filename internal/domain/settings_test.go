@@ -6,6 +6,21 @@ import (
 	"testing"
 )
 
+func TestSSHReconnectSettingsLimits(t *testing.T) {
+	legacy := NormalizeSettings(Settings{})
+	if legacy.SSHReconnectAttempts != 5 || legacy.SSHReconnectSeconds != 60 || legacy.SSHAutoReconnect {
+		t.Fatalf("legacy defaults changed the stored switch or omitted limits: %+v", legacy)
+	}
+	limits := NormalizeSettings(Settings{SSHReconnectAttempts: 99, SSHReconnectSeconds: 999})
+	if limits.SSHReconnectAttempts != 20 || limits.SSHReconnectSeconds != 300 {
+		t.Fatalf("invalid limits: %+v", limits)
+	}
+	host := NormalizeHost(Host{Protocol: ProtocolTelnet, SSHUseTmux: true})
+	if host.SSHUseTmux {
+		t.Fatal("tmux option must only apply to SSH")
+	}
+}
+
 func TestNormalizeSettings(t *testing.T) {
 	settings := NormalizeSettings(Settings{ThemeMode: "invalid", ScrollbackLines: -1, TerminalFontSize: 99})
 	if settings.ThemeMode != ThemeSystem {

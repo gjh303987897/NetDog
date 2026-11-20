@@ -53,7 +53,9 @@ func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHos
 	if host.Port < 1 || host.Port > 65535 {
 		return nil, errors.New("SSH port must be between 1 and 65535")
 	}
-	auth, releaseAuth, err := authMethods(host)
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	auth, releaseAuth, err := authMethods(ctx, host)
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +68,6 @@ func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHos
 		User: host.Username, Auth: auth, HostKeyCallback: hostKey,
 		Timeout: connectTimeout,
 	}
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
-	defer cancel()
 	address := net.JoinHostPort(host.Hostname, fmt.Sprint(host.Port))
 	var raw net.Conn
 	if parent == nil {
@@ -121,8 +121,8 @@ type jumpConn struct {
 
 func (c *jumpConn) Close() error {
 	c.once.Do(func() {
-		c.err = c.Conn.Close()
 		_ = c.parent.Close()
+		c.err = c.Conn.Close()
 	})
 	return c.err
 }

@@ -26,17 +26,18 @@ const (
 
 // State is the native shell data persisted between launches.
 type State struct {
-	Version  int                     `json:"version"`
-	Section  string                  `json:"section"`
-	Selected string                  `json:"selected,omitempty"`
-	Hosts    []domain.Host           `json:"hosts"`
-	Settings domain.Settings         `json:"settings"`
-	Keys     []domain.SSHKey         `json:"keys,omitempty"`
-	Snippets []domain.Snippet        `json:"snippets,omitempty"`
-	Known    []domain.KnownHost      `json:"knownHosts,omitempty"`
-	Ports    []domain.PortForward    `json:"portForwards,omitempty"`
-	OpenTabs []domain.Session        `json:"openTabs,omitempty"`
-	Layouts  map[string]*domain.Pane `json:"layouts,omitempty"`
+	Version       int                           `json:"version"`
+	Section       string                        `json:"section"`
+	Selected      string                        `json:"selected,omitempty"`
+	Hosts         []domain.Host                 `json:"hosts"`
+	Settings      domain.Settings               `json:"settings"`
+	Keys          []domain.SSHKey               `json:"keys,omitempty"`
+	Snippets      []domain.Snippet              `json:"snippets,omitempty"`
+	Known         []domain.KnownHost            `json:"knownHosts,omitempty"`
+	Ports         []domain.PortForward          `json:"portForwards,omitempty"`
+	OpenTabs      []domain.Session              `json:"openTabs,omitempty"`
+	Layouts       map[string]*domain.Pane       `json:"layouts,omitempty"`
+	PersistentSSH []domain.PersistentSSHSession `json:"persistentSSH,omitempty"`
 }
 
 // Store writes one state snapshot to a private application directory.

@@ -1,0 +1,233 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"time"
+
+	"netcatty/internal/domain"
+	"netcatty/internal/i18n"
+	sshTransport "netcatty/internal/transport/ssh"
+)
+
+// sshSession and its pending dial are owned by the app state lock. Each dial
+// snapshots its options so background work never reads mutable UI state.
+type sshSession struct {
+	route           []domain.Host
+	tmux            string
+	pty             *sshPTY
+	dial            *sshDial
+	message         i18n.Message
+	tmuxUnavailable bool
+	tmuxUsed        bool
+	attachOnly      bool
+	cleaningTmux    bool
+}
+
+type sshDial struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func (a *App) startSSHSession(id string, host domain.Host) {
+	route, err := a.sshRoute(host)
+	if err != nil {
+		a.setSessionError(id, err.Error())
+		return
+	}
+	s := &sshSession{route: route}
+	if tab, ok := a.session(id); ok && sshTransport.ValidTmuxSessionName(tab.SSHSessionName) {
+		s.tmux = tab.SSHSessionName
+		if record, found := a.findPersistentSSH(s.tmux); found {
+			s.attachOnly = record.Pane != ""
+			if record.RouteKey != persistentRouteKey(route) {
+				a.setSessionError(id, a.T("The saved SSH route has changed."))
+				return
+			}
+		}
+	}
+	a.sshSessions[id] = s
+	a.dialSSHSession(id, s, false)
+}
+
+func (a *App) newTmuxSessionName() string {
+	for {
+		hash := sha256.Sum256([]byte(rand.Text()))
+		name := "netdog-" + hex.EncodeToString(hash[:4])
+		_, used := a.findPersistentSSH(name)
+		for _, current := range a.Sessions {
+			if current.SSHSessionName == name {
+				used = true
+				break
+			}
+		}
+		if !used {
+			return name
+		}
+	}
+}
+
+func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
+	knownHosts, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
+	var approve sshTransport.HostKeyApprover = a.approveHostKey
+	attempts, seconds := 1, 20
+	if automatic {
+		attempts, seconds = a.Settings.SSHReconnectLimits()
+		approve = nil // A background reconnect may only use existing trust.
+		a.setSessionStatus(id, domain.SessionReconnecting)
+		s.message = i18n.M("Waiting to reconnect SSH…")
+	} else {
+		a.setSessionStatus(id, domain.SessionConnecting)
+		s.message = i18n.Message{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(seconds)*time.Second)
+	dial := &sshDial{cancel: cancel, done: make(chan struct{})}
+	s.dial = dial
+	pty := s.pty
+	tmux := s.tmux
+	attachOnly := s.attachOnly
+	go func() {
+		defer cancel()
+		defer close(dial.done)
+		var conn *sshTransport.Conn
+		var err error
+		for attempt := 1; attempt <= attempts; attempt++ {
+			if automatic {
+				delay := 500 * time.Millisecond << min(attempt-1, 4)
+				backoff := time.NewTimer(delay)
+				select {
+				case <-ctx.Done():
+					backoff.Stop()
+				case <-backoff.C:
+				}
+				if ctx.Err() != nil {
+					break
+				}
+				a.update(func() {
+					if a.sshSessions[id] == s && s.dial == dial {
+						s.message = i18n.M("Reconnecting SSH (%d/%d)…", attempt, attempts)
+					}
+				})
+			}
+			options := sshTransport.TerminalOptions{TmuxName: tmux, TmuxAttachOnly: attachOnly}
+			if pty != nil {
+				options.Cols, options.Rows = pty.size()
+			}
+			call, finish := context.WithTimeout(ctx, 20*time.Second)
+			conn, err = sshTransport.DialTerminal(call, s.route, knownHosts, verify, approve, options)
+			finish()
+			if err == nil {
+				break
+			}
+			if !automatic || !sshTransport.RetryableTerminalDialError(err) {
+				break
+			}
+		}
+		deadline := ctx.Err()
+		adopted := false
+		a.update(func() {
+			if a.sshSessions[id] != s || s.dial != dial {
+				return
+			}
+			s.dial = nil
+			if deadline != nil && (err == nil || sshTransport.RetryableTerminalDialError(err)) {
+				err = deadline
+			}
+			if err != nil {
+				s.message = i18n.Message{}
+				switch {
+				case errors.Is(deadline, context.DeadlineExceeded):
+					s.message = i18n.M("SSH connection timed out.")
+					a.setSessionStatus(id, domain.SessionClosed)
+				case automatic && sshTransport.RetryableTerminalDialError(err):
+					s.message = i18n.M("SSH retry limit reached.")
+					a.setSessionError(id, err.Error())
+				default:
+					a.setSessionError(id, err.Error())
+				}
+				a.reconcileMonitor()
+				return
+			}
+			adopted = a.attachSSHConnection(id, s, conn)
+		})
+		if conn != nil && !adopted {
+			_ = conn.Close()
+		}
+	}()
+}
+
+func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.Conn) bool {
+	reconnect := s.pty != nil
+	if !reconnect {
+		s.pty = newSSHPTY(func(ended *sshTransport.Conn, code int, hasCode, lost bool) {
+			a.update(func() { a.sshTerminalEnded(id, s, ended, code, hasCode, lost) })
+		})
+		if a.mobile != nil {
+			a.attachMobileTerminal(id, s.pty)
+		} else if !a.attachDesktopTerminal(id, s.pty) {
+			s.pty = nil
+			return false
+		}
+	}
+	if !s.pty.attach(conn, reconnect) {
+		return false
+	}
+	a.sessionConns[id] = conn
+	a.setSessionStatus(id, domain.SessionConnected)
+	s.message = i18n.Message{}
+	s.tmuxUnavailable = conn.TmuxUnavailable()
+	s.tmuxUsed = s.tmuxUsed || (s.tmux != "" && !s.tmuxUnavailable)
+	if s.tmuxUsed {
+		a.rememberPersistentSSH(s.tmux, s.route, "")
+	}
+	a.reconcileMonitor()
+	return true
+}
+
+func (a *App) sshTerminalEnded(id string, s *sshSession, conn *sshTransport.Conn, code int, hasCode, lost bool) {
+	if a.sshSessions[id] != s || a.sessionConns[id] != conn {
+		return
+	}
+	delete(a.sessionConns, id)
+	if a.mobile != nil {
+		if term := a.mobile.terminals[id]; term != nil {
+			term.input, term.ctrl = "", false
+		}
+	}
+	if lost {
+		if a.Settings.SSHAutoReconnect && !s.cleaningTmux {
+			a.dialSSHSession(id, s, true)
+		} else {
+			a.setSessionStatus(id, domain.SessionClosed)
+			s.message = i18n.M("SSH connection lost.")
+		}
+	} else if hasCode {
+		a.setSessionClosed(id, code)
+	} else {
+		a.setSessionStatus(id, domain.SessionClosed)
+		s.message = i18n.M("The SSH session ended.")
+	}
+	a.reconcileMonitor()
+}
+
+func (a *App) stopSSHReconnect(id string, s *sshSession) {
+	s.dial.cancel()
+	s.dial = nil
+	a.setSessionStatus(id, domain.SessionClosed)
+	s.message = i18n.M("SSH reconnection canceled.")
+}
+
+func (a *App) closeSSHSession(id string) {
+	if s := a.sshSessions[id]; s != nil {
+		delete(a.sshSessions, id)
+		if s.dial != nil {
+			s.dial.cancel()
+		}
+		if s.pty != nil {
+			go s.pty.Close()
+		}
+	}
+}

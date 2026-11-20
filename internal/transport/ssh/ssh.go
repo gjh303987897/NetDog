@@ -25,12 +25,15 @@ type HostKeyApprover func(hostname, keyType, fingerprint string) bool
 
 // Conn is an SSH PTY session used by plugins/terminal.
 type Conn struct {
-	client  *ssh.Client
-	session *ssh.Session
-	stdin   io.WriteCloser
-	stdout  io.Reader
-	once    sync.Once
-	route   []domain.Host
+	client          *ssh.Client
+	session         *ssh.Session
+	stdin           io.WriteCloser
+	stdout          io.Reader
+	once            sync.Once
+	route           []domain.Host
+	done            chan struct{}
+	exit            chan error
+	tmuxUnavailable bool
 }
 
 // Dial opens an SSH connection and requests a PTY shell.
@@ -45,42 +48,103 @@ func DialWithApproval(ctx context.Context, host domain.Host, knownHostsPath stri
 
 // DialRouteWithApproval opens a terminal through a resolved SSH route.
 func DialRouteWithApproval(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover) (*Conn, error) {
+	return DialTerminal(ctx, route, knownHostsPath, verify, approve, TerminalOptions{})
+}
+
+type TerminalOptions struct {
+	TmuxName       string
+	TmuxAttachOnly bool
+	Cols, Rows     int
+}
+
+// DialTerminal opens a PTY shell or starts a named tmux session on the final
+// SSH target. The context bounds the handshake and every PTY setup request.
+func DialTerminal(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover, options TerminalOptions) (*Conn, error) {
+	if options.TmuxName != "" && !ValidTmuxSessionName(options.TmuxName) {
+		return nil, errors.New("invalid tmux session name")
+	}
 	client, err := DialClientRouteWithApproval(ctx, route, knownHostsPath, verify, approve)
 	if err != nil {
 		return nil, err
 	}
+	stopped := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		_ = client.Close()
+		close(stopped)
+	})
+	var conn *Conn
+	tmuxUnavailable := false
+	if options.TmuxName != "" {
+		tmuxUnavailable, err = probeTmux(client)
+		if tmuxUnavailable {
+			options.TmuxName = ""
+			if options.TmuxAttachOnly {
+				err = errors.New("tmux is unavailable on the remote host")
+			}
+		}
+	}
+	if err == nil {
+		conn, err = openTerminal(client, route, options)
+	}
+	if !stop() {
+		<-stopped
+	}
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		_ = client.Close()
+		return nil, err
+	}
+	conn.tmuxUnavailable = tmuxUnavailable
+	return conn, nil
+}
+
+// TmuxUnavailable reports a successful fallback to a regular PTY shell.
+func (c *Conn) TmuxUnavailable() bool { return c.tmuxUnavailable }
+
+func openTerminal(client *ssh.Client, route []domain.Host, options TerminalOptions) (*Conn, error) {
 	session, err := client.NewSession()
 	if err != nil {
-		client.Close()
 		return nil, fmt.Errorf("open session: %w", err)
 	}
-	if err := session.RequestPty("xterm-256color", 24, 80, ssh.TerminalModes{
+	cols, rows := options.Cols, options.Rows
+	if cols <= 0 || rows <= 0 {
+		cols, rows = 80, 24
+	}
+	if err := session.RequestPty("xterm-256color", rows, cols, ssh.TerminalModes{
 		ssh.ECHO:          1,
 		ssh.TTY_OP_ISPEED: 14400,
 		ssh.TTY_OP_OSPEED: 14400,
 	}); err != nil {
-		session.Close()
-		client.Close()
 		return nil, fmt.Errorf("request pty: %w", err)
 	}
 	stdin, err := session.StdinPipe()
 	if err != nil {
-		session.Close()
-		client.Close()
 		return nil, err
 	}
 	stdout, err := session.StdoutPipe()
 	if err != nil {
-		session.Close()
-		client.Close()
 		return nil, err
 	}
-	if err := session.Shell(); err != nil {
-		session.Close()
-		client.Close()
-		return nil, fmt.Errorf("start shell: %w", err)
+	if options.TmuxName != "" {
+		// The validated, app-generated name is a single literal shell token.
+		// Point shell errors at the PTY, including a missing tmux executable.
+		command := "exec tmux new-session -A -s " + options.TmuxName
+		if options.TmuxAttachOnly {
+			command = "exec tmux attach-session -t =" + options.TmuxName
+		}
+		err = session.Start(command + " 2>&1")
+	} else {
+		err = session.Shell()
 	}
-	return &Conn{client: client, session: session, stdin: stdin, stdout: stdout, route: append([]domain.Host(nil), route...)}, nil
+	if err != nil {
+		return nil, fmt.Errorf("start terminal: %w", err)
+	}
+	conn := &Conn{client: client, session: session, stdin: stdin, stdout: stdout,
+		route: append([]domain.Host(nil), route...), done: make(chan struct{}), exit: make(chan error, 1)}
+	go func() { conn.exit <- session.Wait() }()
+	return conn, nil
 }
 
 // Route is the route actually used by this session. Auxiliary file connections
@@ -141,14 +205,13 @@ func (c *Conn) Exec(ctx context.Context, command string) ([]byte, error) {
 func (c *Conn) Close() error {
 	var err error
 	c.once.Do(func() {
-		_ = c.stdin.Close()
-		_ = c.session.Close()
+		close(c.done)
 		err = c.client.Close()
 	})
 	return err
 }
 
-func authMethods(host domain.Host) ([]ssh.AuthMethod, func(), error) {
+func authMethods(ctx context.Context, host domain.Host) ([]ssh.AuthMethod, func(), error) {
 	var methods []ssh.AuthMethod
 	release := func() {}
 	if host.Password != "" {
@@ -168,10 +231,14 @@ func authMethods(host domain.Host) ([]ssh.AuthMethod, func(), error) {
 		methods = append(methods, ssh.PublicKeys(signer))
 	}
 	if socket := os.Getenv("SSH_AUTH_SOCK"); socket != "" {
-		if conn, err := net.Dial("unix", socket); err == nil {
+		if conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket); err == nil {
 			client := agent.NewClient(conn)
 			methods = append(methods, ssh.PublicKeysCallback(client.Signers))
-			release = func() { _ = conn.Close() }
+			stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+			release = func() {
+				stop()
+				_ = conn.Close()
+			}
 		}
 	}
 	if len(methods) == 0 {

@@ -30,6 +30,7 @@ Node.js、npm 和前端构建不属于当前工具链。
 | 英文和简体中文、系统语言匹配、即时切换和持久化 | `internal/i18n`、`internal/app/i18n.go`、`main.go` | 资源和格式一致性、配置兼容、原生切换、状态更新及中文快照；见 [国际化说明](i18n.md) |
 | SSH、本地终端、Telnet、Serial | `internal/transport`、`internal/app/app.go` | 本地协议服务器、模拟串口和终端测试 |
 | SSH 跳板机与多级跳转 | `internal/domain/ssh_route.go`、`internal/transport/ssh/route.go`、`internal/app/ssh_route.go` | 路由与存储、原生编辑交互、真实本地 SSH 单/多级握手、SFTP、转发和清理测试；见 [跳板机说明](ssh-jump-hosts.md) |
+| SSH 断线重连与 tmux 会话恢复 | `internal/app/ssh_reconnect.go`、`internal/transport/ssh/terminal.go` | 本地 SSH 断线、跳板重连、等待和次数上限、取消、正常退出、终端输出保留以及 tmux 会话名复用；见 [重连与会话恢复](ssh-reconnect.md) |
 | Mosh、ET | `internal/transport/external` | 命令构造与依赖缺失测试；需系统客户端 |
 | 分屏、比例调整和恢复 | `internal/domain/pane.go`、`internal/app/pane_view.go` | 拖拽、键盘、比例持久化、旧布局兼容和损坏布局回退测试 |
 | 可编辑快捷键、四方向分屏及动画交换 | `internal/domain/shortcut.go`、`internal/app/shortcuts*.go`、`internal/app/pane_view.go` | 按键录入、冲突、停用/重置、本机持久化与同步隔离、三平台焦点与交换、动画连续性、减少动态效果和 PTY 尺寸更新测试；见 [快捷键说明](keyboard-shortcuts.md) |

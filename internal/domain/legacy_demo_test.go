@@ -22,6 +22,8 @@ func assertDemoEditsPreserved[T any](t *testing.T, original T, matches func(T) b
 			field.SetString(field.String() + "-edited")
 		case reflect.Int:
 			field.SetInt(field.Int() + 1)
+		case reflect.Bool:
+			field.SetBool(!field.Bool())
 		case reflect.Slice:
 			field.Set(reflect.ValueOf([]string{"user-tag"}))
 		default:

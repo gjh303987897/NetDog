@@ -23,10 +23,14 @@ type Server struct {
 	Host       domain.Host
 	Forwarded  chan string
 	Active     atomic.Int32
+	Accepted   atomic.Int32
+	RejectNew  atomic.Bool
+	StallPTY   atomic.Bool
 	Key        ssh.PublicKey
 	Disconnect func()
 	files      sftp.Handlers
 	exec       func(context.Context, string) (string, uint32)
+	terminal   func(command string, channel ssh.Channel) uint32
 }
 
 // Start accepts a distinct username/password and only the given forwarding
@@ -38,6 +42,15 @@ func Start(t testing.TB, id string, routes map[string]string) *Server {
 // StartWithExec supplies deterministic command replies without launching any
 // external command. The handler is installed before the server starts.
 func StartWithExec(t testing.TB, id string, routes map[string]string, execute func(context.Context, string) (string, uint32)) *Server {
+	return start(t, id, routes, execute, nil)
+}
+
+// StartWithTerminal supplies separate handlers for command probes and interactive PTYs.
+func StartWithTerminal(t testing.TB, id string, execute func(context.Context, string) (string, uint32), terminal func(string, ssh.Channel) uint32) *Server {
+	return start(t, id, nil, execute, terminal)
+}
+
+func start(t testing.TB, id string, routes map[string]string, execute func(context.Context, string) (string, uint32), terminal func(string, ssh.Channel) uint32) *Server {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -58,7 +71,7 @@ func StartWithExec(t testing.TB, id string, routes map[string]string, execute fu
 			Username: id + "-user", Password: id + "-password",
 		}),
 		Forwarded: make(chan string, 32), Key: signer.PublicKey(), files: sftp.InMemHandler(),
-		exec: execute,
+		exec: execute, terminal: terminal,
 	}
 	config := &ssh.ServerConfig{PasswordCallback: func(c ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 		if c.User() != id+"-user" || string(password) != id+"-password" {
@@ -83,6 +96,11 @@ func StartWithExec(t testing.TB, id string, routes map[string]string, execute fu
 			raw, err := listener.Accept()
 			if err != nil {
 				return
+			}
+			s.Accepted.Add(1)
+			if s.RejectNew.Load() {
+				_ = raw.Close()
+				continue
 			}
 			connections.Store(raw, true)
 			wg.Add(1)
@@ -167,13 +185,27 @@ func (s *Server) serveChannel(ctx context.Context, ch ssh.NewChannel, routes map
 			return
 		}
 		defer channel.Close()
+		interactive := false
 		for req := range requests {
 			switch req.Type {
-			case "pty-req", "window-change":
+			case "pty-req":
+				interactive = true
+				if s.StallPTY.Load() {
+					for range requests {
+					}
+					return
+				}
+				_ = req.Reply(true, nil)
+			case "window-change":
 				_ = req.Reply(true, nil)
 			case "shell":
 				_ = req.Reply(true, nil)
-				_, _ = io.Copy(channel, channel)
+				if s.terminal != nil {
+					serveTerminal(channel, requests, s.terminal, "")
+				} else {
+					go ssh.DiscardRequests(requests)
+					_, _ = io.Copy(channel, channel)
+				}
 				return
 			case "exec":
 				var payload struct{ Command string }
@@ -182,6 +214,10 @@ func (s *Server) serveChannel(ctx context.Context, ch ssh.NewChannel, routes map
 					continue
 				}
 				_ = req.Reply(true, nil)
+				if interactive && s.terminal != nil {
+					serveTerminal(channel, requests, s.terminal, payload.Command)
+					return
+				}
 				output, code := "exec:"+s.Host.ID+"\n", uint32(0)
 				if s.exec != nil {
 					output, code = s.exec(ctx, payload.Command)
@@ -207,4 +243,10 @@ func (s *Server) serveChannel(ctx context.Context, ch ssh.NewChannel, routes map
 	default:
 		_ = ch.Reject(ssh.UnknownChannelType, "unsupported")
 	}
+}
+
+func serveTerminal(channel ssh.Channel, requests <-chan *ssh.Request, terminal func(string, ssh.Channel) uint32, command string) {
+	go ssh.DiscardRequests(requests)
+	code := terminal(command, channel)
+	_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{code}))
 }

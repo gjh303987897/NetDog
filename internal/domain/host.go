@@ -33,6 +33,8 @@ type Host struct {
 	IdentityFileID string   `json:"identityFileId,omitempty"`
 	ProxyProfileID string   `json:"proxyProfileId,omitempty"`
 	JumpHostID     string   `json:"jumpHostId,omitempty"`
+	// Retain the previous per-host preference when reading or exporting a vault.
+	SSHUseTmux bool `json:"sshUseTmux,omitempty"`
 	// Password may be an undecryptable enc:v1 placeholder imported from an
 	// older vault. Preserve it until legacy credential migration succeeds.
 	Password   string `json:"password,omitempty"`
@@ -59,6 +61,9 @@ func NormalizeHost(host Host) Host {
 	}
 	if host.Protocol == ProtocolSSH && host.Port == 0 {
 		host.Port = 22
+	}
+	if host.Protocol != ProtocolSSH {
+		host.SSHUseTmux = false
 	}
 	if host.Protocol == ProtocolSerial {
 		if host.BaudRate <= 0 {

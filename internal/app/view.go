@@ -146,6 +146,8 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 		a.storageView(c, false)
 	case SectionDatabase:
 		a.databaseView(c, false)
+	case SectionPersistentSSH:
+		a.persistentSSHView(c, false)
 	case SectionSettings:
 		a.settingsPage(c, colors)
 	case SectionKeychain:
@@ -537,7 +539,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 
 			ui.Text(c, a.T("Connection")).FontSize(13).Bold()
 			a.settingSwitch(c, "Verify SSH host keys", &a.Settings.VerifyHostKeys)
-			a.settingSwitch(c, "Reconnect SSH after network drops", &a.Settings.SSHAutoReconnect)
+			a.sshReconnectSettings(c)
 			a.settingSwitch(c, "Confirm multi-line paste", &a.Settings.ConfirmMultiline)
 			a.settingSwitch(c, "Restore sessions on launch", &a.Settings.RestoreSessions)
 
@@ -714,6 +716,7 @@ func (a *App) sidebarNavigation(c *ui.Context, colors theme.Palette) {
 			ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts")).Children(func() {
 				ui.Badge(c, fmt.Sprint(len(a.Hosts)))
 			})
+			ui.SidebarItem(c, string(SectionPersistentSSH), iconTerminal, a.T("Persistent sessions"))
 			ui.SidebarItem(c, string(SectionStorage), iconFolderClosed, a.T("Storage"))
 			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases"))
 			ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
@@ -799,6 +802,16 @@ func (a *App) hostRow(c *ui.Context, host domain.Host) {
 	row.ContextMenu(func(m *ui.Menu) {
 		if m.Item(a.T("Open")).Chosen() {
 			a.OpenHost(host)
+		}
+		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Open persistent SSH session")).Chosen() {
+			a.Selected = host.ID
+			a.openHost(host, true)
+		}
+		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Run persistent task")).Chosen() {
+			a.beginPersistentTask(host)
+		}
+		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Find persistent sessions")).Chosen() {
+			a.findRemotePersistentSSH(host)
 		}
 		if m.Item(a.T("Edit")).Chosen() {
 			a.EditHost(host.ID)
@@ -1126,6 +1139,7 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 		ui.Row(c).Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, session.Title).Bold().SingleLine().Shrink(1)
 			ui.Badge(c, a.sessionStatusLabel(session))
+			a.persistentSSHBadge(c, id)
 			ui.Spacer(c)
 			monitorButton := ui.Button(c, a.T("System resources")).Shrink(0).KeepFocus()
 			a.shortcutHint(monitorButton, a.T("System resources"), domain.ShortcutMonitor)
@@ -1145,13 +1159,14 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 					a.SplitSession(session.ID, domain.SplitHorizontal)
 				}
 			}
-			if !session.Local && session.Status != domain.SessionClosed {
+			if !session.Local && session.Status != domain.SessionClosed && session.Status != domain.SessionReconnecting {
 				if ui.Button(c, "SFTP").Clicked() {
 					a.OpenSFTP(session.HostID)
 				}
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
+		a.sshReconnectStatus(c, session)
 		a.sessionTerminalContent(c, surface, id, autoFocus, compact)
 	})
 }
@@ -1173,10 +1188,10 @@ func (a *App) sessionTerminalContent(c *ui.Context, surface ui.Element, id strin
 	if term == nil {
 		ui.Column(c).Fill().Center().Children(func() {
 			ui.Icon(c, iconTerminal).FontSize(24).TextColor(c.Theme().TextMuted)
-			if session.Error != "" {
+			if session.Error != "" && a.sshSessions[id] == nil {
 				ui.Text(c, a.T("Connection failed")).Bold()
 				ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).TextAlign(ui.Center).MaxWidth(560)
-			} else {
+			} else if session.Status != domain.SessionClosed {
 				ui.Text(c, a.T("Connecting...")).TextColor(c.Theme().TextMuted)
 			}
 		})
@@ -1417,6 +1432,8 @@ func sectionTitle(section Section) string {
 		return "Storage"
 	case SectionDatabase:
 		return "Databases"
+	case SectionPersistentSSH:
+		return "Persistent sessions"
 	case SectionSettings:
 		return "Settings"
 	case SectionPlugins:
@@ -1428,7 +1445,7 @@ func sectionTitle(section Section) string {
 
 func parseSection(value string) Section {
 	switch Section(value) {
-	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionStorage, SectionDatabase:
+	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionStorage, SectionDatabase, SectionPersistentSSH:
 		return Section(value)
 	default:
 		return SectionHosts

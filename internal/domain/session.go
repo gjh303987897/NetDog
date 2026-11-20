@@ -9,21 +9,23 @@ import (
 type SessionStatus string
 
 const (
-	SessionConnecting SessionStatus = "connecting"
-	SessionConnected  SessionStatus = "connected"
-	SessionClosed     SessionStatus = "closed"
+	SessionConnecting   SessionStatus = "connecting"
+	SessionConnected    SessionStatus = "connected"
+	SessionReconnecting SessionStatus = "reconnecting"
+	SessionClosed       SessionStatus = "closed"
 )
 
 // Session is a terminal tab owned by the native shell.
 type Session struct {
-	ID       string        `json:"id"`
-	HostID   string        `json:"hostId"`
-	Title    string        `json:"title"`
-	RootID   string        `json:"rootId,omitempty"`
-	Status   SessionStatus `json:"status"`
-	Local    bool          `json:"local,omitempty"`
-	ExitCode *int          `json:"exitCode,omitempty"`
-	Error    string        `json:"error,omitempty"`
+	ID             string        `json:"id"`
+	HostID         string        `json:"hostId"`
+	Title          string        `json:"title"`
+	RootID         string        `json:"rootId,omitempty"`
+	Status         SessionStatus `json:"status"`
+	Local          bool          `json:"local,omitempty"`
+	ExitCode       *int          `json:"exitCode,omitempty"`
+	Error          string        `json:"error,omitempty"`
+	SSHSessionName string        `json:"sshSessionName,omitempty"`
 }
 
 // NormalizeSession applies safe display defaults.
@@ -43,6 +45,8 @@ func (s Session) StatusLabel() string {
 	switch s.Status {
 	case SessionConnected:
 		return "Connected"
+	case SessionReconnecting:
+		return "Reconnecting"
 	case SessionClosed:
 		if s.Error != "" {
 			return "Failed"

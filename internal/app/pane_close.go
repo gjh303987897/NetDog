@@ -18,7 +18,9 @@ func (a *App) closePane(id string) {
 		a.closeToolPane(id)
 		return
 	}
-	a.closeTerminalPane(id)
+	if !a.confirmSSHClose(id, true) {
+		a.closeTerminalPane(id)
+	}
 }
 
 func (a *App) closeTerminalPane(id string) {

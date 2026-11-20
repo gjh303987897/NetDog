@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"image/color"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"netcatty/internal/domain"
 	"netcatty/internal/mobileterm"
 	"netcatty/internal/theme"
-	sshTransport "netcatty/internal/transport/ssh"
 )
 
 type mobilePage uint8
@@ -30,7 +28,6 @@ type mobileWorkspace struct {
 	deleteHost   string
 	startupError string
 	terminals    map[string]*mobileTerminal
-	connecting   map[string]context.CancelFunc
 }
 
 type mobileTerminal struct {
@@ -45,9 +42,8 @@ type mobileTerminal struct {
 
 func (a *App) MobileWindowOptions(platform string) mygo.WindowOptions {
 	a.mobile = &mobileWorkspace{
-		apple:      platform == "ios",
-		terminals:  make(map[string]*mobileTerminal),
-		connecting: make(map[string]context.CancelFunc),
+		apple:     platform == "ios",
+		terminals: make(map[string]*mobileTerminal),
 	}
 	if a.mobile.apple {
 		a.mobile.glass = newMobileGlass()
@@ -63,18 +59,13 @@ func (a *App) SetMobileStartupError(message string) {
 }
 
 func (m *mobileWorkspace) close(id string) {
-	if cancel := m.connecting[id]; cancel != nil {
-		cancel()
-		delete(m.connecting, id)
-	}
 	if term := m.terminals[id]; term != nil {
 		delete(m.terminals, id)
 		term.session.Close()
 	}
 }
 
-func (a *App) attachMobileTerminal(id string, conn *sshTransport.Conn) {
-	delete(a.mobile.connecting, id)
+func (a *App) attachMobileTerminal(id string, conn *sshPTY) {
 	term := &mobileTerminal{}
 	term.session = mobileterm.New(conn, a.Settings.ScrollbackLines, a.refresh, func(err error) {
 		a.update(func() {
@@ -83,6 +74,7 @@ func (a *App) attachMobileTerminal(id string, conn *sshTransport.Conn) {
 			}
 			term.input = ""
 			delete(a.sessionConns, id)
+			a.closeSSHSession(id)
 			a.setSessionStatus(id, domain.SessionClosed)
 			if err != nil {
 				a.setSessionError(id, err.Error())
@@ -90,8 +82,6 @@ func (a *App) attachMobileTerminal(id string, conn *sshTransport.Conn) {
 		})
 	})
 	a.mobile.terminals[id] = term
-	a.sessionConns[id] = conn
-	a.setSessionStatus(id, domain.SessionConnected)
 }
 
 func (a *App) mobileView(c *ui.Context) {
@@ -111,6 +101,8 @@ func (a *App) mobileView(c *ui.Context) {
 			a.databaseView(c, true)
 		case a.Section == SectionStorage:
 			a.storageView(c, true)
+		case a.Section == SectionPersistentSSH:
+			a.persistentSSHView(c, true)
 		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
 			id := a.mobile.deleteHost
 			ui.Column(c).Fill().Center().Padding(16).Gap(12).Children(func() {
@@ -226,6 +218,9 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 		if ui.Button(c, a.T("Databases")).Height(44).FillWidth().Clicked() {
 			a.Section = SectionDatabase
 		}
+		if ui.Button(c, a.T("Persistent sessions")).Height(44).FillWidth().Clicked() {
+			a.Section = SectionPersistentSSH
+		}
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
 		if !a.notice.Empty() {
 			ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
@@ -245,13 +240,22 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 								ui.Text(c, host.Hostname).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
 							})
 						}).Clicked() {
-							a.monitorOpen = false
-							a.OpenHost(host)
-							a.mobile.page = mobileSessions
+							a.openMobileSSHHost(host, false)
 						}
-						if ui.Button(c, a.T("Edit")).Height(52).Clicked() {
-							a.EditHost(host.ID)
-						}
+						ui.PopoverMenuButton(c, "…", func(m *ui.Menu) {
+							if m.Item(a.T("Open persistent SSH session")).Chosen() {
+								a.openMobileSSHHost(host, true)
+							}
+							if m.Item(a.T("Run persistent task")).Chosen() {
+								a.beginPersistentTask(host)
+							}
+							if m.Item(a.T("Find persistent sessions")).Chosen() {
+								a.findRemotePersistentSSH(host)
+							}
+							if m.Item(a.T("Edit")).Chosen() {
+								a.EditHost(host.ID)
+							}
+						}).Label(a.T("Connection options for %s", host.Label)).Height(52).Shrink(0)
 					})
 				}
 				if count == 0 {
@@ -260,6 +264,12 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 			})
 		})
 	})
+}
+
+func (a *App) openMobileSSHHost(host domain.Host, persistent bool) {
+	a.monitorOpen = false
+	a.openHost(host, persistent)
+	a.mobile.page = mobileSessions
 }
 
 func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool) {
@@ -304,6 +314,8 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 		if _, exists := a.session(session.ID); !exists {
 			return
 		}
+		a.sshReconnectStatus(c, session)
+		a.persistentSSHBadge(c, session.ID)
 		if a.monitorOpen {
 			a.monitorPanel(c, a.Active, colors)
 			return
@@ -322,7 +334,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 				}
 			}
 		})
-		if session.Error != "" {
+		if session.Error != "" && a.sshSessions[session.ID] == nil {
 			ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).Padding(8, 12)
 		}
 		if term := a.mobile.terminals[session.ID]; term != nil {
@@ -373,6 +385,10 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 					_ = a.SetFilePreviewEnabled(enabled)
 				}
 			})
+			a.sshReconnectSettings(c)
+			if a.saveErr != nil {
+				ui.Text(c, a.saveErr.Error()).FontSize(12).TextColor(c.Theme().Danger)
+			}
 			if ui.Button(c, a.T("Plugins")).Height(44).Clicked() {
 				a.Section = SectionPlugins
 			}

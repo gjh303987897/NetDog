@@ -10,7 +10,8 @@ import (
 )
 
 func (a *App) mobileKeyboardShortcuts(c *ui.Context) {
-	if !a.mobile.apple || a.hostEditor || a.keyEditor || a.mobile.page == mobileSettings {
+	if !a.mobile.apple || a.hostEditor || a.keyEditor || a.sshClose != nil ||
+		a.persistentSSH.draft != nil || a.Section == SectionPersistentSSH || a.mobile.page == mobileSettings {
 		return
 	}
 	for i := range min(len(a.Sessions), 9) {

@@ -17,6 +17,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [Implemented capabilities and release validation](features/remaining-native-migration.md)
 - [First launch, imports and legacy demo cleanup](features/first-launch.md)
 - [SSH jump hosts and multi-hop connections](features/ssh-jump-hosts.md)
+- [SSH reconnect settings and tmux session recovery](features/ssh-reconnect.md)
 - [Built-in terminal file manager with native code, JSON, log, table, archive, Markdown and image previews](features/file-manager.md)
 - [WebDAV, SMB, and S3 storage connections](features/storage-connections.md)
 - [PostgreSQL, MySQL, MariaDB and SQLite database workspace](features/databases.md)

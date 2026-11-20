@@ -44,44 +44,50 @@ func ResolveUIStyle(style UIStyle, platform string, nativeGlass bool) UIStyle {
 
 // Settings is native application configuration.
 type Settings struct {
-	Language            string                      `json:"language,omitempty"`
-	ThemeMode           ThemeMode                   `json:"themeMode,omitempty"`
-	UIStyle             UIStyle                     `json:"uiStyle,omitempty"`
-	SidebarHidden       bool                        `json:"sidebarHidden,omitempty"`
-	FilePreviewDisabled bool                        `json:"filePreviewDisabled,omitempty"`
-	Shortcuts           map[ShortcutAction]Shortcut `json:"shortcuts,omitempty"`
-	VerifyHostKeys      bool                        `json:"verifyHostKeys"`
-	ConfirmMultiline    bool                        `json:"confirmMultilinePaste"`
-	SSHAutoReconnect    bool                        `json:"sshAutoReconnect"`
-	RestoreSessions     bool                        `json:"restoreSessions"`
-	DefaultShell        string                      `json:"defaultShell,omitempty"`
-	ScrollbackLines     int                         `json:"scrollbackLines"`
-	TerminalFontSize    float32                     `json:"terminalFontSize"`
-	SyncToken           string                      `json:"syncToken,omitempty"`
-	SyncGistID          string                      `json:"syncGistId,omitempty"`
-	AutoSync            bool                        `json:"autoSync,omitempty"`
-	SyncMinutes         int                         `json:"syncMinutes,omitempty"`
-	SyncUpdatedAt       int64                       `json:"syncUpdatedAt,omitempty"`
+	Language             string                      `json:"language,omitempty"`
+	ThemeMode            ThemeMode                   `json:"themeMode,omitempty"`
+	UIStyle              UIStyle                     `json:"uiStyle,omitempty"`
+	SidebarHidden        bool                        `json:"sidebarHidden,omitempty"`
+	FilePreviewDisabled  bool                        `json:"filePreviewDisabled,omitempty"`
+	Shortcuts            map[ShortcutAction]Shortcut `json:"shortcuts,omitempty"`
+	VerifyHostKeys       bool                        `json:"verifyHostKeys"`
+	ConfirmMultiline     bool                        `json:"confirmMultilinePaste"`
+	SSHAutoReconnect     bool                        `json:"sshAutoReconnect"`
+	SSHReconnectAttempts int                         `json:"sshReconnectAttempts,omitempty"`
+	SSHReconnectSeconds  int                         `json:"sshReconnectSeconds,omitempty"`
+	SSHUseTmux           bool                        `json:"sshUseTmux,omitempty"` // Kept for vault compatibility. New sessions choose their own mode.
+	RestoreSessions      bool                        `json:"restoreSessions"`
+	DefaultShell         string                      `json:"defaultShell,omitempty"`
+	ScrollbackLines      int                         `json:"scrollbackLines"`
+	TerminalFontSize     float32                     `json:"terminalFontSize"`
+	SyncToken            string                      `json:"syncToken,omitempty"`
+	SyncGistID           string                      `json:"syncGistId,omitempty"`
+	AutoSync             bool                        `json:"autoSync,omitempty"`
+	SyncMinutes          int                         `json:"syncMinutes,omitempty"`
+	SyncUpdatedAt        int64                       `json:"syncUpdatedAt,omitempty"`
 }
 
 // DefaultSettings returns safe defaults matching the former renderer.
 func DefaultSettings() Settings {
 	return Settings{
-		Language:         LanguageSystem,
-		ThemeMode:        ThemeSystem,
-		UIStyle:          UIStyleAuto,
-		VerifyHostKeys:   true,
-		ConfirmMultiline: true,
-		SSHAutoReconnect: true,
-		RestoreSessions:  true,
-		ScrollbackLines:  3000,
-		TerminalFontSize: 13,
-		SyncMinutes:      15,
+		Language:             LanguageSystem,
+		ThemeMode:            ThemeSystem,
+		UIStyle:              UIStyleAuto,
+		VerifyHostKeys:       true,
+		ConfirmMultiline:     true,
+		SSHAutoReconnect:     true,
+		SSHReconnectAttempts: DefaultSSHReconnectAttempts,
+		SSHReconnectSeconds:  DefaultSSHReconnectSeconds,
+		RestoreSessions:      true,
+		ScrollbackLines:      3000,
+		TerminalFontSize:     13,
+		SyncMinutes:          15,
 	}
 }
 
 // NormalizeSettings fills missing values and clamps ranges.
 func NormalizeSettings(settings Settings) Settings {
+	settings.SSHReconnectAttempts, settings.SSHReconnectSeconds = settings.SSHReconnectLimits()
 	settings.Shortcuts = NormalizeShortcutOverrides(settings.Shortcuts)
 	settings.Language = NormalizeLanguage(settings.Language)
 	settings.UIStyle = NormalizeUIStyle(settings.UIStyle)
@@ -103,6 +109,24 @@ func NormalizeSettings(settings Settings) Settings {
 		settings.SyncMinutes = 15
 	}
 	return settings
+}
+
+const (
+	DefaultSSHReconnectAttempts = 5
+	DefaultSSHReconnectSeconds  = 60
+	MaxSSHReconnectAttempts     = 20
+	MaxSSHReconnectSeconds      = 300
+)
+
+func (s Settings) SSHReconnectLimits() (attempts, seconds int) {
+	attempts, seconds = s.SSHReconnectAttempts, s.SSHReconnectSeconds
+	if attempts < 1 {
+		attempts = DefaultSSHReconnectAttempts
+	}
+	if seconds < 1 {
+		seconds = DefaultSSHReconnectSeconds
+	}
+	return min(attempts, MaxSSHReconnectAttempts), min(seconds, MaxSSHReconnectSeconds)
 }
 
 const (

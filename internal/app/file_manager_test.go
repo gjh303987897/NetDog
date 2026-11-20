@@ -22,7 +22,6 @@ import (
 	"netcatty/internal/filemanager"
 	"netcatty/internal/testutil/sshtest"
 	sftptransport "netcatty/internal/transport/sftp"
-	sshtransport "netcatty/internal/transport/ssh"
 )
 
 type fileManagerTestConn struct {
@@ -187,22 +186,19 @@ func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = client.Close()
-	conn, err := sshtransport.DialRouteWithApproval(ctx, []domain.Host{jump.Host, host}, "", false, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	a := New()
 	a.Settings.VerifyHostKeys = false
-	a.Sessions = []domain.Session{{ID: "remote", HostID: host.ID, Title: "Remote files", Status: domain.SessionConnected}}
-	a.Active = "remote"
-	a.openConnection("remote", conn)
+	a.Hosts = []domain.Host{jump.Host, host}
+	a.OpenHost(host)
+	id := a.Active
 	t.Cleanup(a.CloseAll)
+	waitSSHState(t, a, func() bool { return a.sessionConns[id] != nil })
 	// Editing the vault to a different server must not redirect this tab.
 	changed := host
 	changed.Hostname, changed.Port = "127.0.0.1", 1
 	a.Hosts = []domain.Host{jump.Host, changed}
-	a.openFileManager("remote")
-	pane := waitManager(t, a, "remote")
+	a.openFileManager(id)
+	pane := waitManager(t, a, id)
 	state := pane.session.Snapshot()
 	if len(state.Entries) != 1 || state.Entries[0].Name != "final-target.md" {
 		t.Fatalf("wrong SSH target: %+v", state)
@@ -225,7 +221,7 @@ func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
 	if preview.Path != "/final-target.md" || !tt.HasText("Remote Markdown.") {
 		t.Fatal("preview setting lost the connected jump target")
 	}
-	a.CloseSession("remote")
+	a.CloseSession(id)
 	select {
 	case <-pane.session.Done():
 	case <-time.After(3 * time.Second):
