@@ -197,6 +197,7 @@ func (a *App) portableStateLocked() store.State {
 	settings.SyncToken = ""
 	settings.Language = domain.LanguageSystem
 	settings.SidebarHidden = false
+	settings.FileManagerMode = ""
 	settings.FilePreviewDisabled = false
 	settings.Shortcuts = nil
 	return store.State{
@@ -242,6 +243,7 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 		settings.SyncUpdatedAt = updated.Unix()
 		settings.Language = a.Settings.Language
 		settings.SidebarHidden = a.Settings.SidebarHidden
+		settings.FileManagerMode = a.Settings.FileManagerMode
 		settings.FilePreviewDisabled = a.Settings.FilePreviewDisabled
 		settings.Shortcuts = domain.NormalizeShortcutOverrides(a.Settings.Shortcuts)
 		a.Hosts = state.Hosts

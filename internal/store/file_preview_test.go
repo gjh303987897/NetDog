@@ -45,3 +45,21 @@ func TestFilePreviewRoundTripAndLegacyDefault(t *testing.T) {
 		})
 	}
 }
+
+func TestFileManagerModeRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []domain.FileManagerMode{"", domain.FileManagerGraphical, domain.FileManagerTerminal} {
+		state := State{Settings: domain.DefaultSettings()}
+		state.Settings.FileManagerMode = mode
+		if err := s.Save(state); err != nil {
+			t.Fatal(err)
+		}
+		reloaded, found, err := s.Load()
+		if err != nil || !found || reloaded.Settings.FileManagerMode != mode {
+			t.Fatalf("file manager mode %q: reloaded %q, found=%v, err=%v", mode, reloaded.Settings.FileManagerMode, found, err)
+		}
+	}
+}

@@ -19,7 +19,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [SSH jump hosts and multi-hop connections](features/ssh-jump-hosts.md)
 - [Importing OpenSSH client configuration](features/ssh-config-import.md)
 - [SSH reconnect settings and tmux session recovery](features/ssh-reconnect.md)
-- [Built-in terminal file manager with native code, JSON, log, table, archive, Markdown and image previews](features/file-manager.md)
+- [Built-in graphical and terminal file manager with native previews](features/file-manager.md)
 - [WebDAV, SMB, and S3 storage connections](features/storage-connections.md)
 - [Database workspace](features/databases.md)
 - [DuckDB platform support](features/duckdb-platform-support.md)

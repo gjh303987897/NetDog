@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"netcatty/internal/domain"
 	"netcatty/internal/filemanager"
+	"netcatty/internal/mobileterm"
 )
 
 func (a *App) mobileFilesView(c *ui.Context, id string) bool {
@@ -18,7 +21,10 @@ func (a *App) mobileFilesView(c *ui.Context, id string) bool {
 	if pane == nil {
 		return false
 	}
-	state := pane.session.Snapshot()
+	if locale := a.Locale(); pane.locale != locale {
+		pane.locale = locale
+		pane.session.Refresh()
+	}
 	ui.Column(c.Key("mobile-files-" + id)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
 		ui.Row(c).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			label := "Back to terminal"
@@ -34,56 +40,98 @@ func (a *App) mobileFilesView(c *ui.Context, id string) bool {
 			}
 			if !pane.previewOpen {
 				ui.Spacer(c)
-				if ui.Button(c, a.T("Upload")).Height(44).Disabled(state.Busy || state.Path == "").Clicked() {
-					pane.session.Act(filemanager.UploadFiles, "")
-				}
+				a.fileManagerPreviewButton(c, id)
 			}
 		})
 		if pane.previewOpen {
 			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Children(func() { a.fileManagerPreviewView(c, pane) })
 			return
 		}
-		ui.Row(c).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, a.T("Up")).Disabled(state.Busy || state.Path == "").Height(44).Clicked() {
-				pane.session.Act(filemanager.ParentDirectory, "")
-			}
-			ui.Text(c, state.Path).SingleLine().Grow(1).MinWidth(0).Font("monospace").FontSize(12)
-			if ui.Button(c, "↻").Label(a.T("Refresh")).Disabled(state.Busy || state.Path == "").Height(44).Clicked() {
-				pane.session.Act(filemanager.ReloadDirectory, "")
-			}
-		})
-		if state.Notice != "" {
-			ui.Text(c, state.Notice).FontSize(12).Padding(4, 12)
+		if a.Settings.ResolvedFileManagerMode(true) == domain.FileManagerTerminal {
+			a.mobileFileManagerTerminal(c, pane)
+		} else {
+			a.graphicalFilesView(c, id, pane, true)
 		}
-		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).Padding(6, 12).Gap(6).FillWidth().Children(func() {
-				for _, entry := range state.Entries {
-					ui.Row(c.Key(entry.Path)).Gap(8).FillWidth().Children(func() {
-						label := entry.Name
-						if entry.Mode.IsDir() {
-							label += "/"
-						}
-						if ui.Button(c, label).Label(label).MinWidth(0).Grow(1).Height(44).
-							Disabled(state.Busy || (!entry.Mode.IsDir() && a.Settings.FilePreviewDisabled)).Clicked() {
-							if entry.Mode.IsDir() {
-								pane.session.Act(filemanager.OpenEntry, entry.Path)
-							} else {
-								pane.session.Act(filemanager.SelectEntry, entry.Path)
-								pane.setPreviewOpen(true)
-							}
-						}
-						if !entry.Mode.IsDir() && ui.Button(c, "↓").Label(a.T("Download")).Disabled(state.Busy).Height(44).Clicked() {
-							pane.session.Act(filemanager.DownloadEntry, entry.Path)
-						}
-					})
-				}
-				if len(state.Entries) == 0 && !state.Busy && state.Path != "" {
-					ui.Text(c, a.T("This directory is empty")).TextColor(c.Theme().TextMuted)
-				}
-			})
-		})
 	})
 	return true
+}
+
+func (a *App) mobileFileManagerTerminal(c *ui.Context, pane *fileManagerPane) {
+	if pane.mobileTerm == nil {
+		return
+	}
+	state := pane.session.Snapshot()
+	surface := ui.ButtonBase(c.Key("file-terminal")).Grow(1).MinHeight(0).FillWidth().
+		Padding(0).Clip().Label(a.T("File manager terminal"))
+	drawMobileTerminal(surface, pane.mobileTerm, float32(max(10, min(20, a.Settings.TerminalFontSize))), true, nil, nil)
+	if a.fileManagerPrompt(c, pane, state) {
+		return
+	}
+	if a.mobile.apple {
+		surface.TextCaret(ui.Rect{X: 4, Y: 4, W: 1, H: 16}).Autocorrect(false).
+			Capitalize(ui.CapitalizeNone).HandleInput(func(event ui.InputEvent) bool {
+			switch event.Kind {
+			case ui.InputText:
+				pane.mobileTerm.TypeText(fileManagerCommandText(event.Text))
+				return true
+			case ui.InputCompose:
+				return true
+			case ui.InputKeyDown:
+				if text, ok := mobileKeySequence(event); ok {
+					pane.mobileTerm.TypeText(text)
+					return true
+				}
+				if key := mobileNavigationKey(event.Key); key != 0 && event.Mods == 0 {
+					pane.mobileTerm.Key(key, 0)
+					return true
+				}
+			}
+			return false
+		})
+	}
+	ui.Row(c).Padding(4, 8).Gap(4).FillWidth().Children(func() {
+		for _, key := range []struct {
+			symbol, label string
+			native        ui.Key
+			vt            rune
+		}{
+			{"←", "Parent directory", ui.KeyLeft, mobileterm.Left},
+			{"↑", "Move up", ui.KeyUp, mobileterm.Up},
+			{"↓", "Move down", ui.KeyDown, mobileterm.Down},
+			{"✓", "Toggle selection", ui.KeySpace, ' '},
+			{"↵", "Open", ui.KeyEnter, mobileterm.Enter},
+			{"?", "File manager keyboard shortcuts", ui.KeyUnknown, '?'},
+			{"Esc", "Escape", ui.KeyEscape, mobileterm.Escape},
+		} {
+			pressed := key.native != ui.KeyUnknown && surface.Shortcut(0, key.native)
+			if ui.Button(c.Key(key.symbol), key.symbol).Label(a.T(key.label)).PaddingX(3).
+				Height(44).MinWidth(0).Grow(1).KeepFocus().Clicked() || pressed {
+				pane.mobileTerm.Key(key.vt, 0)
+			}
+		}
+	})
+	ui.Row(c).Padding(4, 8).Gap(6).FillWidth().Children(func() {
+		value := &pane.graphical.terminalIn
+		label := a.T("File manager commands")
+		input := ui.TextInput(c, value).Label(label).Placeholder(label).Autocorrect(false).
+			Capitalize(ui.CapitalizeNone).FillWidth().Grow(1).MinWidth(0).Height(44)
+		if ui.Button(c, a.T("Send")).Height(44).Clicked() || input.Submitted() {
+			keys := fileManagerCommandText(*value)
+			if keys != "" {
+				pane.mobileTerm.TypeText(keys)
+			}
+			*value = ""
+		}
+	})
+}
+
+func fileManagerCommandText(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text)
 }
 
 func (a *App) saveMobileFiles(ctx context.Context, fs *filemanager.FS, paths []string, cache string) error {

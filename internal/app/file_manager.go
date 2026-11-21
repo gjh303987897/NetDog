@@ -14,6 +14,7 @@ import (
 	"netcatty/internal/applepreview"
 	"netcatty/internal/domain"
 	"netcatty/internal/filemanager"
+	"netcatty/internal/mobileterm"
 	"netcatty/internal/theme"
 	sftptransport "netcatty/internal/transport/sftp"
 )
@@ -21,6 +22,9 @@ import (
 type fileManagerPane struct {
 	session       *filemanager.Session
 	terminal      desktopTerminal
+	mobileTerm    *mobileterm.Session
+	terminalError error
+	graphical     fileManagerGraphicalState
 	locale        string
 	previewOpen   bool
 	preview       *filemanager.Preview
@@ -82,10 +86,11 @@ func (a *App) openFileManager(id string) {
 	pane := &fileManagerPane{
 		locale: a.Locale(), markdown: markdown.Options{WrapCode: true},
 	}
+	graphical := a.Settings.ResolvedFileManagerMode(mobile) == domain.FileManagerGraphical
 	a.fileManagers[id] = pane
 	pane.session = filemanager.New(filemanager.Options{
 		Title: session.Title, Directory: directory, CacheDir: cache, Translate: a.T,
-		NativePreview: true, NativeList: mobile, PreviewDisabled: true, OnChange: a.refresh,
+		NativePreview: true, Graphical: graphical, PreviewDisabled: true, OnChange: a.refresh,
 		Connect: func(ctx context.Context) (*filemanager.FS, error) {
 			if session.Local {
 				return filemanager.Local(), nil
@@ -153,12 +158,8 @@ func (a *App) openFileManager(id string) {
 			})
 		},
 	})
-	if !mobile {
-		pane.terminal, err = a.newFileManagerTerminal(id, pane.session)
-		if err != nil {
-			a.closeFileManager(id)
-			return
-		}
+	if !graphical {
+		a.prepareFileManagerTerminal(id, pane)
 	}
 	a.Section = SectionHosts
 	if !mobile {
@@ -168,11 +169,56 @@ func (a *App) openFileManager(id string) {
 	a.refresh()
 }
 
+func (a *App) prepareFileManagerTerminal(id string, pane *fileManagerPane) {
+	pane.terminalError = nil
+	if a.mobile != nil {
+		if pane.mobileTerm == nil {
+			pane.mobileTerm = mobileterm.New(pane.session, 1, a.refresh, nil)
+		}
+	} else if pane.terminal == nil {
+		pane.terminal, pane.terminalError = a.newFileManagerTerminal(id, pane.session)
+	}
+}
+
+func (a *App) setFileManagerMode(mode domain.FileManagerMode) error {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	a.Settings.FileManagerMode = domain.NormalizeFileManagerMode(mode)
+	terminal := a.Settings.ResolvedFileManagerMode(a.mobile != nil) == domain.FileManagerTerminal
+	for id, pane := range a.fileManagers {
+		pane.session.SetTerminalVisible(terminal)
+		if terminal {
+			a.prepareFileManagerTerminal(id, pane)
+		}
+		if paneID := a.toolPaneID(id, toolFiles); paneID != "" && a.activePane() == paneID {
+			a.requestPaneFocus(paneID)
+		}
+	}
+	err := a.persist()
+	a.refresh()
+	return err
+}
+
+func (a *App) fileManagerModeSetting(c *ui.Context) {
+	mode := string(a.Settings.ResolvedFileManagerMode(a.mobile != nil))
+	ui.Row(c.Key("file-manager-mode")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, a.T("File manager mode")).Grow(1).MinWidth(0)
+		if a.selectValue(c, &mode,
+			[]string{string(domain.FileManagerGraphical), string(domain.FileManagerTerminal)},
+			[]string{"Graphical mode", "Terminal mode"}, "File manager mode").MinWidth(0).Height(44).Changed() {
+			_ = a.setFileManagerMode(domain.FileManagerMode(mode))
+		}
+	})
+}
+
 func (a *App) closeFileManager(id string) {
 	if pane := a.fileManagers[id]; pane != nil {
 		delete(a.fileManagers, id)
 		pane.closePreviewPDF()
 		_ = pane.session.Close()
+		if pane.mobileTerm != nil {
+			pane.mobileTerm.Close()
+		}
 		if pane.terminal != nil {
 			go pane.terminal.Close()
 		}
@@ -236,7 +282,9 @@ func (a *App) fileManagerPreviewButton(c *ui.Context, id string) {
 	}
 	if ui.Button(c, label).Tooltip(tooltip).Disabled(a.Settings.FilePreviewDisabled).Shrink(0).KeepFocus().Clicked() {
 		pane.setPreviewOpen(!pane.previewOpen)
-		a.requestPaneFocus(a.toolPaneID(id, toolFiles))
+		if paneID := a.toolPaneID(id, toolFiles); paneID != "" {
+			a.requestPaneFocus(paneID)
+		}
 		a.refresh()
 	}
 }
@@ -269,7 +317,7 @@ func (a *App) fileManagerMenu(m *ui.Menu, id string) {
 func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 	paneID := a.toolPaneID(id, toolFiles)
 	pane := a.fileManagers[id]
-	if pane == nil || pane.terminal == nil {
+	if pane == nil {
 		return
 	}
 	if locale := a.Locale(); pane.locale != locale {
@@ -307,9 +355,13 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 				pane.setPreviewOpen(false)
 				a.requestPaneFocus(paneID)
 			}
-		} else {
+		} else if a.Settings.ResolvedFileManagerMode(false) == domain.FileManagerGraphical {
+			a.graphicalFilesView(c, id, pane, false)
+		} else if pane.terminal != nil {
 			view := desktopTerminalView(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
 			a.toolPaneFocus(view, paneID)
+		} else if pane.terminalError != nil {
+			ui.Text(c, a.T("Could not start file manager terminal: %s", pane.terminalError)).Padding(10)
 		}
 	})
 	a.trackToolFocus(surface, paneID)

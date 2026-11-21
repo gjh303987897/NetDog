@@ -379,6 +379,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 					_ = a.SetLanguage(language)
 				}
 			})
+			a.fileManagerModeSetting(c)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				enabled := !a.Settings.FilePreviewDisabled
 				ui.Text(c, a.T("Enable file previews")).Grow(1)
@@ -425,6 +426,18 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 		term.offset = max(0, min(term.history, term.offset+step))
 		term.drag -= float32(step) * lh
 	}
+	drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
+		term.history, term.offset = frame.History, frame.Offset
+	})
+	if !connected {
+		return
+	}
+	a.mobileTerminalKeyboard(c, term)
+}
+
+func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font float32, connected bool,
+	offset func() int, update func(mobileterm.Frame)) {
+	lh := font * 1.26
 	surface.Draw(func(p *ui.Painter, r ui.Rect) {
 		span := ui.Span{Text: "M", Font: "monospace", Size: font}
 		cw, _ := p.MeasureText(0, span)
@@ -433,10 +446,16 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 		}
 		r.X, r.Y, r.W, r.H = r.X+4, r.Y+4, r.W-8, r.H-8
 		if connected {
-			term.session.Resize(int(r.W/cw), int(r.H/lh))
+			terminal.Resize(int(r.W/cw), int(r.H/lh))
 		}
-		frame := term.session.Frame(term.offset)
-		term.history, term.offset = frame.History, frame.Offset
+		scroll := 0
+		if offset != nil {
+			scroll = offset()
+		}
+		frame := terminal.Frame(scroll)
+		if update != nil {
+			update(frame)
+		}
 		fg, bg := mobileColor(frame.FG, ui.Hex("#e5e7eb")), mobileColor(frame.BG, ui.Hex("#101218"))
 		p.Fill(ui.Rect{X: r.X - 4, Y: r.Y - 4, W: r.W + 8, H: r.H + 8}, bg, 0)
 		for y, line := range frame.Lines {
@@ -475,9 +494,9 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 			p.Fill(ui.Rect{X: r.X + float32(frame.CursorX)*cw, Y: r.Y + float32(frame.CursorY+1)*lh - 2, W: cw, H: 2}, fg, 0)
 		}
 	})
-	if !connected {
-		return
-	}
+}
+
+func (a *App) mobileTerminalKeyboard(c *ui.Context, term *mobileTerminal) {
 	ui.Row(c).Padding(4, 8).Gap(4).Children(func() {
 		if ui.Button(c, "Ctrl").KeepFocus().Height(42).Clicked() {
 			term.ctrl = !term.ctrl

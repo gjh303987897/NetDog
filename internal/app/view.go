@@ -544,6 +544,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			a.settingSwitch(c, "Restore sessions on launch", &a.Settings.RestoreSessions)
 
 			ui.Text(c, a.T("File manager")).FontSize(13).Bold()
+			a.fileManagerModeSetting(c)
 			previewEnabled := !a.Settings.FilePreviewDisabled
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				if ui.Switch(c, &previewEnabled).Label(a.T("Enable file previews")).Changed() {

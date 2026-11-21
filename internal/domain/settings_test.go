@@ -47,6 +47,22 @@ func TestDefaultSettings(t *testing.T) {
 	}
 }
 
+func TestFileManagerModeDefaultsAndOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		mode, desktop, mobile FileManagerMode
+	}{
+		{"", FileManagerTerminal, FileManagerGraphical},
+		{"unknown", FileManagerTerminal, FileManagerGraphical},
+		{FileManagerGraphical, FileManagerGraphical, FileManagerGraphical},
+		{FileManagerTerminal, FileManagerTerminal, FileManagerTerminal},
+	} {
+		settings := NormalizeSettings(Settings{FileManagerMode: tc.mode})
+		if settings.ResolvedFileManagerMode(false) != tc.desktop || settings.ResolvedFileManagerMode(true) != tc.mobile {
+			t.Fatalf("unexpected desktop or mobile mode for %q", tc.mode)
+		}
+	}
+}
+
 func TestFilePreviewSettingsCompatibility(t *testing.T) {
 	for _, tc := range []struct {
 		input    string

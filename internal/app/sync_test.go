@@ -58,3 +58,17 @@ func TestSyncKeepsFilePreviewPreferenceOnThisDevice(t *testing.T) {
 		app.CloseAll()
 	}
 }
+
+func TestSyncKeepsFileManagerModeOnThisDevice(t *testing.T) {
+	app := New()
+	defer app.CloseAll()
+	app.Settings.FileManagerMode = domain.FileManagerTerminal
+	if app.portableState().Settings.FileManagerMode != "" {
+		t.Fatal("file manager mode was included in metadata sync")
+	}
+	incoming := store.State{Settings: domain.Settings{FileManagerMode: domain.FileManagerGraphical}}
+	app.applySyncedState(incoming, time.Unix(200, 0))
+	if app.Settings.FileManagerMode != domain.FileManagerTerminal {
+		t.Fatal("sync overwrote the device's file manager mode")
+	}
+}

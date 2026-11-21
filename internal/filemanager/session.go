@@ -27,6 +27,8 @@ type Options struct {
 	NativePreview bool
 	// NativeList exposes directory state to a touch UI and skips ANSI rendering.
 	NativeList bool
+	// Graphical starts a switchable session with its terminal renderer paused.
+	Graphical  bool
 	ShowHidden bool
 	// PreviewDisabled skips preview reads while preserving file operations.
 	PreviewDisabled bool
@@ -101,6 +103,7 @@ type Session struct {
 	actions         chan fileAction
 	sizes           chan [2]int
 	refresh         chan struct{}
+	redraw          chan struct{}
 	results         chan result
 	preview         chan previewRequest
 	previews        chan previewResult
@@ -109,6 +112,7 @@ type Session struct {
 	done            chan struct{}
 	state           atomic.Pointer[State]
 	previewDisabled atomic.Bool
+	terminalPaused  atomic.Bool
 	logPreviewHead  atomic.Bool
 	readMu          sync.Mutex
 	unread          []byte
@@ -119,12 +123,13 @@ func New(options Options) *Session {
 	s := &Session{
 		options: options, ctx: ctx, cancel: cancel,
 		input: make(chan []byte, 64), actions: make(chan fileAction, 8), sizes: make(chan [2]int, 1),
-		refresh: make(chan struct{}, 1),
+		refresh: make(chan struct{}, 1), redraw: make(chan struct{}, 1),
 		results: make(chan result, 8), preview: make(chan previewRequest, 1),
 		previews: make(chan previewResult, 1), pdfPages: make(chan pdfPageRequest, 1), frames: make(chan []byte, 1),
 		done: make(chan struct{}),
 	}
 	s.previewDisabled.Store(options.PreviewDisabled)
+	s.terminalPaused.Store(options.Graphical)
 	go s.previewLoop()
 	go s.loop()
 	return s
@@ -154,6 +159,16 @@ func (s *Session) Refresh() {
 	select {
 	case s.refresh <- struct{}{}:
 	default:
+	}
+}
+
+// SetTerminalVisible redraws the terminal when its view returns.
+func (s *Session) SetTerminalVisible(visible bool) {
+	if s.terminalPaused.Swap(!visible) != !visible {
+		select {
+		case s.redraw <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -350,6 +365,7 @@ func (s *Session) loop() {
 			return
 		case size := <-s.sizes:
 			m.cols, m.rows = size[0], size[1]
+		case <-s.redraw:
 		case <-s.refresh:
 			m.PreviewDisabled = s.previewDisabled.Load()
 			m.LogPreviewHead = s.logPreviewHead.Load()
@@ -399,7 +415,7 @@ func (s *Session) loop() {
 
 func (s *Session) job(m *model, f func(context.Context) (func(*model), error)) {
 	m.Busy = true
-	if s.options.NativeList {
+	if s.options.NativeList || s.terminalPaused.Load() {
 		s.notice(m, "Working…")
 	} else {
 		s.notice(m, "Working… Press q to close and cancel.")
@@ -425,7 +441,7 @@ func (s *Session) publish(m *model) {
 	if s.options.OnChange != nil {
 		s.options.OnChange()
 	}
-	if s.options.NativeList {
+	if s.options.NativeList || s.terminalPaused.Load() {
 		return
 	}
 	frame := []byte(s.render(m))
@@ -762,3 +778,5 @@ func promptSource(kind string) string {
 	}
 	return kind
 }
+
+func (s State) PromptLabel() string { return promptSource(s.Prompt) }

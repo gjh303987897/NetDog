@@ -42,12 +42,39 @@ func ResolveUIStyle(style UIStyle, platform string, nativeGlass bool) UIStyle {
 	return style
 }
 
+type FileManagerMode string
+
+const (
+	FileManagerGraphical FileManagerMode = "graphical"
+	FileManagerTerminal  FileManagerMode = "terminal"
+)
+
+func NormalizeFileManagerMode(mode FileManagerMode) FileManagerMode {
+	switch mode {
+	case FileManagerGraphical, FileManagerTerminal:
+		return mode
+	default:
+		return ""
+	}
+}
+
+func (s Settings) ResolvedFileManagerMode(mobile bool) FileManagerMode {
+	if mode := NormalizeFileManagerMode(s.FileManagerMode); mode != "" {
+		return mode
+	}
+	if mobile {
+		return FileManagerGraphical
+	}
+	return FileManagerTerminal
+}
+
 // Settings is native application configuration.
 type Settings struct {
 	Language             string                      `json:"language,omitempty"`
 	ThemeMode            ThemeMode                   `json:"themeMode,omitempty"`
 	UIStyle              UIStyle                     `json:"uiStyle,omitempty"`
 	SidebarHidden        bool                        `json:"sidebarHidden,omitempty"`
+	FileManagerMode      FileManagerMode             `json:"fileManagerMode,omitempty"`
 	FilePreviewDisabled  bool                        `json:"filePreviewDisabled,omitempty"`
 	Shortcuts            map[ShortcutAction]Shortcut `json:"shortcuts,omitempty"`
 	VerifyHostKeys       bool                        `json:"verifyHostKeys"`
@@ -91,6 +118,7 @@ func NormalizeSettings(settings Settings) Settings {
 	settings.Shortcuts = NormalizeShortcutOverrides(settings.Shortcuts)
 	settings.Language = NormalizeLanguage(settings.Language)
 	settings.UIStyle = NormalizeUIStyle(settings.UIStyle)
+	settings.FileManagerMode = NormalizeFileManagerMode(settings.FileManagerMode)
 	switch settings.ThemeMode {
 	case ThemeSystem, ThemeLight, ThemeDark:
 	default:

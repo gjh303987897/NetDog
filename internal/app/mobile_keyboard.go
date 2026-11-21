@@ -42,6 +42,10 @@ func (a *App) mobileKeyboardShortcuts(c *ui.Context) {
 	}
 	switch {
 	case pressed(domain.ShortcutClosePane):
+		if a.fileManagers[session.ID] != nil && !a.monitorOpen {
+			a.dismissFileManager(session.ID)
+			return
+		}
 		a.CloseSession(session.ID)
 		a.pendingTerminalFocus = a.Active
 	case session.Status == domain.SessionConnected && pressed(domain.ShortcutFileManager):
