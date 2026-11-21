@@ -52,6 +52,11 @@ func (a *App) monitorPanel(c *ui.Context, id string, colors theme.Palette) {
 					ui.Text(c, a.T(state.Notice)).FontSize(12).TextColor(c.Theme().TextMuted)
 					return
 				}
+				a.monitorInventoryPicker(c, id, state)
+				if state.InventoryKind != "" {
+					a.monitorInventoryView(c, id, state)
+					return
+				}
 				if state.Error != "" {
 					ui.Text(c, a.T("Sampling failed")).FontSize(12).TextColor(c.Theme().Danger)
 					ui.Text(c, a.T(state.Error)).FontSize(11).Selectable()

@@ -3,6 +3,7 @@ package domain
 import (
 	"path"
 	"strings"
+	"time"
 )
 
 // TransferDirection is the side a queued transfer writes to.
@@ -23,18 +24,29 @@ const (
 	TransferFailed   TransferStatus = "failed"
 	TransferCanceled TransferStatus = "canceled"
 	TransferSkipped  TransferStatus = "skipped"
+	TransferPaused   TransferStatus = "paused"
+	TransferWaiting  TransferStatus = "waiting for connection"
+	TransferConflict TransferStatus = "destination exists"
+	TransferReady    TransferStatus = "ready to save"
 )
 
 // Transfer is one file copy, possibly part of a directory transfer.
 type Transfer struct {
-	ID         string            `json:"id"`
-	Direction  TransferDirection `json:"direction"`
-	LocalPath  string            `json:"localPath"`
-	RemotePath string            `json:"remotePath"`
-	Status     TransferStatus    `json:"status"`
-	Done       int64             `json:"done"`
-	Total      int64             `json:"total"`
-	Error      string            `json:"error,omitempty"`
+	HostID       string            `json:"hostId,omitempty"`
+	Route        string            `json:"route,omitempty"`
+	DownloadRoot string            `json:"downloadRoot,omitempty"`
+	MobileFile   bool              `json:"mobileFile,omitempty"`
+	SourceSize   *int64            `json:"sourceSize,omitempty"`
+	SourceTime   time.Time         `json:"sourceTime,omitempty"`
+	Alternate    bool              `json:"alternate,omitempty"`
+	ID           string            `json:"id"`
+	Direction    TransferDirection `json:"direction"`
+	LocalPath    string            `json:"localPath"`
+	RemotePath   string            `json:"remotePath"`
+	Status       TransferStatus    `json:"status"`
+	Done         int64             `json:"done"`
+	Total        int64             `json:"total"`
+	Error        string            `json:"error,omitempty"`
 }
 
 // Label names the transferred file.
@@ -62,7 +74,7 @@ func (t Transfer) Fraction() float64 {
 
 // Active reports whether the transfer can still change on its own.
 func (t Transfer) Active() bool {
-	return t.Status == TransferQueued || t.Status == TransferRunning
+	return t.Status == TransferQueued || t.Status == TransferRunning || t.Status == TransferWaiting
 }
 
 // Retryable reports whether the transfer can be queued again.

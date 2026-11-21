@@ -11,15 +11,23 @@ import (
 )
 
 type monitorState struct {
-	Snapshot domain.SystemSnapshot
-	Error    string
-	Notice   string
+	Snapshot        domain.SystemSnapshot
+	Error           string
+	Notice          string
+	InventoryKind   monitor.Inspection
+	Inventory       monitor.Inventory
+	InventorySearch string
+	InventoryError  string
+	InventoryBusy   bool
 }
 
 type monitorRun struct {
-	id     string
-	conn   *sshTransport.Conn
-	cancel context.CancelFunc
+	id                  string
+	conn                *sshTransport.Conn
+	cancel              context.CancelFunc
+	ctx                 context.Context
+	cancelInventory     context.CancelFunc
+	inventoryGeneration uint64
 }
 
 func (a *App) MonitorOpen() bool {
@@ -101,16 +109,20 @@ func (a *App) ensureMonitor(id string) {
 		a.monitorData[session.ID] = monitorState{Notice: "Terminal session is closed."}
 		return
 	case session.Status != domain.SessionConnected:
-		a.monitorData[session.ID] = monitorState{Notice: "Waiting for the terminal connection…"}
+		state := a.monitorData[session.ID]
+		state.Notice = "Waiting for the terminal connection…"
+		a.monitorData[session.ID] = state
 		return
 	case !session.Local && conn == nil:
 		a.monitorData[session.ID] = monitorState{Notice: "Monitoring requires a local or SSH session."}
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	run := &monitorRun{id: session.ID, conn: conn, cancel: cancel}
+	run := &monitorRun{id: session.ID, conn: conn, cancel: cancel, ctx: ctx}
 	a.monitorRuns[id] = run
+	previous := a.monitorData[session.ID]
 	a.monitorData[session.ID] = monitorState{}
+	a.rememberMonitorInventory(id, previous)
 	execute, platform := monitor.LocalExec, runtime.GOOS
 	if !session.Local {
 		platform = "" // Detect the final SSH target, never the desktop or jump.

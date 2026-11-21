@@ -1,18 +1,12 @@
 package app
 
 import (
-	"context"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"unicode"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
 	"netcatty/internal/mobileterm"
 )
 
@@ -28,23 +22,30 @@ func (a *App) mobileFilesView(c *ui.Context, id string) bool {
 	ui.Column(c.Key("mobile-files-" + id)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
 		ui.Row(c).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			label := "Back to terminal"
-			if pane.previewOpen {
+			if pane.previewOpen || pane.transfersOpen {
 				label = "Back to files"
 			}
 			if ui.Button(c, a.T(label)).Height(44).Clicked() {
 				if pane.previewOpen {
 					pane.setPreviewOpen(false)
+				} else if pane.transfersOpen {
+					pane.transfersOpen = false
 				} else {
 					a.dismissFileManager(id)
 				}
 			}
-			if !pane.previewOpen {
+			if !pane.previewOpen && !pane.transfersOpen {
 				ui.Spacer(c)
+				a.fileManagerTransfersButton(c, pane)
 				a.fileManagerPreviewButton(c, id)
 			}
 		})
 		if pane.previewOpen {
 			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Children(func() { a.fileManagerPreviewView(c, pane) })
+			return
+		}
+		if pane.transfersOpen {
+			a.transferList(c, pane.transferRoute, 0, "")
 			return
 		}
 		if a.Settings.ResolvedFileManagerMode(true) == domain.FileManagerTerminal {
@@ -132,32 +133,4 @@ func fileManagerCommandText(text string) string {
 		}
 		return r
 	}, text)
-}
-
-func (a *App) saveMobileFiles(ctx context.Context, fs *filemanager.FS, paths []string, cache string) error {
-	if err := os.MkdirAll(cache, 0o700); err != nil {
-		return err
-	}
-	dir, err := os.MkdirTemp(cache, "download-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
-	for _, remote := range paths {
-		name := fs.Base(remote)
-		if !domain.ValidFileName(name) {
-			return fmt.Errorf("%s", a.T("This remote file name cannot be used on the local platform."))
-		}
-		local := filepath.Join(dir, name)
-		if err := filemanager.Copy(ctx, fs, remote, filemanager.Local(), local); err != nil {
-			return err
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if _, err := mygo.Dialog.SaveCopy(local, name); err != nil {
-			return err
-		}
-	}
-	return nil
 }

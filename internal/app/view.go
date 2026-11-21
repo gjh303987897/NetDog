@@ -1332,47 +1332,9 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 				ui.Text(c, a.sftpPreview).Font("monospace").FontSize(12).Selectable()
 			})
 		})
-		transfers := a.Transfers()
-		if len(transfers) > 0 {
+		if len(a.Transfers()) > 0 || a.transferSaveError() != "" {
 			ui.Divider(c).Background(c.Theme().Border)
-			ui.Row(c).Padding(5, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, a.T("Transfers")).FontSize(11).Bold()
-				ui.Spacer(c)
-				if ui.ButtonBase(c).Label(a.T("Clear finished transfers")).Padding(3, 8).Radius(5).Children(func() {
-					ui.Text(c, a.T("Clear finished")).FontSize(11)
-				}).Clicked() {
-					a.ClearFinishedTransfers()
-				}
-			})
-			ui.Scroll(c).Height(132).Padding(4, 14).Children(func() {
-				ui.Column(c).Gap(4).Children(func() {
-					for i := len(transfers) - 1; i >= 0 && i >= len(transfers)-8; i-- {
-						transfer := transfers[i]
-						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, transfer.Label()).FontSize(11).SingleLine().Width(180)
-							ui.Progress(c, transfer.Fraction()).Grow(1)
-							status := string(transfer.Status)
-							if transfer.Status == domain.TransferFailed && transfer.Error != "" {
-								status = "Failed"
-							}
-							ui.Text(c, a.T(status)).FontSize(11).TextColor(transferColor(c, transfer.Status)).Width(58)
-							if transfer.Active() {
-								if ui.ButtonBase(c).Label(a.T("Cancel %s", transfer.Label())).Size(22, 22).Radius(4).Children(func() {
-									ui.Icon(c, iconClose).FontSize(10)
-								}).Clicked() {
-									a.CancelTransfer(transfer.ID)
-								}
-							} else if transfer.Retryable() {
-								if ui.ButtonBase(c).Label(a.T("Retry %s", transfer.Label())).Size(26, 22).Radius(4).Children(func() {
-									ui.Text(c, a.T("Retry")).FontSize(10)
-								}).Clicked() {
-									a.RetryTransfer(transfer.ID)
-								}
-							}
-						})
-					}
-				})
-			})
+			a.transferList(c, a.sftpTransferRoute.identity, 160, "")
 		}
 	})
 }

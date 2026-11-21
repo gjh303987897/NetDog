@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -24,6 +23,8 @@ type fileManagerPane struct {
 	terminal      desktopTerminal
 	mobileTerm    *mobileterm.Session
 	terminalError error
+	transferRoute string
+	transfersOpen bool
 	graphical     fileManagerGraphicalState
 	locale        string
 	previewOpen   bool
@@ -69,6 +70,8 @@ func (a *App) openFileManager(id string) {
 	if !session.Local {
 		route = a.sessionConns[id].Route()
 	}
+	transfer := a.transferRoute(route)
+	a.activateTransfers(transfer)
 	cache, err := os.UserCacheDir()
 	if mygo.App.IsReady() {
 		cache, err = mygo.App.Path(mygo.PathCache)
@@ -84,7 +87,7 @@ func (a *App) openFileManager(id string) {
 	cache = filepath.Join(cache, "file-manager")
 	parent := a.Window
 	pane := &fileManagerPane{
-		locale: a.Locale(), markdown: markdown.Options{WrapCode: true},
+		transferRoute: transfer.identity, locale: a.Locale(), markdown: markdown.Options{WrapCode: true},
 	}
 	graphical := a.Settings.ResolvedFileManagerMode(mobile) == domain.FileManagerGraphical
 	a.fileManagers[id] = pane
@@ -118,37 +121,23 @@ func (a *App) openFileManager(id string) {
 					}
 				}()
 			}
-			for _, path := range paths {
-				if err := filemanager.Copy(ctx, filemanager.Local(), path, fs, fs.Join(directory, filepath.Base(path))); err != nil {
-					return err
-				}
-			}
-			return nil
+			return a.queueUploads(ctx, transfer, paths, directory, mobile)
 		},
 		Download: func(ctx context.Context, fs *filemanager.FS, paths []string) error {
 			if len(paths) == 0 {
 				return nil
 			}
-			if mobile {
-				return a.saveMobileFiles(ctx, fs, paths, cache)
-			}
-			folders, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-				Parent: parent, Title: a.T("Choose download directory"), Directory: true,
-			})
-			if err != nil || len(folders) == 0 {
-				return err
-			}
-			for _, path := range paths {
-				name := fs.Base(path)
-				// A remote path component must stay one local path component.
-				if !domain.ValidFileName(name) {
-					return fmt.Errorf("%s", a.T("This remote file name cannot be used on the local platform."))
-				}
-				if err := filemanager.Copy(ctx, fs, path, filemanager.Local(), filepath.Join(folders[0], name)); err != nil {
+			folder := ""
+			if !mobile {
+				folders, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+					Parent: parent, Title: a.T("Choose download directory"), Directory: true,
+				})
+				if err != nil || len(folders) == 0 {
 					return err
 				}
+				folder = folders[0]
 			}
-			return nil
+			return a.queueRemoteDownloads(ctx, transfer, fs, paths, folder, mobile)
 		},
 		OnExit: func() {
 			a.update(func() {
@@ -336,6 +325,7 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 					}
 				}
 			}
+			a.fileManagerTransfersButton(c, pane)
 			a.fileManagerPreviewButton(c, id)
 			if ui.ButtonBase(c).Label(a.T("Close file manager")).Tooltip(a.T("Close file manager")).
 				KeepFocus().Size(26, 26).Shrink(0).Radius(5).Children(func() {
@@ -355,6 +345,8 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 				pane.setPreviewOpen(false)
 				a.requestPaneFocus(paneID)
 			}
+		} else if pane.transfersOpen {
+			a.transferList(c, pane.transferRoute, 0, paneID)
 		} else if a.Settings.ResolvedFileManagerMode(false) == domain.FileManagerGraphical {
 			a.graphicalFilesView(c, id, pane, false)
 		} else if pane.terminal != nil {

@@ -2,11 +2,13 @@ package sftp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -28,8 +30,10 @@ type Entry struct {
 
 // Client owns an SSH client and SFTP channel.
 type Client struct {
-	ssh  *ssh.Client
-	sftp *sftp.Client
+	ssh       *ssh.Client
+	sftp      *sftp.Client
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // Dial opens SFTP for a host.
@@ -48,7 +52,13 @@ func DialRouteWithApproval(ctx context.Context, route []domain.Host, knownHostsP
 	if err != nil {
 		return nil, err
 	}
+	stop := context.AfterFunc(ctx, func() { _ = sshClient.Close() })
 	client, err := sftp.NewClient(sshClient)
+	stop()
+	if err == nil && ctx.Err() != nil {
+		_ = client.Close()
+		err = ctx.Err()
+	}
 	if err != nil {
 		sshClient.Close()
 		return nil, fmt.Errorf("start sftp: %w", err)
@@ -213,9 +223,38 @@ func (c *Client) Walk(root string, fn func(Entry) error) error {
 
 // Close releases SFTP and SSH.
 func (c *Client) Close() error {
-	_ = c.sftp.Close()
-	if c.ssh != nil {
-		return c.ssh.Close()
+	c.closeOnce.Do(func() {
+		if c.ssh != nil {
+			_ = c.ssh.Close()
+		}
+		c.closeErr = c.sftp.Close()
+	})
+	return c.closeErr
+}
+
+func ConnectionLost(err error) bool {
+	return errors.Is(err, sftp.ErrSSHFxConnectionLost) || errors.Is(err, sftp.ErrSSHFxNoConnection)
+}
+
+// OpenTransferStage creates a unique private part file or resumes one already
+// checked by the transfer queue. A missing part is never silently recreated.
+func (c *Client) OpenTransferStage(name string, offset int64, create bool) (io.WriteCloser, error) {
+	if create {
+		return c.CreateExclusive(name, 0o600)
 	}
-	return nil
+	file, err := c.sftp.OpenFile(name, os.O_WRONLY)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return file, nil
+}
+
+// PublishTransfer uses the no-replace variant of SFTP rename. OpenSSH's
+// posix-rename extension intentionally has different overwrite semantics.
+func (c *Client) PublishTransfer(from, to string) error {
+	return c.sftp.Rename(from, to)
 }

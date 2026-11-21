@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/filemanager"
 	"netcatty/internal/i18n"
 	"netcatty/internal/plugins"
 	"netcatty/internal/store"
@@ -139,23 +140,25 @@ type App struct {
 	sftpLoading     bool
 	transferMu      sync.Mutex
 	transfers       []domain.Transfer
-	nextTransfer    atomic.Uint64
-	transferStop    chan struct{}
-	transferWake    chan struct{}
-	syncMu          sync.Mutex
-	syncStatus      i18n.Message
-	syncError       string
-	syncing         bool
-	syncStop        chan struct{}
-	Plugins         *plugins.Manager
-	updateMu        sync.Mutex
-	updateStatus    i18n.Message
-	pendingUpdate   *mygo.Update
-	monitorOpen     bool
-	monitorData     map[string]monitorState
-	monitorRuns     map[string]*monitorRun
-	pluginViews     map[string]*pluginView
-	bridge          *bridge
+	transferQueue   transferQueue
+
+	sftpTransferRoute transferRoute
+	sftpGeneration    uint64
+
+	syncMu        sync.Mutex
+	syncStatus    i18n.Message
+	syncError     string
+	syncing       bool
+	syncStop      chan struct{}
+	Plugins       *plugins.Manager
+	updateMu      sync.Mutex
+	updateStatus  i18n.Message
+	pendingUpdate *mygo.Update
+	monitorOpen   bool
+	monitorData   map[string]monitorState
+	monitorRuns   map[string]*monitorRun
+	pluginViews   map[string]*pluginView
+	bridge        *bridge
 
 	pluginCandidate       *domain.Plugin
 	pluginInstallPath     string
@@ -185,8 +188,6 @@ func New() *App {
 		portRuns:           make(map[string]*portRuntime),
 		portStatus:         make(map[string]i18n.Message),
 		portErrors:         make(map[string]string),
-		transferStop:       make(chan struct{}),
-		transferWake:       make(chan struct{}, 1),
 		toolPanes:          make(map[string]workspaceTool),
 		monitorData:        make(map[string]monitorState),
 		monitorRuns:        make(map[string]*monitorRun),
@@ -536,6 +537,7 @@ func (a *App) CloseAll() {
 	}
 	a.stopMonitor("")
 	a.CloseSFTP()
+	a.stopTransfers()
 	a.StopAllPortForwards()
 	a.StopAutoSync()
 	a.StopBridge()
@@ -1047,10 +1049,9 @@ func (a *App) OpenSFTP(hostID string) {
 	a.sftpLoading = true
 	a.sftpError = ""
 	a.sftpPreview = ""
-	a.transferMu.Lock()
-	a.transferStop = make(chan struct{})
-	a.transferWake = make(chan struct{}, 1)
-	a.transferMu.Unlock()
+	generation := a.sftpGeneration
+	transfer := a.transferRoute(route)
+	a.sftpTransferRoute = transfer
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -1061,6 +1062,9 @@ func (a *App) OpenSFTP(hostID string) {
 		client, err := sftptransport.DialRouteWithApproval(ctx, route, knownHosts, verify, a.approveHostKey)
 		if err != nil {
 			a.update(func() {
+				if a.sftpGeneration != generation {
+					return
+				}
 				a.sftpLoading = false
 				a.sftpError = err.Error()
 			})
@@ -1070,27 +1074,30 @@ func (a *App) OpenSFTP(hostID string) {
 		if err != nil {
 			client.Close()
 			a.update(func() {
+				if a.sftpGeneration != generation {
+					return
+				}
 				a.sftpLoading = false
 				a.sftpError = err.Error()
 			})
 			return
 		}
 		a.update(func() {
+			if generation != a.sftpGeneration {
+				_ = client.Close()
+				return
+			}
 			a.sftpClient = client
 			a.loadSFTP(home)
-			a.startTransferWorker(client)
+			a.activateTransfers(transfer)
 		})
 	}()
 }
 
 // CloseSFTP closes the file browser and its transport.
 func (a *App) CloseSFTP() {
-	a.transferMu.Lock()
-	if a.transferStop != nil {
-		close(a.transferStop)
-		a.transferStop = nil
-	}
-	a.transferMu.Unlock()
+	a.sftpGeneration++
+	a.sftpTransferRoute = transferRoute{}
 	if a.sftpClient != nil {
 		_ = a.sftpClient.Close()
 	}
@@ -1138,9 +1145,13 @@ func (a *App) loadSFTP(dir string) {
 		return
 	}
 	a.sftpLoading = true
+	client := a.sftpClient
 	go func() {
-		entries, err := a.sftpClient.List(dir)
+		entries, err := client.List(dir)
 		a.update(func() {
+			if a.sftpClient != client {
+				return
+			}
 			a.sftpLoading = false
 			if err != nil {
 				a.sftpError = err.Error()
@@ -1169,7 +1180,7 @@ func (a *App) SFTPUpload() {
 	if a.sftpClient == nil || a.sftpPath == "" {
 		return
 	}
-	dir := a.sftpPath
+	dir, route := a.sftpPath, a.sftpTransferRoute
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:   a.Window,
@@ -1180,7 +1191,9 @@ func (a *App) SFTPUpload() {
 			a.setSFTPError(err)
 			return
 		}
-		a.QueueUpload(paths, dir)
+		if err := a.queueUploads(context.Background(), route, paths, dir, false); err != nil {
+			a.setSFTPError(err)
+		}
 	}()
 }
 
@@ -1189,7 +1202,7 @@ func (a *App) SFTPUploadFolder() {
 	if a.sftpClient == nil || a.sftpPath == "" {
 		return
 	}
-	dir := a.sftpPath
+	dir, route := a.sftpPath, a.sftpTransferRoute
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:    a.Window,
@@ -1200,7 +1213,9 @@ func (a *App) SFTPUploadFolder() {
 			a.setSFTPError(err)
 			return
 		}
-		a.QueueUpload(paths, dir)
+		if err := a.queueUploads(context.Background(), route, paths, dir, false); err != nil {
+			a.setSFTPError(err)
+		}
 	}()
 }
 
@@ -1210,9 +1225,9 @@ func (a *App) SFTPDownload() {
 		return
 	}
 	remote := a.sftpSelected
-	client := a.sftpClient
+	client, route, directory := a.sftpClient, a.sftpTransferRoute, a.sftpSelectedDir
 	go func() {
-		if a.sftpSelectedDir {
+		if directory {
 			target, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 				Parent:    a.Window,
 				Title:     a.T("Download %s", path.Base(remote)),
@@ -1223,7 +1238,9 @@ func (a *App) SFTPDownload() {
 				return
 			}
 			if len(target) > 0 {
-				a.QueueDownloadDir(client, remote, target[0])
+				if err := a.queueRemoteDownloads(context.Background(), route, filemanager.Remote(client), []string{remote}, target[0], false); err != nil {
+					a.setSFTPError(err)
+				}
 			}
 			return
 		}
@@ -1237,7 +1254,9 @@ func (a *App) SFTPDownload() {
 			return
 		}
 		if target != "" {
-			a.QueueDownload(remote, target)
+			if err := a.queueTransferTasks(route, []domain.Transfer{{Direction: domain.TransferDownload, LocalPath: target, RemotePath: remote}}); err != nil {
+				a.setSFTPError(err)
+			}
 		}
 	}()
 }
@@ -1319,6 +1338,7 @@ func (a *App) AttachStore(s *store.Store) error {
 	// A failed load or migration must not enable later writes from the empty
 	// startup state, which could overwrite the user's original vault.
 	a.store = s
+	a.loadTransferTasks(s)
 	if found {
 		a.Section = parseSection(state.Section)
 		a.Selected = state.Selected

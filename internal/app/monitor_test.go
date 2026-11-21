@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netcatty/internal/domain"
+	"netcatty/internal/monitor"
 	"netcatty/internal/testutil/sshtest"
 	sshTransport "netcatty/internal/transport/ssh"
 )
@@ -175,6 +176,12 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 		if command == "uname -s" {
 			return "Linux\n", 0
 		}
+		if strings.Contains(command, "ss -H") {
+			return `tcp LISTEN 0 128 127.0.0.1:8080 0.0.0.0:* users:(("web",pid=43,fd=5))`, 0
+		}
+		if strings.Contains(command, "ps -A") {
+			return "43 120 ops web\n", 0
+		}
 		if strings.Contains(command, "__NETCATTY_CPU__") {
 			return "__NETCATTY_HOST__\nprivate-target\n__NETCATTY_CPU__\ncpu 100 0 0 900 0 0 0 0\n__NETCATTY_MEM__\nMemTotal: 16384 kB\nMemAvailable: 8192 kB\n__NETCATTY_END__\n", 0
 		}
@@ -207,6 +214,18 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 	a.stateMu.Unlock()
 	if s.Hostname != "private-target" || s.Platform != "linux" || commands.Load() < 2 {
 		t.Fatalf("wrong target metrics: %+v", s)
+	}
+	for _, kind := range []monitor.Inspection{monitor.Processes, monitor.Listeners} {
+		a.stateMu.Lock()
+		a.monitorInventory("remote", kind)
+		a.stateMu.Unlock()
+		waitTerminalExtension(t, a, func() bool { return !a.monitorData["remote"].InventoryBusy })
+		a.stateMu.Lock()
+		state := a.monitorData["remote"]
+		a.stateMu.Unlock()
+		if state.InventoryError != "" || len(state.Inventory.Processes)+len(state.Inventory.Listeners) != 1 {
+			t.Fatalf("%s inventory = %+v, %s", kind, state.Inventory, state.InventoryError)
+		}
 	}
 	a.ToggleMonitor()
 	if _, err := conn.Write([]byte("terminal still alive")); err != nil {
