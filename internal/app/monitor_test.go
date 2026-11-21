@@ -182,6 +182,15 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 		if strings.Contains(command, "ps -A") {
 			return "43 120 ops web\n", 0
 		}
+		if strings.Contains(command, "docker container ls --all") {
+			return `{"ID":"c1","Names":"frontend","Image":"nginx","Status":"Up 2 days"}`, 0
+		}
+		if strings.Contains(command, "docker image ls") {
+			return `{"ID":"i1","Repository":"nginx","Tag":"stable","Size":"50MB"}`, 0
+		}
+		if strings.Contains(command, "kubectl get pods") {
+			return "private-context\nbackend-123 0/1 CrashLoopBackOff 4 10m\n", 0
+		}
 		if strings.Contains(command, "__NETCATTY_CPU__") {
 			return "__NETCATTY_HOST__\nprivate-target\n__NETCATTY_CPU__\ncpu 100 0 0 900 0 0 0 0\n__NETCATTY_MEM__\nMemTotal: 16384 kB\nMemAvailable: 8192 kB\n__NETCATTY_END__\n", 0
 		}
@@ -207,6 +216,7 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 	a.Sessions = []domain.Session{{ID: "remote", Title: "Private target", Status: domain.SessionConnected}}
 	a.Active = "remote"
 	a.sessionConns["remote"] = conn
+	extensionTerminal(t, a, "remote")
 	a.ToggleMonitor()
 	waitTerminalExtension(t, a, func() bool { return !a.monitorData["remote"].Snapshot.At.IsZero() })
 	a.stateMu.Lock()
@@ -226,6 +236,42 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 		if state.InventoryError != "" || len(state.Inventory.Processes)+len(state.Inventory.Listeners) != 1 {
 			t.Fatalf("%s inventory = %+v, %s", kind, state.Inventory, state.InventoryError)
 		}
+	}
+	tt := ui.NewTester(a.View, 1320, 820)
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitForInventory := func(kind monitor.Inspection, text string) {
+		t.Helper()
+		waitTerminalExtension(t, a, func() bool {
+			state := a.monitorData["remote"]
+			return state.InventoryKind == kind && !state.InventoryBusy
+		})
+		tt.Frame()
+		if !tt.HasText(text) {
+			t.Fatalf("%s view did not show %q", kind, text)
+		}
+	}
+	click("System monitor view")
+	click("Docker")
+	waitForInventory(monitor.DockerContainers, "frontend")
+	click("Docker resource")
+	click("Images")
+	waitForInventory(monitor.DockerImages, "nginx:stable")
+	click("System monitor view")
+	click("Kubernetes")
+	waitForInventory(monitor.KubernetesPods, "backend-123")
+	if !tt.HasText("Kubernetes context: private-context") {
+		t.Fatal("missing Kubernetes context")
+	}
+	click("Filter entries")
+	tt.Type("not-present")
+	if tt.HasText("backend-123") || !tt.HasText("No matching entries.") {
+		t.Fatal("filter did not update the inventory")
 	}
 	a.ToggleMonitor()
 	if _, err := conn.Write([]byte("terminal still alive")); err != nil {

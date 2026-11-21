@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"runtime"
@@ -37,7 +38,7 @@ func (a *App) monitorInventory(id string, kind monitor.Inspection) {
 	generation := run.inventoryGeneration
 	execute, platform := monitor.LocalExec, runtime.GOOS
 	if run.conn != nil {
-		platform = ""
+		platform = state.Snapshot.Platform
 		execute = func(ctx context.Context, cmd string) ([]byte, error) {
 			return run.conn.ExecLimited(ctx, cmd, monitor.MaxOutput)
 		}
@@ -52,7 +53,7 @@ func (a *App) monitorInventory(id string, kind monitor.Inspection) {
 			state := a.monitorData[id]
 			state.InventoryBusy = false
 			if err != nil {
-				state.InventoryError = err.Error()
+				state.InventoryError = a.monitorInspectionError(err)
 			} else {
 				state.Inventory = inventory
 			}
@@ -61,23 +62,65 @@ func (a *App) monitorInventory(id string, kind monitor.Inspection) {
 	}()
 }
 
+func (a *App) monitorInspectionError(err error) string {
+	var missing *monitor.MissingToolError
+	switch {
+	case errors.As(err, &missing):
+		return a.T("%s was not found on the target.", missing.Tool)
+	case errors.Is(err, monitor.ErrInspectionUnsupported):
+		return a.T("This view is unavailable on the target operating system.")
+	case errors.Is(err, context.DeadlineExceeded):
+		return a.T("The inventory query timed out.")
+	default:
+		return a.T(err.Error())
+	}
+}
+
+var dockerViews = []string{string(monitor.DockerContainers), string(monitor.DockerImages)}
+var kubernetesViews = []string{string(monitor.KubernetesPods), string(monitor.KubernetesDeployments),
+	string(monitor.KubernetesServices), string(monitor.KubernetesNodes)}
+
 func (a *App) monitorInventoryPicker(c *ui.Context, id string, state monitorState) {
 	view := string(state.InventoryKind)
+	var options, labels []string
+	var categoryLabel string
+	switch state.InventoryKind {
+	case monitor.DockerContainers, monitor.DockerImages:
+		view, options, labels = string(monitor.DockerContainers), dockerViews, []string{"Containers", "Images"}
+		categoryLabel = "Docker resource"
+	case monitor.KubernetesPods, monitor.KubernetesDeployments, monitor.KubernetesServices, monitor.KubernetesNodes:
+		view, options, labels = string(monitor.KubernetesPods), kubernetesViews, []string{"Pods", "Deployments", "Kubernetes services", "Nodes"}
+		categoryLabel = "Kubernetes resource"
+	}
+	changed := false
 	ui.Row(c).Gap(6).FillWidth().Children(func() {
-		if a.selectValue(c, &view, []string{"", string(monitor.Processes), string(monitor.Listeners)},
-			[]string{"System metrics", "Processes", "Listening ports"}, "System monitor view").Grow(1).MinWidth(0).Height(40).Changed() {
+		if a.selectValue(c, &view,
+			[]string{"", string(monitor.Processes), string(monitor.Listeners), string(monitor.Services),
+				string(monitor.Tmux), string(monitor.DockerContainers), string(monitor.KubernetesPods)},
+			[]string{"System metrics", "Processes", "Listening ports", "System services", "tmux sessions", "Docker", "Kubernetes"},
+			"System monitor view").Grow(1).MinWidth(0).Height(40).Changed() {
+			changed = true
 			a.monitorInventory(id, monitor.Inspection(view))
 			c.Invalidate()
 		}
-		if state.InventoryKind != "" && ui.Button(c, "↻").Label(a.T("Refresh")).Height(40).Disabled(state.InventoryBusy).Clicked() {
+		if state.InventoryKind != "" && ui.Button(c, "↻").Label(a.T("Refresh")).Height(40).Disabled(state.InventoryBusy).Clicked() && !changed {
 			a.monitorInventory(id, state.InventoryKind)
 		}
 	})
+	resource := string(state.InventoryKind)
+	if !changed && len(options) > 0 &&
+		a.selectValue(c, &resource, options, labels, categoryLabel).FillWidth().Height(40).Changed() {
+		a.monitorInventory(id, monitor.Inspection(resource))
+		c.Invalidate()
+	}
 }
 
 func (a *App) monitorInventoryView(c *ui.Context, id string, state monitorState) {
 	search := state.InventorySearch
-	label := "Filter by name, PID or port"
+	label := "Filter entries"
+	if state.InventoryKind == monitor.Processes || state.InventoryKind == monitor.Listeners {
+		label = "Filter by name, PID or port"
+	}
 	if ui.TextInput(c, &search).Label(a.T(label)).Placeholder(a.T(label)).FillWidth().Height(40).Changed() {
 		latest := a.monitorData[id]
 		latest.InventorySearch = search
@@ -94,7 +137,14 @@ func (a *App) monitorInventoryView(c *ui.Context, id string, state monitorState)
 	if inventory.At.IsZero() {
 		return
 	}
-	ui.Text(c, a.T("Updated at %s", inventory.At.Format("15:04:05"))).FontSize(10).TextColor(c.Theme().TextMuted)
+	if inventory.Context != "" {
+		ui.Text(c, a.T("Kubernetes context: %s", inventory.Context)).FontSize(11).Selectable()
+	}
+	timeLabel := "Updated at %s"
+	if state.InventoryError != "" {
+		timeLabel = "Last successful sample: %s"
+	}
+	ui.Text(c, a.T(timeLabel, inventory.At.Format("15:04:05"))).FontSize(10).TextColor(c.Theme().TextMuted)
 	if inventory.Limited {
 		ui.Text(c, a.T("Showing the first 500 entries.")).FontSize(11).TextColor(c.Theme().TextMuted)
 	}
@@ -104,8 +154,10 @@ func (a *App) monitorInventoryView(c *ui.Context, id string, state monitorState)
 		if strings.Contains(strings.ToLower(name+" "+detail), filter) {
 			matched = true
 			ui.Column(c).FillWidth().Gap(2).Children(func() {
-				ui.Text(c, name).Bold().SingleLine().MinWidth(0)
-				ui.Text(c, detail).FontSize(11).SingleLine().MinWidth(0).TextColor(c.Theme().TextMuted)
+				ui.Text(c, name).Bold().Selectable().MinWidth(0)
+				if detail != "" {
+					ui.Text(c, detail).FontSize(11).Selectable().MinWidth(0).TextColor(c.Theme().TextMuted)
+				}
 			})
 		}
 	}
@@ -125,6 +177,26 @@ func (a *App) monitorInventoryView(c *ui.Context, id string, state monitorState)
 			}
 		}
 		row(strings.ToUpper(listener.Protocol)+" "+net.JoinHostPort(listener.Address, strconv.Itoa(listener.Port)), owner)
+	}
+	for _, entry := range inventory.Entries {
+		status, detail := entry.Status, entry.Detail
+		switch state.InventoryKind {
+		case monitor.Services:
+			if _, err := strconv.Atoi(status); err == nil {
+				status = a.T("Last exit status: %s", status)
+			}
+		case monitor.KubernetesPods, monitor.KubernetesDeployments:
+			detail = a.T("Ready: %s", detail)
+		}
+		if status != "" && detail != "" {
+			status += " · " + detail
+		} else if detail != "" {
+			status = detail
+		}
+		row(entry.Name, status)
+	}
+	for _, session := range inventory.TmuxSessions {
+		row(session.Name, a.T("Windows: %d · Attached clients: %d", session.Windows, session.Clients))
 	}
 	if !matched {
 		ui.Text(c, a.T("No matching entries.")).TextColor(c.Theme().TextMuted)

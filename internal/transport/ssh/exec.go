@@ -25,7 +25,8 @@ func (b *commandOutput) Write(p []byte) (int, error) {
 }
 
 // ExecLimited opens an independent exec channel on the final target's existing
-// transport, including its jump route. Canceling never closes the PTY/client.
+// transport, including its jump route. It returns stdout on success and
+// prefers stderr on command failure. Canceling never closes the PTY/client.
 func (c *Conn) ExecLimited(ctx context.Context, command string, limit int) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -60,7 +61,8 @@ func (c *Conn) ExecLimited(ctx context.Context, command string, limit int) ([]by
 	}
 	defer session.Close()
 	output := &commandOutput{limit: limit}
-	session.Stdout, session.Stderr = output, output
+	diagnostic := &commandOutput{limit: min(limit, 4<<10)}
+	session.Stdout, session.Stderr = output, diagnostic
 	done := make(chan error, 1)
 	go func() { done <- session.Run(command) }()
 	select {
@@ -73,6 +75,13 @@ func (c *Conn) ExecLimited(ctx context.Context, command string, limit int) ([]by
 		defer output.mu.Unlock()
 		if output.exceeded {
 			return output.data, fmt.Errorf("command output exceeded %d bytes", limit)
+		}
+		if err != nil {
+			diagnostic.mu.Lock()
+			defer diagnostic.mu.Unlock()
+			if len(diagnostic.data) != 0 {
+				return diagnostic.data, err
+			}
 		}
 		return output.data, err
 	}
