@@ -36,6 +36,7 @@ type terminalExtension struct {
 	Loading         bool
 	loadVersion     uint64
 	cancel          context.CancelFunc
+	lens            *terminalLensView
 }
 
 func (a *App) extension(id string) *terminalExtension {
@@ -78,6 +79,7 @@ func (a *App) watchTerminalExtensions(id string, term desktopTerminal) {
 	}
 	stop := make(chan struct{})
 	extra.stop = stop
+	extra.lens = nil
 	go func() {
 		timer := time.NewTicker(350 * time.Millisecond)
 		defer timer.Stop()
@@ -89,6 +91,7 @@ func (a *App) watchTerminalExtensions(id string, term desktopTerminal) {
 		var lastEpoch uint64
 		var lastMarkdown []byte
 		var markdownEpoch uint64
+		lens := lensObserver{stop: stop}
 		for {
 			select {
 			case <-stop:
@@ -99,12 +102,21 @@ func (a *App) watchTerminalExtensions(id string, term desktopTerminal) {
 			}
 			ffmpegActive := manager.DefaultActive(builtin.FFmpegID)
 			markdownActive := manager.DefaultActive(builtin.MarkdownID)
-			if !ffmpegActive && !markdownActive {
+			lensEpochs := [len(terminalLensIDs)]uint64{}
+			lensActive := false
+			for i, pluginID := range terminalLensIDs {
+				lensEpochs[i] = manager.DefaultEpoch(pluginID)
+				lensActive = lensActive || lensEpochs[i] != 0
+			}
+			if !ffmpegActive && !markdownActive && !lensActive {
 				last = nil
 				lastMarkdown = nil
 				continue
 			}
 			history := term.History()
+			if lensActive {
+				lens.observe(a, manager, extra, id, history, lensEpochs)
+			}
 			if markdownActive {
 				markdownHistory := history
 				if len(markdownHistory) > builtin.MaxText+(64<<10) {
@@ -237,6 +249,10 @@ func (a *App) clearDefaultPluginViews(pluginID string) {
 			extra.MarkdownAuto = false
 			extra.markdownToken = ""
 			extra.Loading = false
+		case builtin.GitStatusID, builtin.DockerPSID:
+			if extra.lens != nil && extra.lens.pluginID == pluginID {
+				extra.lens = nil
+			}
 		}
 	}
 }
@@ -453,6 +469,7 @@ func (a *App) terminalPluginButtons(c *ui.Context, id string, compact bool) {
 	if extra == nil {
 		return
 	}
+	a.terminalLensButton(c, extra)
 	if a.defaultPluginActive(builtin.FFmpegID) && extra.FFmpeg != nil {
 		label := a.T("Hide FFmpeg progress")
 		if extra.FFmpegDismissed {
@@ -490,6 +507,7 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 	if extra == nil {
 		return
 	}
+	a.terminalLensPanel(c, id, extra)
 	if a.defaultPluginActive(builtin.FFmpegID) && extra.FFmpeg != nil && !extra.FFmpegDismissed {
 		panel := ui.Column(c.Key("ffmpeg-" + id)).FillWidth().Padding(12).Gap(6).Background(c.Theme().Surface)
 		a.panelIntro(c, panel)

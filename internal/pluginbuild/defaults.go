@@ -21,14 +21,18 @@ import (
 	"netcatty/internal/domain"
 )
 
-var names = []string{"ffmpeg-log", "markdown-preview"}
+var names = []string{"ffmpeg-log", "markdown-preview", "git-status", "docker-ps"}
 
 const outputDir = "internal/plugins/builtin/modules"
 const rebuild = "go run ./cmd/netcatty-plugin build-defaults"
 
 func sourceDigest(root string) (string, error) {
 	files := []string{"go.mod", "go.sum"}
-	for _, dir := range []string{"sdk/plugin", "plugins/ffmpeg-log", "plugins/markdown-preview", "internal/pluginbuild"} {
+	dirs := []string{"sdk/plugin", "internal/pluginbuild"}
+	for _, name := range names {
+		dirs = append(dirs, "plugins/"+name)
+	}
+	for _, dir := range dirs {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err

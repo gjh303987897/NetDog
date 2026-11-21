@@ -1,6 +1,6 @@
 # 默认终端插件
 
-Netcatty 随应用提供两个 WASM 插件 `ffmpeg-log` 和 `markdown-preview`，首次启动自动启用。
+Netcatty 桌面版随应用提供 `ffmpeg-log`、`markdown-preview`、`git-status` 和 `docker-ps` 四个 WASM 插件，首次启动自动启用。
 它们通过插件管理器注册、启停和持久化，界面使用 MyGo 原生控件。
 无需额外下载安装包、Node.js 或浏览器。
 
@@ -14,6 +14,8 @@ Netcatty 随应用提供两个 WASM 插件 `ffmpeg-log` 和 `markdown-preview`�
 
 - `plugins/ffmpeg-log/`：FFmpeg 进度解析、视图协议输出和单元测试。
 - `plugins/markdown-preview/`：Markdown 内容处理、视图协议输出和单元测试。
+- `plugins/git-status/`：Git 工作区状态的终端 Lens。
+- `plugins/docker-ps/`：Docker 容器清单的终端 Lens。
 - `plugins/examples/counter/`：第三方 WASM 插件开发示例。
 
 各自的 `guest/main.go` 是 WASM 入口。默认插件的注册表位于
@@ -23,10 +25,12 @@ Netcatty 随应用提供两个 WASM 插件 `ffmpeg-log` 和 `markdown-preview`�
 
 ## 管理默认插件
 
-在侧栏 **插件 / Plugins** 中可以查看两个标记为 **内置 WASM / Bundled WASM** 的插件：
+在侧栏 **插件 / Plugins** 中可以查看标记为 **内置 WASM / Bundled WASM** 的插件。
 
 - `netcatty.ffmpeg-log`
 - `netcatty.markdown-preview`
+- `netcatty.git-status`
+- `netcatty.docker-ps`
 
 关闭启用开关会立即停止插件并清理对应终端面板；再次启用会自动启动。
 详情中的 **停止 / Stop** 仅停止当前实例，启用状态保留，下次启动应用会重新启动。
@@ -38,7 +42,7 @@ Netcatty 随应用提供两个 WASM 插件 `ffmpeg-log` 和 `markdown-preview`�
 所有插件的运行时标识均为 `wasm`，默认插件与第三方插件使用同一个
 Extism/WASM 沙箱。默认插件获得宿主固定授予的 `ui` 权限，不获得目录、
 网络、存储或凭据访问。磁盘清单不能自称内置或注册原生模块，
-第三方安装包也不能占用上述两个保留 ID，即使用户已删除对应默认插件。
+第三方安装包也不能占用上述保留 ID，即使用户已删除对应默认插件。
 第三方插件的安装、启用和授权规则见 [WASM 插件指南](wasm-plugins.md)。
 
 ## 构建与分发
@@ -51,11 +55,23 @@ go run ./cmd/netcatty-plugin build-defaults -check
 go build -tags mygo_nowebview -o netcatty-native .
 ```
 
-构建工具以 `GOOS=wasip1 GOARCH=wasm` 和 `-buildmode=c-shared` 编译两个 guest，
+构建工具以 `GOOS=wasip1 GOARCH=wasm` 和 `-buildmode=c-shared` 编译默认插件的 guest，
 把模块及含校验和的清单写入 `internal/plugins/builtin/modules/`。
 主程序通过 `go:embed` 携带这些文件；启动时校验并在沙箱内实例化，
 不会运行插件的原生 Go 实现。模块不依赖桌面 CPU 架构。
 修改默认插件源码或 SDK 后需要重新生成，源码指纹检查防止遗漏更新。
+
+## Git 和 Docker Lens
+
+在桌面版的本地或 SSH 终端执行 `git status` 或 `docker ps`。命令结束、shell 提示符返回后，
+对应 WASM 插件从原有输出生成可滚动的 Lens 面板。终端仍可输入，点击工具栏的 **Lens** 可收起或重新展开最近一次结果。
+
+- `git status` 显示输出中的分支，以及已暂存、未暂存、未跟踪和冲突文件。支持英文和简体中文的常规长格式，以及 `-s`、`-sb` 和 `--porcelain=v1`。
+- `docker ps` 显示容器名称、ID、镜像、状态和输出中列出的端口。支持默认表格、`-a` / `--all` 和 `--no-trunc`。
+
+Lens 只接收最近 64 KiB 的终端文本。它依赖命令回显和前后相同的 shell 提示符。
+管道、自定义 Docker 输出格式、命令出错，以及超出快照边界的结果都保留原始终端显示。
+可在插件管理页分别停用 `git-status` 和 `docker-ps`。
 
 ## ffmpeg-log
 

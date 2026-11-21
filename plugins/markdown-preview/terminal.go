@@ -25,7 +25,7 @@ func previewCat(snapshot string) *terminalPreview {
 	if len(snapshot) > plugin.MaxText+(64<<10) || !utf8.ValidString(snapshot) {
 		return nil
 	}
-	text := terminalText(snapshot)
+	text := plugin.TerminalText(snapshot)
 	text = strings.TrimSuffix(text, "\n") // History terminates even the cursor row.
 	lines := strings.Split(text, "\n")
 	tail := lines[len(lines)-1]
@@ -171,46 +171,4 @@ func catError(text string) bool {
 		}
 	}
 	return false
-}
-
-// History joins soft-wrapped rows already. Strip styling and OSC metadata while
-// preserving document whitespace; don't feed terminal control codes to Markdown.
-func terminalText(text string) string {
-	var out strings.Builder
-	out.Grow(len(text))
-	for i := 0; i < len(text); i++ {
-		switch text[i] {
-		case '\x1b':
-			if i+1 >= len(text) {
-				continue
-			}
-			i++
-			switch text[i] {
-			case '[':
-				for i+1 < len(text) {
-					i++
-					if text[i] >= '@' && text[i] <= '~' {
-						break
-					}
-				}
-			case ']':
-				for i+1 < len(text) {
-					i++
-					if text[i] == '\a' {
-						break
-					}
-					if text[i] == '\x1b' && i+1 < len(text) && text[i+1] == '\\' {
-						i++
-						break
-					}
-				}
-			}
-		case '\r':
-			// The host's History uses CRLF, never in-place progress writes.
-		case '\a', '\x00':
-		default:
-			out.WriteByte(text[i])
-		}
-	}
-	return out.String()
 }

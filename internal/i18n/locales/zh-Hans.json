@@ -675,6 +675,8 @@
   "This host is used as a jump host. Update dependent hosts before deleting it.": "此主机正被用作跳板机，请先修改依赖它的主机再删除。",
   "Listening ports": "监听端口",
   "System monitor view": "系统监视器视图",
+  "Show Lens": "展开 Lens",
+  "Hide Lens": "收起 Lens",
   "System services": "系统服务",
   "tmux sessions": "tmux 会话",
   "Docker": "Docker",

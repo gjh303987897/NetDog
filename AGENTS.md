@@ -27,8 +27,8 @@ not a dependency on the old runtime; preserve them when editing persistence.
 - `internal/plugins`: WASM-only Extism runtime, package installation and grants.
   `internal/plugins/builtin` embeds the default WASM modules and manifests.
 - `plugins/`: plugin source code, one directory per plugin. The default plugins
-  in `ffmpeg-log/` and `markdown-preview/` compile to WASM through `guest/`;
-  `examples/` contains a community package example.
+  compile to WASM through their `guest/` entry points. `examples/` contains a
+  community package example.
 - `internal/pluginbuild`: default WASM compilation and source freshness checks.
 - `sdk/plugin`, `cmd/netcatty-plugin`: shared native view protocol, Go WASM guest
   SDK and package builder.

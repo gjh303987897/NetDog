@@ -19,15 +19,23 @@ plugins/
 │   ├── markdown_test.go
 │   ├── plugin.json
 │   └── guest/main.go
+├── git-status/
+│   ├── git.go
+│   ├── plugin.json
+│   └── guest/main.go
+├── docker-ps/
+│   ├── docker.go
+│   ├── plugin.json
+│   └── guest/main.go
 └── examples/
     └── counter/
         ├── main.go
         └── plugin.json
 ```
 
-所有插件均以 WASM 执行。`ffmpeg-log` 和 `markdown-preview` 用 Go 编写，
+所有插件均以 WASM 执行。默认插件用 Go 编写，
 通过各自的 `guest/` 入口编译成 WASI 模块，导出统一的 `netcatty_call`。
-主程序不直接链接或调用这两个插件的 Go 实现。
+主程序通过 WASM 调用编译后的模块。
 
 从仓库根目录生成默认插件：
 

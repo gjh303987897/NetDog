@@ -21,7 +21,8 @@ func TestDefaultPluginLifecycleAndPersistentChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.StopAll()
-	if len(m.List()) != 2 || !m.DefaultActive(builtin.FFmpegID) || !m.DefaultActive(builtin.MarkdownID) {
+	if len(m.List()) != 4 || !m.DefaultActive(builtin.FFmpegID) || !m.DefaultActive(builtin.MarkdownID) ||
+		!m.DefaultActive(builtin.GitStatusID) || !m.DefaultActive(builtin.DockerPSID) {
 		t.Fatal("application defaults were not registered and started")
 	}
 	if err := m.SetEnabled(builtin.FFmpegID, false); err != nil {
@@ -36,7 +37,7 @@ func TestDefaultPluginLifecycleAndPersistentChoices(t *testing.T) {
 	if err := m.Reload(); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.List()) != 1 || m.DefaultActive(builtin.FFmpegID) || m.DefaultActive(builtin.MarkdownID) {
+	if len(m.List()) != 3 || m.DefaultActive(builtin.FFmpegID) || m.DefaultActive(builtin.MarkdownID) {
 		t.Fatal("reload reset user choices")
 	}
 	reopened, err := OpenWithDefaults(root)
@@ -44,7 +45,7 @@ func TestDefaultPluginLifecycleAndPersistentChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.StopAll()
-	if len(reopened.List()) != 1 || reopened.List()[0].Enabled {
+	if len(reopened.List()) != 3 || reopened.DefaultActive(builtin.FFmpegID) || reopened.DefaultActive(builtin.MarkdownID) {
 		t.Fatal("restart reset disabled/removed defaults")
 	}
 	if err := reopened.RestoreDefaults(); err != nil {

@@ -1,0 +1,12 @@
+{
+  "id": "netcatty.git-status",
+  "name": "git-status",
+  "version": "1.0.0",
+  "author": "Netcatty",
+  "description": "Group Git working tree changes in a native terminal Lens.",
+  "runtime": "wasm",
+  "apiVersion": 1,
+  "entrypoint": "plugin.wasm",
+  "permissions": ["ui"],
+  "enabled": false
+}

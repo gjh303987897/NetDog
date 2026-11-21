@@ -17,23 +17,28 @@ import (
 var modules embed.FS
 
 const (
-	FFmpegID   = "netcatty.ffmpeg-log"
-	MarkdownID = "netcatty.markdown-preview"
-	MaxText    = plugin.MaxText
+	FFmpegID    = "netcatty.ffmpeg-log"
+	MarkdownID  = "netcatty.markdown-preview"
+	GitStatusID = "netcatty.git-status"
+	DockerPSID  = "netcatty.docker-ps"
+	MaxText     = plugin.MaxText
 )
 
-func Reserved(id string) bool { return id == FFmpegID || id == MarkdownID }
+var defaults = [...]string{FFmpegID, MarkdownID, GitStatusID, DockerPSID}
+
+func Reserved(id string) bool {
+	switch id {
+	case FFmpegID, MarkdownID, GitStatusID, DockerPSID:
+		return true
+	}
+	return false
+}
 
 func Module(id string) (domain.Plugin, []byte, error) {
-	name := ""
-	switch id {
-	case FFmpegID:
-		name = "ffmpeg-log"
-	case MarkdownID:
-		name = "markdown-preview"
-	default:
+	if !Reserved(id) {
 		return domain.Plugin{}, nil, fmt.Errorf("unknown default plugin")
 	}
+	name := id[len("netcatty."):]
 	raw, err := modules.ReadFile("modules/" + name + "/plugin.json")
 	if err != nil {
 		return domain.Plugin{}, nil, err
@@ -55,7 +60,7 @@ func Module(id string) (domain.Plugin, []byte, error) {
 
 func Catalog() ([]domain.Plugin, error) {
 	var result []domain.Plugin
-	for _, id := range []string{FFmpegID, MarkdownID} {
+	for _, id := range defaults {
 		p, _, err := Module(id)
 		if err != nil {
 			return nil, err

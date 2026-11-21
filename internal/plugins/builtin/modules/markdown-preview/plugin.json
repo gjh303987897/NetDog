@@ -7,7 +7,7 @@
   "runtime": "wasm",
   "apiVersion": 1,
   "entrypoint": "plugin.wasm",
-  "sha256": "fb93e68c49a6bfa00f957e067d7c7f48760a8f1d7a4ee1a6a1f09d3904acbd3d",
+  "sha256": "bc36309a9b5e5737701b078e2e9bae45f740a172ec48cdc3bb2d54b106e67aa7",
   "permissions": [
     "ui"
   ],

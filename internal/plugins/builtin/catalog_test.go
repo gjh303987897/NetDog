@@ -14,7 +14,7 @@ func TestEmbeddedWASMMatchesSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog, err := Catalog()
-	if err != nil || len(catalog) != 2 {
+	if err != nil || len(catalog) != 4 {
 		t.Fatalf("catalog=%v err=%v", catalog, err)
 	}
 	for _, manifest := range catalog {

@@ -1,0 +1,12 @@
+{
+  "id": "netcatty.docker-ps",
+  "name": "docker-ps",
+  "version": "1.0.0",
+  "author": "Netcatty",
+  "description": "Show Docker container details in a native terminal Lens.",
+  "runtime": "wasm",
+  "apiVersion": 1,
+  "entrypoint": "plugin.wasm",
+  "permissions": ["ui"],
+  "enabled": false
+}

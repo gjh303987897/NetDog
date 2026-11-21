@@ -1,6 +1,6 @@
 # WASM 插件（API v1）
 
-Netcatty 的所有插件均为 WASM，包括随应用分发的两个默认插件。
+Netcatty 的所有插件均为 WASM，包括随应用分发的默认插件。
 统一使用 Extism Go SDK v1.7.1 和 wazero v1.12.0 解释器运行。
 插件界面始终由宿主通过 MyGo 原生控件渲染。安装和运行不需要 Node/npm、
 浏览器、外部 WASM 运行时或插件作者的编译工具。
@@ -43,11 +43,11 @@ Netcatty 的所有插件均为 WASM，包括随应用分发的两个默认插件
 首版不覆盖已安装的同 ID 插件。更新时先卸载旧版本，再安装新包；每次重新
 安装都重置启用状态和授权。**Reload plugins** 重新扫描目录并停止已有实例。
 第三方插件的启用状态会持久化，但应用启动和重新扫描不会自动执行第三方插件。
-随应用内嵌的两个默认 WASM 插件会在启用时自动启动，标记为 **Bundled WASM**，
+随应用内嵌的默认 WASM 插件会在启用时自动启动，标记为 **Bundled WASM**，
 仅获得宿主固定授予的 `ui` 权限。它们的字节码通过 `go:embed` 分发，
 使用与第三方相同的沙箱和协议；用户的停用和删除选择会保留。
 详见 [默认终端插件](default-plugins.md)；安装包不能使用其他运行时或占用
-`netcatty.ffmpeg-log`、`netcatty.markdown-preview` 这两个保留 ID。
+`netcatty.ffmpeg-log`、`netcatty.markdown-preview`、`netcatty.git-status`、`netcatty.docker-ps` 这些保留 ID。
 
 ## 安装包
 

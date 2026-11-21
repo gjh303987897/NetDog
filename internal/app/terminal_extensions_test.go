@@ -562,7 +562,7 @@ func TestDefaultPluginNativeManagement(t *testing.T) {
 	}
 	waitPluginUI(t, a)
 	tt.Frame()
-	if len(a.Plugins.List()) != 1 {
+	if len(a.Plugins.List()) != 3 {
 		t.Fatal("deleted default remained in list")
 	}
 	if err := tt.Click("Restore defaults"); err != nil {

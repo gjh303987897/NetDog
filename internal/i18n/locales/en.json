@@ -675,6 +675,8 @@
   "This host is used as a jump host. Update dependent hosts before deleting it.": "This host is used as a jump host. Update dependent hosts before deleting it.",
   "Listening ports": "Listening ports",
   "System monitor view": "System monitor view",
+  "Show Lens": "Show Lens",
+  "Hide Lens": "Hide Lens",
   "System services": "System services",
   "tmux sessions": "tmux sessions",
   "Docker": "Docker",
