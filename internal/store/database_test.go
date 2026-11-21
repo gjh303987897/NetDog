@@ -16,7 +16,11 @@ func TestDatabaseConnectionsEncryptedAndDeviceLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profiles := []domain.DatabaseConnection{{ID: "db", Engine: domain.MariaDB, Host: "private-db.example", Password: "database-password", JumpHostID: "jump", TLS: true}}
+	profiles := []domain.DatabaseConnection{
+		{ID: "db", Engine: domain.MariaDB, Host: "private-db.example", Password: "database-password", JumpHostID: "jump", TLS: true},
+		{ID: "mongo", Engine: domain.MongoDB, Database: "inventory", AuthDatabase: "admin", Username: "reader", Password: "mongo-password"},
+		{ID: "duck", Engine: domain.DuckDB, File: "/files/demo.duckdb"},
+	}
 	if err := s.SaveDatabaseConnections(profiles); err != nil {
 		t.Fatal(err)
 	}

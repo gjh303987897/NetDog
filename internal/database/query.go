@@ -38,11 +38,17 @@ type Result struct {
 	Rows      [][]Cell
 	Truncated bool
 	More      bool
+	ValueType string
+	TTLMillis int64
 }
 
 func (c *Client) Query(ctx context.Context, statement string) (Result, error) {
-	if !readStatement(c.config.Engine, statement) {
+	end := len(statement)
+	if !c.config.Engine.SQL() || !scanReadStatement(c.config.Engine, statement, &end) {
 		return Result{}, ErrQuery
+	}
+	if c.config.Engine == domain.Oracle {
+		statement = statement[:end]
 	}
 	return c.query(ctx, maxRows, statement)
 }
@@ -50,14 +56,21 @@ func (c *Client) Query(ctx context.Context, statement string) (Result, error) {
 func (c *Client) read(ctx context.Context, fn func(context.Context, func(string, ...any) (*sql.Rows, error)) error) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if c.config.Engine == domain.SQLite {
+	if c.config.Engine.FileBased() {
 		return fn(ctx, func(s string, args ...any) (*sql.Rows, error) { return c.db.QueryContext(ctx, s, args...) })
 	}
-	tx, err := c.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	oracle := c.config.Engine == domain.Oracle
+	nativeReadOnly := !oracle && c.config.Engine != domain.SQLServer
+	tx, err := c.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: nativeReadOnly})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if oracle {
+		if _, err := tx.ExecContext(ctx, "SET TRANSACTION READ ONLY"); err != nil {
+			return err
+		}
+	}
 	return fn(ctx, func(s string, args ...any) (*sql.Rows, error) { return tx.QueryContext(ctx, s, args...) })
 }
 
@@ -126,7 +139,7 @@ func makeCell(v any, dataType string) Cell {
 		return Cell{Null: true}
 	case []byte:
 		switch dataType {
-		case "BYTEA", "BLOB", "TINYBLOB", "MEDIUMBLOB", "LONGBLOB", "BINARY", "VARBINARY", "BIT", "GEOMETRY", "":
+		case "BYTEA", "BLOB", "TINYBLOB", "MEDIUMBLOB", "LONGBLOB", "BINARY", "VARBINARY", "BIT", "GEOMETRY", "RAW", "LONG RAW", "IMAGE", "ROWVERSION", "":
 			return Cell{Binary: true, Text: strconv.Itoa(len(v))}
 		}
 		part := v

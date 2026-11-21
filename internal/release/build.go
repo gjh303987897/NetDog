@@ -27,7 +27,7 @@ type Options struct {
 	Root, Out, Version, Targets, LinuxFormats string
 	AppImageTool, AppImageRuntimeDir, Flatpak string
 	RuntimeVersion                            string
-	DryRun                                    bool
+	DryRun, DuckDB                            bool
 }
 
 type target struct{ OS, Arch string }
@@ -91,6 +91,9 @@ func Build(ctx context.Context, opts Options, log io.Writer) error {
 		} else if t.OS == "linux" {
 			formats = strings.Join(b.formats, ", ")
 		}
+		if opts.DuckDB {
+			formats += " (with DuckDB)"
+		}
 		fmt.Fprintf(log, "  %-14s %s\n", t, formats)
 	}
 	if opts.DryRun {
@@ -143,7 +146,14 @@ func Build(ctx context.Context, opts Options, log io.Writer) error {
 		args := []string{"run", "github.com/egoist/mygo/cmd/mygo@" + mygoVersion, "build",
 			"-platform", t.String(), "-o", packages,
 			"-skip-dmg", "-skip-notarize", "-skip-installer", "-sign", "-"}
-		if err := b.run(ctx, b.source, nil, "go", args...); err != nil {
+		var buildEnv []string
+		if opts.DuckDB {
+			buildEnv = []string{"CGO_ENABLED=1"}
+			if compiler := duckDBCompiler(t); compiler != "" {
+				buildEnv = append(buildEnv, "CC="+compiler)
+			}
+		}
+		if err := b.run(ctx, b.source, buildEnv, "go", args...); err != nil {
 			return fmt.Errorf("build %s: %w", t, err)
 		}
 		fmt.Fprintf(log, "[%d/%d] Packaging %s\n", i+1, len(b.targets), t)
@@ -208,6 +218,9 @@ func plan(opts Options, log io.Writer) (*builder, error) {
 		if slices.Contains(b.targets, t) {
 			return nil, fmt.Errorf("duplicate target %q", value)
 		}
+		if opts.DuckDB && t.OS == "windows" && t.Arch == "arm64" {
+			return nil, fmt.Errorf("DuckDB does not have a bundled Go library for %s; package this target without -duckdb", t)
+		}
 		b.targets = append(b.targets, t)
 	}
 	for _, value := range strings.Split(opts.LinuxFormats, ",") {
@@ -242,6 +255,9 @@ func plan(opts Options, log io.Writer) (*builder, error) {
 
 func (b *builder) preflight() error {
 	for _, t := range b.targets {
+		if b.opts.DuckDB && (t.OS != runtime.GOOS || t.Arch != runtime.GOARCH) && duckDBCompiler(t) == "" {
+			return fmt.Errorf("DuckDB needs a C compiler for %s: set %s or CC", t, duckDBCompilerEnv(t))
+		}
 		if t.OS != "linux" {
 			continue
 		}
@@ -269,6 +285,17 @@ func (b *builder) preflight() error {
 		}
 	}
 	return nil
+}
+
+func duckDBCompilerEnv(t target) string {
+	return "NETCATTY_DUCKDB_CC_" + strings.ToUpper(t.OS+"_"+t.Arch)
+}
+
+func duckDBCompiler(t target) string {
+	if compiler := os.Getenv(duckDBCompilerEnv(t)); compiler != "" {
+		return compiler
+	}
+	return os.Getenv("CC")
 }
 
 // snapshot intentionally copies source directories, not arbitrary repository
@@ -310,6 +337,10 @@ func (b *builder) snapshot() error {
 	// Local distribution packages do not publish, read signing keys, or create
 	// delta updates. Flatpak updates belong to its package manager.
 	delete(cfg, "updates")
+	if settings, ok := cfg["linux"].(map[string]any); ok {
+		// The cross builder packages the staging directory itself.
+		settings["formats"] = []string{}
+	}
 	for platform, keys := range map[string][]string{
 		"macos":   {"signingIdentity", "notarize", "provisioningProfile"},
 		"windows": {"certificate", "certificatePassword", "signCommand"},

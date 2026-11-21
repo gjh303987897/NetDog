@@ -28,9 +28,14 @@ const timeout = 15 * time.Second
 
 type Dial func(context.Context, string, string) (net.Conn, error)
 
+func (d Dial) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	return d(ctx, network, address)
+}
+
 type Client struct {
 	db     *sql.DB
 	config domain.DatabaseConnection
+	data   documentBackend
 }
 
 func Open(ctx context.Context, config domain.DatabaseConnection, dial Dial) (*Client, error) {
@@ -43,10 +48,28 @@ func Open(ctx context.Context, config domain.DatabaseConnection, dial Dial) (*Cl
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	if !config.Engine.SQL() {
+		var data documentBackend
+		if config.Engine == domain.MongoDB {
+			data, err = openMongo(ctx, config, dial)
+		} else {
+			data, err = openRedis(ctx, config, dial)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &Client{config: config, data: data}, nil
+	}
 	var db *sql.DB
 	switch config.Engine {
 	case domain.SQLite:
 		db, err = openSQLite(config.File)
+	case domain.DuckDB:
+		db, err = openDuckDB(config.File)
+	case domain.Oracle:
+		db, err = openOracle(config, dial)
+	case domain.SQLServer:
+		db, err = openSQLServer(config, dial)
 	case domain.PostgreSQL:
 		db, err = openPostgres(config, dial)
 	case domain.MySQL, domain.MariaDB:
@@ -85,7 +108,12 @@ func Open(ctx context.Context, config domain.DatabaseConnection, dial Dial) (*Cl
 	return &Client{db: db, config: config}, nil
 }
 
-func (c *Client) Close() error { return c.db.Close() }
+func (c *Client) Close() error {
+	if c.data != nil {
+		return c.data.close()
+	}
+	return c.db.Close()
+}
 
 func tlsConfig(host string) *tls.Config {
 	return &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
@@ -110,13 +138,7 @@ func openPostgres(config domain.DatabaseConnection, dial Dial) (*sql.DB, error) 
 	if dial != nil {
 		// Resolve an internal name at the jump host and keep the original name for TLS.
 		params.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
-		params.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
-			conn, err := dial(ctx, network, address)
-			if err != nil {
-				return nil, err
-			}
-			return &sshDeadlineConn{Conn: conn}, nil
-		}
+		params.DialFunc = withSSHDeadlines(dial).DialContext
 	}
 	return stdlib.OpenDB(*params), nil
 }
@@ -170,24 +192,79 @@ func sqliteReadOnly(action sqlite.AuthorizerActionCode, first, second, _, _ stri
 // handshakes and reads. Expiring one discards the channel, allowing a redial.
 type sshDeadlineConn struct {
 	net.Conn
-	mu    sync.Mutex
-	timer *time.Timer
+	mu          sync.Mutex
+	read, write *time.Timer
+	generation  [2]uint64
+	closed      bool
 }
 
 func (c *sshDeadlineConn) SetDeadline(deadline time.Time) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.timer != nil {
-		c.timer.Stop()
-		c.timer = nil
-	}
-	if !deadline.IsZero() {
-		c.timer = time.AfterFunc(time.Until(deadline), func() { _ = c.Close() })
-	}
+	c.setDeadline(0, deadline)
+	c.setDeadline(1, deadline)
 	return nil
 }
 
+func (c *sshDeadlineConn) SetReadDeadline(deadline time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.setDeadline(0, deadline)
+	return nil
+}
+
+func (c *sshDeadlineConn) SetWriteDeadline(deadline time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.setDeadline(1, deadline)
+	return nil
+}
+
+func (c *sshDeadlineConn) setDeadline(which int, deadline time.Time) {
+	timer := &c.read
+	if which == 1 {
+		timer = &c.write
+	}
+	c.generation[which]++
+	generation := c.generation[which]
+	if *timer != nil {
+		(*timer).Stop()
+		*timer = nil
+	}
+	if !c.closed && !deadline.IsZero() {
+		*timer = time.AfterFunc(time.Until(deadline), func() {
+			c.mu.Lock()
+			expired := !c.closed && generation == c.generation[which]
+			if expired {
+				c.stopDeadlines()
+			}
+			c.mu.Unlock()
+			if expired {
+				_ = c.Conn.Close()
+			}
+		})
+	}
+}
+
+func (c *sshDeadlineConn) stopDeadlines() {
+	c.closed = true
+	c.setDeadline(0, time.Time{})
+	c.setDeadline(1, time.Time{})
+}
+
 func (c *sshDeadlineConn) Close() error {
-	_ = c.SetDeadline(time.Time{})
+	c.mu.Lock()
+	c.stopDeadlines()
+	c.mu.Unlock()
 	return c.Conn.Close()
+}
+
+func withSSHDeadlines(dial Dial) Dial {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		return &sshDeadlineConn{Conn: conn}, nil
+	}
 }

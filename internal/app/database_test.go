@@ -8,9 +8,63 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"netcatty/internal/database"
 	"netcatty/internal/domain"
 	"netcatty/internal/store"
 )
+
+func TestDatabaseEnginePickerDuckDBAvailability(t *testing.T) {
+	for _, layout := range []struct {
+		name        string
+		width       int
+		language    string
+		unavailable string
+	}{
+		{"desktop", 1120, domain.LanguageEnglish, "DuckDB (not supported)"},
+		{"android", 340, domain.LanguageEnglish, "DuckDB (not supported)"},
+		{"ios", 380, domain.LanguageChinese, "DuckDB（暂不支持）"},
+	} {
+		t.Run(layout.name, func(t *testing.T) {
+			a := New()
+			a.Settings.Language = layout.language
+			a.ApplyLanguage()
+			mobile := layout.name != "desktop"
+			a.database.draft = &domain.DatabaseConnection{Engine: domain.PostgreSQL}
+			tt := ui.NewTester(func(c *ui.Context) { a.databaseEditor(c, mobile) }, layout.width, 740)
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			click("PostgreSQL")
+			if !mobile && database.DuckDBAvailable {
+				click("DuckDB")
+				if a.database.draft.Engine != domain.DuckDB {
+					t.Fatal("the supported DuckDB option did not select the engine")
+				}
+				return
+			}
+
+			row, ok := tt.Find(layout.unavailable)
+			if !ok {
+				t.Fatal("the unavailable DuckDB option is missing")
+			}
+			tt.ClickAt(row.X+row.W/2, row.Y+row.H/2)
+			if a.database.draft.Engine != domain.PostgreSQL {
+				t.Fatal("clicking the disabled DuckDB option changed the engine")
+			}
+			if !tt.HasText(layout.unavailable) {
+				click("PostgreSQL")
+			}
+			click("Redis")
+			if a.database.draft.Engine != domain.Redis {
+				t.Fatal("the available Redis option did not select the engine")
+			}
+		})
+	}
+}
 
 func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fixture.db")

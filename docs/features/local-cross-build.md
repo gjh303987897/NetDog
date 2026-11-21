@@ -36,7 +36,7 @@ sha256sum -c SHA256SUMS
 - 完整打包在 Linux x86_64 或 ARM64 主机上运行。
 - 安装宿主架构的 `appimagetool`、`mksquashfs` 和 `flatpak`。
 - 首次构建需要网络下载 Go 依赖、MyGo CLI 和按 SHA-256 校验的 Ghostty 库。
-- 交叉编译设定 `CGO_ENABLED=0`；不需要目标平台的 C 编译器或 QEMU。
+- 默认交叉编译设定 `CGO_ENABLED=0`，无需目标平台的 C 编译器或 QEMU。可用 `-duckdb` 为指定目标启用 cgo，见[数据库工作区](databases.md#打包-duckdb)。
 
 Debian/Ubuntu 安装打包工具：
 

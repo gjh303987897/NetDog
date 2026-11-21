@@ -282,9 +282,9 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 			ui.Text(c, a.T("Files")).Bold().SingleLine().Grow(1).MinWidth(0)
 			if session, ok := a.session(id); ok && session.Local {
 				if entry, found := pane.session.CurrentEntry(); found {
-					if !entry.Mode.IsDir() && isSQLiteDatabaseFile(entry.Name) &&
+					if engine := databaseFileEngine(entry.Name); !entry.Mode.IsDir() && engine != "" &&
 						ui.Button(c, a.T("Open in Databases")).Shrink(0).KeepFocus().Clicked() {
-						a.openLocalDatabaseFile(entry.Path)
+						a.openLocalDatabaseFile(entry.Path, engine)
 					}
 				}
 			}

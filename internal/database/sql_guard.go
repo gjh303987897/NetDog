@@ -11,12 +11,20 @@ import (
 // The scanner limits the console to one SELECT or WITH statement. Database
 // permissions and the native read-only controls still apply to that statement.
 func readStatement(engine domain.DatabaseEngine, text string) bool {
+	end := len(text)
+	return scanReadStatement(engine, text, &end)
+}
+
+func scanReadStatement(engine domain.DatabaseEngine, text string, boundary *int) bool {
 	if len(text) > 128<<10 || strings.ContainsRune(text, 0) || !utf8.ValidString(text) {
 		return false
 	}
 	postgres := engine == domain.PostgreSQL
 	mysql := engine == domain.MySQL || engine == domain.MariaDB
+	tsql := engine == domain.SQLServer
+	duckdb := engine == domain.DuckDB
 	started, ended := false, false
+	depth, selected, setOperator := 0, false, false
 	for i := 0; i < len(text); {
 		if strings.ContainsRune(" \t\n\r\f\v", rune(text[i])) {
 			i++
@@ -34,7 +42,7 @@ func readStatement(engine domain.DatabaseEngine, text string) bool {
 			if mysql && (strings.HasPrefix(text[i:], "/*!") || strings.HasPrefix(strings.ToUpper(text[i:min(i+4, len(text))]), "/*M!")) {
 				return false
 			}
-			end := blockCommentEnd(text, i+2, postgres)
+			end := blockCommentEnd(text, i+2, postgres || tsql || duckdb)
 			if end < 0 {
 				return false
 			}
@@ -49,6 +57,7 @@ func readStatement(engine domain.DatabaseEngine, text string) bool {
 				return false
 			}
 			ended = true
+			*boundary = i
 			i++
 			continue
 		}
@@ -68,8 +77,34 @@ func readStatement(engine domain.DatabaseEngine, text string) bool {
 			case "INTO", "INSERT", "UPDATE", "DELETE", "REPLACE", "MERGE", "CALL", "SET", "LOCK", "UNLOCK":
 				return false
 			}
-			if postgres && token == "E" && end < len(text) && text[end] == '\'' {
-				end = quotedEnd(text, end, '\'', true, false)
+			if tsql {
+				switch token {
+				case "ALTER", "BACKUP", "BEGIN", "BULK", "COMMIT", "CREATE", "DBCC",
+					"DECLARE", "DENY", "DROP", "EXEC", "EXECUTE", "GRANT", "KILL",
+					"OPENQUERY", "OPENROWSET", "OPENDATASOURCE", "RESTORE", "REVOKE",
+					"ROLLBACK", "SAVE", "TRUNCATE", "USE", "VALUE":
+					return false
+				}
+				if depth == 0 {
+					switch token {
+					case "SELECT":
+						if selected && !setOperator {
+							return false
+						}
+						selected, setOperator = true, false
+					case "UNION", "INTERSECT", "EXCEPT":
+						setOperator = selected
+					}
+				}
+			}
+			if engine == domain.Oracle && (token == "Q" || token == "NQ") && end < len(text) && text[end] == '\'' {
+				end = oracleQuotedEnd(text, end)
+				if end < 0 {
+					return false
+				}
+			}
+			if (postgres || duckdb) && token == "E" && end < len(text) && text[end] == '\'' {
+				end = quotedEnd(text, end, '\'', true, false, false)
 				if end < 0 {
 					return false
 				}
@@ -80,7 +115,7 @@ func readStatement(engine domain.DatabaseEngine, text string) bool {
 		if !started {
 			return false
 		}
-		if postgres && text[i] == '$' {
+		if (postgres || duckdb) && text[i] == '$' {
 			end := identifierEnd(text, i+1, false)
 			if end < len(text) && text[end] == '$' {
 				tag := text[i : end+1]
@@ -92,20 +127,26 @@ func readStatement(engine domain.DatabaseEngine, text string) bool {
 				continue
 			}
 		}
-		if text[i] == '\'' || text[i] == '"' || (mysql || engine == domain.SQLite) && text[i] == '`' || engine == domain.SQLite && text[i] == '[' {
+		if text[i] == '\'' || text[i] == '"' || (mysql || engine == domain.SQLite) && text[i] == '`' || (tsql || engine == domain.SQLite) && text[i] == '[' {
 			delimiter := text[i]
 			if delimiter == '[' {
 				delimiter = ']'
 			}
-			i = quotedEnd(text, i, delimiter, false, mysql && delimiter != '`')
+			i = quotedEnd(text, i, delimiter, false, mysql && delimiter != '`', tsql)
 			if i < 0 {
 				return false
 			}
 			continue
 		}
+		switch text[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
 		i++
 	}
-	return started
+	return started && (!tsql || selected)
 }
 
 func identifierEnd(s string, i int, dollar bool) int {
@@ -119,7 +160,7 @@ func identifierEnd(s string, i int, dollar bool) int {
 	return i
 }
 
-func quotedEnd(text string, i int, delimiter byte, escape, rejectBackslash bool) int {
+func quotedEnd(text string, i int, delimiter byte, escape, rejectBackslash, escapeBracket bool) int {
 	for i++; i < len(text); i++ {
 		if text[i] == '\\' {
 			if rejectBackslash {
@@ -131,7 +172,7 @@ func quotedEnd(text string, i int, delimiter byte, escape, rejectBackslash bool)
 			}
 		}
 		if text[i] == delimiter {
-			if delimiter != ']' && i+1 < len(text) && text[i+1] == delimiter {
+			if (delimiter != ']' || escapeBracket) && i+1 < len(text) && text[i+1] == delimiter {
 				i++
 				continue
 			}
@@ -139,6 +180,30 @@ func quotedEnd(text string, i int, delimiter byte, escape, rejectBackslash bool)
 		}
 	}
 	return -1
+}
+
+func oracleQuotedEnd(text string, quote int) int {
+	start := quote + 1
+	if start >= len(text) {
+		return -1
+	}
+	delimiter, size := utf8.DecodeRuneInString(text[start:])
+	switch delimiter {
+	case '[':
+		delimiter = ']'
+	case '{':
+		delimiter = '}'
+	case '(':
+		delimiter = ')'
+	case '<':
+		delimiter = '>'
+	}
+	terminator := string(delimiter) + "'"
+	index := strings.Index(text[start+size:], terminator)
+	if index < 0 {
+		return -1
+	}
+	return start + size + index + len(terminator)
 }
 
 func blockCommentEnd(text string, i int, nested bool) int {

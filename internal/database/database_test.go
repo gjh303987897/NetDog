@@ -131,6 +131,11 @@ func TestReadQueryStatementBoundary(t *testing.T) {
 		{domain.PostgreSQL, `WITH x AS (DELETE FROM t RETURNING id) SELECT id FROM x`, false},
 		{domain.PostgreSQL, `SELECT 1; SELECT 2`, false},
 		{domain.SQLite, `/* comment only */`, false},
+		{domain.Oracle, `SELECT q'[text; quote's]' FROM DUAL; -- trailing comment`, true},
+		{domain.SQLServer, `WITH t AS (SELECT 1 AS [na]]me]) SELECT * FROM t UNION ALL SELECT 2`, true},
+		{domain.SQLServer, `SELECT 1 SELECT 2`, false},
+		{domain.SQLServer, `BEGIN TRANSACTION`, false},
+		{domain.DuckDB, `SELECT [1, 2] AS arr`, true},
 	} {
 		if got := readStatement(tc.engine, tc.statement); got != tc.allowed {
 			t.Errorf("%s %q: got %v, want %v", tc.engine, tc.statement, got, tc.allowed)
@@ -202,26 +207,32 @@ func TestNetworkDatabaseFixtures(t *testing.T) {
 					t.Fatalf("query after cancel: %v", err)
 				}
 			}
-			t.Run("direct", func(t *testing.T) { check(t, config, nil) })
-			t.Run("jump", func(t *testing.T) {
-				config.Host, config.JumpHostID = "db.internal", "final"
-				final := sshtest.Start(t, "final", map[string]string{config.Address(): address})
-				finalHost := final.Host
-				finalHost.Hostname, finalHost.Port, finalHost.JumpHostID = "jump.internal", 22, "outer"
-				outer := sshtest.Start(t, "outer", map[string]string{net.JoinHostPort(finalHost.Hostname, strconv.Itoa(finalHost.Port)): net.JoinHostPort(final.Host.Hostname, strconv.Itoa(final.Host.Port))})
-				known := filepath.Join(t.TempDir(), "known_hosts")
-				sshAddress := func(host domain.Host) string { return net.JoinHostPort(host.Hostname, strconv.Itoa(host.Port)) }
-				keys := knownhosts.Line([]string{sshAddress(outer.Host)}, outer.Key) + "\n" + knownhosts.Line([]string{sshAddress(finalHost)}, final.Key) + "\n"
-				if err := os.WriteFile(known, []byte(keys), 0600); err != nil {
-					t.Fatal(err)
-				}
-				tunnel, err := sshTransport.DialClientRouteWithApproval(t.Context(), []domain.Host{outer.Host, finalHost}, known, true, nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer tunnel.Close()
-				check(t, config, tunnel.DialContext)
-			})
+			testDatabaseRoutes(t, config, check)
 		})
 	}
+}
+
+func testDatabaseRoutes(t *testing.T, config domain.DatabaseConnection, check func(*testing.T, domain.DatabaseConnection, Dial)) {
+	t.Helper()
+	t.Run("direct", func(t *testing.T) { check(t, config, nil) })
+	t.Run("jump", func(t *testing.T) {
+		address := config.Address()
+		config.Host, config.JumpHostID = "db.internal", "final"
+		final := sshtest.Start(t, "final", map[string]string{config.Address(): address})
+		finalHost := final.Host
+		finalHost.Hostname, finalHost.Port, finalHost.JumpHostID = "jump.internal", 22, "outer"
+		sshAddress := func(host domain.Host) string { return net.JoinHostPort(host.Hostname, strconv.Itoa(host.Port)) }
+		outer := sshtest.Start(t, "outer", map[string]string{sshAddress(finalHost): sshAddress(final.Host)})
+		known := filepath.Join(t.TempDir(), "known_hosts")
+		keys := knownhosts.Line([]string{sshAddress(outer.Host)}, outer.Key) + "\n" + knownhosts.Line([]string{sshAddress(finalHost)}, final.Key) + "\n"
+		if err := os.WriteFile(known, []byte(keys), 0600); err != nil {
+			t.Fatal(err)
+		}
+		tunnel, err := sshTransport.DialClientRouteWithApproval(t.Context(), []domain.Host{outer.Host, finalHost}, known, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tunnel.Close()
+		check(t, config, tunnel.DialContext)
+	})
 }

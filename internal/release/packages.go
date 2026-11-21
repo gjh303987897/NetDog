@@ -1,23 +1,31 @@
 package release
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"golang.org/x/image/draw"
 )
 
 func (b *builder) packageTarget(ctx context.Context, t target, src string) error {
 	name := fmt.Sprintf("%s-%s-%s", b.cfg.Slug, b.cfg.Version, t.dir())
 	if t.OS == "linux" {
+		icon, err := linuxIcon(src)
+		if err != nil {
+			return err
+		}
 		for _, format := range b.formats {
-			var err error
 			if format == "appimage" {
-				err = b.appImage(ctx, t, src, filepath.Join(b.stage, name+".AppImage"))
+				err = b.appImage(ctx, t, src, filepath.Join(b.stage, name+".AppImage"), icon)
 			} else {
-				err = b.flatpak(ctx, t, src, filepath.Join(b.stage, name+".flatpak"))
+				err = b.flatpak(ctx, t, src, filepath.Join(b.stage, name+".flatpak"), icon)
 			}
 			if err != nil {
 				return err
@@ -79,7 +87,25 @@ func (b *builder) linuxPayload(src, dst string) error {
 	return copyFile(filepath.Join(b.source, "LICENSE"), filepath.Join(dst, "LICENSE"), 0o644)
 }
 
-func (b *builder) appImage(ctx context.Context, t target, src, output string) error {
+func linuxIcon(src string) (string, error) {
+	raw, err := os.ReadFile(filepath.Join(src, "netcatty.png"))
+	if err != nil {
+		return "", err
+	}
+	icon, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	scaled := image.NewNRGBA(image.Rect(0, 0, 512, 512))
+	draw.CatmullRom.Scale(scaled, scaled.Bounds(), icon, icon.Bounds(), draw.Src, nil)
+	var out bytes.Buffer
+	if err := png.Encode(&out, scaled); err != nil {
+		return "", err
+	}
+	return out.String(), nil
+}
+
+func (b *builder) appImage(ctx context.Context, t target, src, output, iconPNG string) error {
 	dir := filepath.Join(b.work, "appimage-"+t.Arch, "Netcatty.AppDir")
 	if err := b.linuxPayload(src, filepath.Join(dir, "usr", "lib", "netcatty")); err != nil {
 		return err
@@ -100,7 +126,7 @@ exec "$appdir/usr/lib/netcatty/netcatty" "$@"
 		return err
 	}
 	for _, icon := range []string{"netcatty.png", ".DirIcon", "usr/share/icons/hicolor/512x512/apps/netcatty.png"} {
-		if err := copyFile(filepath.Join(src, "netcatty-512x512.png"), filepath.Join(dir, filepath.FromSlash(icon)), 0o644); err != nil {
+		if err := writeFile(filepath.Join(dir, filepath.FromSlash(icon)), iconPNG, 0o644); err != nil {
 			return err
 		}
 	}
@@ -120,7 +146,7 @@ exec "$appdir/usr/lib/netcatty/netcatty" "$@"
 	return b.record(t, "appimage", output)
 }
 
-func (b *builder) flatpak(ctx context.Context, t target, src, output string) error {
+func (b *builder) flatpak(ctx context.Context, t target, src, output, iconPNG string) error {
 	dir := filepath.Join(b.work, "flatpak-"+t.Arch)
 	files := filepath.Join(dir, "files")
 	if err := b.linuxPayload(src, filepath.Join(files, "lib", "netcatty")); err != nil {
@@ -140,7 +166,7 @@ exec /app/lib/netcatty/netcatty "$@"
 	if err := writeFile(filepath.Join(files, "share", "applications", b.cfg.Identifier+".desktop"), desktopEntry(b.cfg.Identifier, "netcatty"), 0o644); err != nil {
 		return err
 	}
-	if err := copyFile(filepath.Join(src, "netcatty-512x512.png"), filepath.Join(files, "share", "icons", "hicolor", "512x512", "apps", b.cfg.Identifier+".png"), 0o644); err != nil {
+	if err := writeFile(filepath.Join(files, "share", "icons", "hicolor", "512x512", "apps", b.cfg.Identifier+".png"), iconPNG, 0o644); err != nil {
 		return err
 	}
 	metadata := fmt.Sprintf("[Application]\nname=%s\nruntime=org.freedesktop.Platform/%s/%s\nsdk=org.freedesktop.Sdk/%s/%s\n",

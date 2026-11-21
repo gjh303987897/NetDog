@@ -174,7 +174,11 @@ func (a *App) connectDatabase(config domain.DatabaseConnection, temporaryFile st
 	}
 	known, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
 	session := &databaseSession{ctx: ctx, close: cancel, operation: done, config: config, temporaryFile: temporaryFile, row: -1}
-	session.sql.Buffer = editor.NewBuffer("SELECT 1;")
+	example := "SELECT 1;"
+	if config.Engine == domain.Oracle {
+		example = "SELECT 1 FROM DUAL;"
+	}
+	session.sql.Buffer = editor.NewBuffer(example)
 	session.sql.Buffer.SetLanguage(editor.LanguageFor("query.sql"))
 	workspace.session, workspace.notice = session, i18n.Message{}
 	go func() {
@@ -222,7 +226,7 @@ func (a *App) connectDatabase(config domain.DatabaseConnection, temporaryFile st
 	}()
 }
 
-func (a *App) chooseDatabaseFile() {
+func (a *App) chooseDatabaseFile(engine domain.DatabaseEngine) {
 	workspace := &a.database
 	if workspace.picking {
 		return
@@ -231,7 +235,11 @@ func (a *App) chooseDatabaseFile() {
 	workspace.pickerVersion++
 	version := workspace.pickerVersion
 	draft := workspace.draft
-	parent, title, mobile := a.Window, a.T("Open SQLite file"), a.mobile != nil
+	title := "Open SQLite file"
+	if engine == domain.DuckDB {
+		title = "Open DuckDB file"
+	}
+	parent, title, mobile := a.Window, a.T(title), a.mobile != nil
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title})
 		a.update(func() {
@@ -262,7 +270,7 @@ func (a *App) chooseDatabaseFile() {
 			if mobile {
 				temporary = paths[0]
 			}
-			a.connectDatabase(domain.DatabaseConnection{Engine: domain.SQLite, File: paths[0]}, temporary)
+			a.connectDatabase(domain.DatabaseConnection{Engine: engine, File: paths[0]}, temporary)
 		})
 	}()
 }
@@ -354,23 +362,27 @@ func (a *App) databaseQuery(session *databaseSession) {
 }
 
 func (a *App) refreshDatabaseObjects(session *databaseSession) {
+	search := session.objectSearch
 	a.runDatabaseOperation(session, func(ctx context.Context) (func(), error) {
-		objects, more, err := session.client.Objects(ctx)
+		objects, more, err := session.client.SearchObjects(ctx, search)
 		return func() { session.objects, session.moreObjects = objects, more }, err
 	})
 }
 
-func isSQLiteDatabaseFile(name string) bool {
+func databaseFileEngine(name string) domain.DatabaseEngine {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".db", ".sqlite", ".sqlite3", ".db3":
-		return true
-	default:
-		return false
+		return domain.SQLite
+	case ".duckdb", ".ddb":
+		if database.DuckDBAvailable {
+			return domain.DuckDB
+		}
 	}
+	return ""
 }
 
-func (a *App) openLocalDatabaseFile(path string) {
+func (a *App) openLocalDatabaseFile(path string, engine domain.DatabaseEngine) {
 	a.Section = SectionDatabase
 	a.database.draft = nil
-	a.connectDatabase(domain.DatabaseConnection{Engine: domain.SQLite, File: path}, "")
+	a.connectDatabase(domain.DatabaseConnection{Engine: engine, File: path}, "")
 }

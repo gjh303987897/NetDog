@@ -69,9 +69,12 @@ func (a *App) databaseConnectionsView(c *ui.Context) {
 					workspace.notice = i18n.Message{}
 				}
 				if ui.Button(c, a.T("Open SQLite file")).Grow(1).MinWidth(0).Height(44).Disabled(workspace.picking).Clicked() {
-					a.chooseDatabaseFile()
+					a.chooseDatabaseFile(domain.SQLite)
 				}
 			})
+			if database.DuckDBAvailable && ui.Button(c, a.T("Open DuckDB file")).Height(44).Disabled(workspace.picking).Clicked() {
+				a.chooseDatabaseFile(domain.DuckDB)
+			}
 			if workspace.loadError != nil {
 				ui.Text(c, a.T("Could not load database connections: %s", workspace.loadError)).TextColor(c.Theme().Danger)
 				return
@@ -83,7 +86,7 @@ func (a *App) databaseConnectionsView(c *ui.Context) {
 				ui.Column(c.Key(config.ID)).FillWidth().Padding(12).Gap(6).Radius(8).Background(c.Theme().Surface).Children(func() {
 					ui.Text(c, config.Name).Bold().SingleLine()
 					location := config.Address() + " / " + config.Database
-					if config.Engine == domain.SQLite {
+					if config.Engine.FileBased() {
 						location = config.File
 					}
 					ui.Text(c, string(config.Engine)+" · "+location).SingleLine().TextColor(c.Theme().TextMuted)
@@ -100,7 +103,11 @@ func (a *App) databaseConnectionsView(c *ui.Context) {
 							}
 							return
 						}
-						if ui.PrimaryButton(c, a.T("Connect")).Height(44).Disabled(workspace.picking).Clicked() {
+						unavailable := config.Engine == domain.DuckDB && !database.DuckDBAvailable
+						if unavailable {
+							ui.Text(c, a.T("DuckDB is unavailable in this build.")).TextColor(c.Theme().TextMuted).FontSize(12)
+						}
+						if ui.PrimaryButton(c, a.T("Connect")).Height(44).Disabled(workspace.picking || unavailable).Clicked() {
 							a.connectDatabase(config, "")
 						}
 						if ui.Button(c, a.T("Edit")).Height(44).Disabled(workspace.picking).Clicked() {
@@ -130,27 +137,54 @@ func (a *App) databaseEditor(c *ui.Context, mobile bool) {
 					}
 				})
 			}
-			engines := []string{string(domain.PostgreSQL), string(domain.MySQL), string(domain.MariaDB)}
+			engines := []domain.DatabaseEngine{domain.PostgreSQL, domain.MySQL, domain.MariaDB,
+				domain.Oracle, domain.SQLServer, domain.MongoDB, domain.Redis}
 			if !mobile || draft.Engine == domain.SQLite {
-				engines = append(engines, string(domain.SQLite))
+				engines = append(engines, domain.SQLite)
 			}
-			engine := string(draft.Engine)
+			engines = append(engines, domain.DuckDB)
+			duckDBUnavailable := mobile || !database.DuckDBAvailable
+			engineLabel := func(engine domain.DatabaseEngine) string {
+				if engine == domain.DuckDB && duckDBUnavailable {
+					return a.T("DuckDB (not supported)")
+				}
+				return string(engine)
+			}
 			ui.Text(c, a.T("Database engine")).FontSize(12)
-			if ui.Select(c, &engine, engines).Label(a.T("Database engine")).Height(44).FillWidth().Changed() {
-				*draft = domain.DatabaseConnection{ID: draft.ID, Name: draft.Name, Engine: domain.DatabaseEngine(engine), TLS: true}
-			}
+			ui.PopoverMenuButton(c, engineLabel(draft.Engine), func(menu *ui.Menu) {
+				for _, engine := range engines {
+					unavailable := engine == domain.DuckDB && duckDBUnavailable
+					if menu.Item(engineLabel(engine)).Radio(engine == draft.Engine).Disabled(unavailable).Chosen() && engine != draft.Engine {
+						*draft = domain.DatabaseConnection{ID: draft.ID, Name: draft.Name, Engine: engine, TLS: true}
+					}
+				}
+			}).Label(a.T("Database engine")).Height(44).FillWidth().Justify(ui.SpaceBetween)
 			field(&draft.Name, "Name", "", false)
-			if draft.Engine == domain.SQLite {
-				if !mobile && ui.Button(c, a.T("Choose SQLite file")).Height(44).Disabled(workspace.picking).Clicked() {
-					a.chooseDatabaseFile()
+			if draft.Engine.FileBased() {
+				label := "Choose SQLite file"
+				if draft.Engine == domain.DuckDB {
+					label = "Choose DuckDB database file."
+				}
+				if !mobile && ui.Button(c, a.T(label)).Height(44).Disabled(workspace.picking).Clicked() {
+					a.chooseDatabaseFile(draft.Engine)
 				}
 				ui.Text(c, draft.File).FontSize(12).SingleLine()
 			} else {
 				field(&draft.Host, "Database server", "db.example.com", false)
 				field(&draft.Port, "Database port", draft.Engine.DefaultPort(), false)
-				field(&draft.Database, "Database name", "", false)
+				switch draft.Engine {
+				case domain.Oracle:
+					field(&draft.Database, "Oracle service name", "FREEPDB1", false)
+				case domain.Redis:
+					field(&draft.Database, "Redis database index", "0", false)
+				default:
+					field(&draft.Database, "Database name", "", false)
+				}
 				field(&draft.Username, "Username", "", false)
 				field(&draft.Password, "Password", "", true)
+				if draft.Engine == domain.MongoDB {
+					field(&draft.AuthDatabase, "Authentication database", draft.Database, false)
+				}
 				ui.Checkbox(c, &draft.TLS, a.T("Use TLS and verify the server"))
 				a.databaseJumpHost(c, draft)
 				ui.Text(c, a.T("Use a database account with read-only permissions.")).FontSize(12).TextColor(c.Theme().TextMuted)
@@ -198,12 +232,14 @@ func (a *App) databaseJumpHost(c *ui.Context, config *domain.DatabaseConnection)
 
 func (a *App) databaseSessionView(c *ui.Context, session *databaseSession, wide bool) {
 	busy := session.operation != nil
+	engine := session.config.Engine
+	listLabel, prompt, _, _ := databaseObjectLabels(engine)
 	ui.Row(c).Gap(8).FillWidth().Padding(6, 12).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, a.T("Tables and views")).MinWidth(0).Height(40).Disabled(busy || !session.console && !session.browse).Clicked() {
+		if ui.Button(c, a.T(listLabel)).MinWidth(0).Height(40).Disabled(busy || !session.console && !session.browse).Clicked() {
 			session.console, session.browse, session.schema = false, false, false
 			session.setResult(session.browseResult)
 		}
-		if ui.Button(c, a.T("SQL query")).MinWidth(0).Height(40).Disabled(busy || session.console).Clicked() {
+		if engine.SQL() && ui.Button(c, a.T("SQL query")).MinWidth(0).Height(40).Disabled(busy || session.console).Clicked() {
 			session.console, session.schema = true, false
 			session.setResult(session.queryResult)
 		}
@@ -236,25 +272,46 @@ func (a *App) databaseSessionView(c *ui.Context, session *databaseSession, wide 
 			case session.object != nil && session.browse:
 				a.databaseBrowser(c, session)
 			default:
-				ui.Text(c, a.T("Choose a table or view.")).Padding(12).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T(prompt)).Padding(12).TextColor(c.Theme().TextMuted)
 			}
 		})
 	})
 }
 
+func databaseObjectLabels(engine domain.DatabaseEngine) (title, choose, search, empty string) {
+	switch engine {
+	case domain.MongoDB:
+		return "Collections", "Choose a collection.", "Search collections", "No matching collections."
+	case domain.Redis:
+		return "Redis keys", "Choose a Redis key.", "Search Redis keys", "No matching Redis keys."
+	default:
+		return "Tables and views", "Choose a table or view.", "Search tables and views", "No matching tables or views."
+	}
+}
+
 func (a *App) databaseObjectList(c *ui.Context, session *databaseSession) {
+	title, _, searchLabel, empty := databaseObjectLabels(session.config.Engine)
+	redis := session.config.Engine == domain.Redis
 	ui.Row(c).FillWidth().Gap(6).Padding(8).Children(func() {
-		ui.TextInput(c, &session.objectSearch).Label(a.T("Search tables and views")).Placeholder(a.T("Search tables and views")).Grow(1).MinWidth(0).Height(40)
-		if ui.Button(c, "↻").Label(a.T("Refresh")).Height(40).Disabled(session.operation != nil).Clicked() {
+		search := ui.TextInput(c, &session.objectSearch).Label(a.T(searchLabel)).Placeholder(a.T(searchLabel)).Grow(1).MinWidth(0).Height(40)
+		label, button := "Refresh", "↻"
+		if redis {
+			label, button = "Search", a.T("Search")
+		}
+		if (ui.Button(c, button).Label(a.T(label)).Height(40).Disabled(session.operation != nil).Clicked() || redis && search.Submitted()) && session.operation == nil {
 			a.refreshDatabaseObjects(session)
 		}
 	})
 	if session.moreObjects {
-		ui.Text(c, a.T("Showing the first %d database objects.", 2000)).FontSize(12).Padding(6)
+		label := a.T("Showing the first %d database objects.", 2000)
+		if redis {
+			label = a.T("Redis scan limit reached. Refine the key search.")
+		}
+		ui.Text(c, label).FontSize(12).Padding(6)
 	}
 	search := strings.ToLower(strings.TrimSpace(session.objectSearch))
 	items := session.objects
-	if search != "" {
+	if !redis && search != "" {
 		items = nil
 		for _, object := range session.objects {
 			if strings.Contains(strings.ToLower(object.DisplayName()), search) {
@@ -263,10 +320,10 @@ func (a *App) databaseObjectList(c *ui.Context, session *databaseSession) {
 		}
 	}
 	if len(items) == 0 {
-		ui.Text(c, a.T("No matching tables or views.")).Padding(8).TextColor(c.Theme().TextMuted)
+		ui.Text(c, a.T(empty)).Padding(8).TextColor(c.Theme().TextMuted)
 		return
 	}
-	table := ui.Table(c, nil, []ui.TableColumn{{Title: a.T("Tables and views")}}, len(items), func(row, col int) {
+	table := ui.Table(c, nil, []ui.TableColumn{{Title: a.T(title)}}, len(items), func(row, col int) {
 		object := items[row]
 		button := ui.ButtonBase(c.Key(object)).Label(object.DisplayName()).Height(40).FillWidth().MinWidth(0).Justify(ui.Start).Padding(4, 8).Disabled(session.operation != nil)
 		if session.object != nil && *session.object == object && session.browse && !session.console {
@@ -291,6 +348,7 @@ func (a *App) databaseObjectList(c *ui.Context, session *databaseSession) {
 
 func (a *App) databaseBrowser(c *ui.Context, session *databaseSession) {
 	busy := session.operation != nil
+	engine := session.config.Engine
 	ui.Row(c).Padding(6, 12).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
 		name := session.object.DisplayName()
 		ui.Text(c, name).Bold().SingleLine().Grow(1).MinWidth(0).Tooltip(name)
@@ -298,8 +356,11 @@ func (a *App) databaseBrowser(c *ui.Context, session *databaseSession) {
 		if session.schema {
 			label = "Table data"
 		}
-		if ui.Button(c, a.T(label)).Height(40).Clicked() {
+		if engine.SQL() && ui.Button(c, a.T(label)).Height(40).Clicked() {
 			session.schema = !session.schema
+		}
+		if engine == domain.Redis && ui.Button(c, a.T("Refresh")).Height(40).Disabled(busy).Clicked() {
+			a.databaseObject(session, *session.object)
 		}
 	})
 	if session.schema {
@@ -311,20 +372,37 @@ func (a *App) databaseBrowser(c *ui.Context, session *databaseSession) {
 		}).Grow(1).FillWidth().MinHeight(0)
 		return
 	}
-	fields := make([]string, len(session.columns))
-	for i, field := range session.columns {
-		fields[i] = field.Name
+	if engine == domain.Redis {
+		ttl := a.T("No expiration")
+		if session.result.TTLMillis >= 0 {
+			ttl = a.T("TTL %d ms", session.result.TTLMillis)
+		}
+		ui.Text(c, session.result.ValueType+" · "+ttl).FontSize(12).Padding(4, 12)
+		if len(session.result.Columns) == 0 {
+			ui.Text(c, a.T("Preview is unavailable for this Redis value type.")).Padding(8, 12)
+			return
+		}
+	} else {
+		ui.Row(c).Padding(4, 12).Gap(6).FillWidth().AlignItems(ui.Center).Children(func() {
+			label, placeholder := "Contains", a.T("Contains")
+			if engine == domain.MongoDB {
+				label, placeholder = "MongoDB JSON filter", `{"status":"running"}`
+			} else {
+				fields := make([]string, len(session.columns))
+				for i, field := range session.columns {
+					fields[i] = field.Name
+				}
+				if session.filter.Column == "" && len(fields) > 0 {
+					session.filter.Column = fields[0]
+				}
+				ui.Select(c, &session.filter.Column, fields).Label(a.T("Filter column")).Width(112).MinWidth(0).Height(40)
+			}
+			filter := ui.TextInput(c, &session.filter.Contains).Label(a.T(label)).Placeholder(placeholder).Grow(1).MinWidth(0).Height(40)
+			if (ui.Button(c, a.T("Filter")).Height(40).Disabled(busy).Clicked() || filter.Submitted()) && !busy {
+				a.databasePage(session, 0, session.filter, true)
+			}
+		})
 	}
-	ui.Row(c).Padding(4, 12).Gap(6).FillWidth().AlignItems(ui.Center).Children(func() {
-		if session.filter.Column == "" && len(fields) > 0 {
-			session.filter.Column = fields[0]
-		}
-		ui.Select(c, &session.filter.Column, fields).Label(a.T("Filter column")).Width(112).MinWidth(0).Height(40)
-		filter := ui.TextInput(c, &session.filter.Contains).Label(a.T("Contains")).Placeholder(a.T("Contains")).Grow(1).MinWidth(0).Height(40)
-		if (ui.Button(c, a.T("Filter")).Height(40).Disabled(busy).Clicked() || filter.Submitted()) && !busy {
-			a.databasePage(session, 0, session.filter, true)
-		}
-	})
 	ui.Row(c).Padding(4, 12).Gap(6).FillWidth().AlignItems(ui.Center).Children(func() {
 		if ui.Button(c, a.T("Previous")).Height(40).Disabled(busy || len(session.previousOffsets) == 0).Clicked() {
 			a.databasePage(session, session.previousOffsets[len(session.previousOffsets)-1], session.appliedFilter, false)
@@ -376,7 +454,7 @@ func (a *App) databaseResult(c *ui.Context, session *databaseSession) {
 			if ui.Button(c, a.T("Row details")).Height(40).MinWidth(0).Disabled(session.row < 0 || session.row >= len(result.Rows)).Clicked() {
 				session.details = true
 			}
-			if ui.Button(c, a.T("Chart")).Height(40).MinWidth(0).Clicked() {
+			if session.config.Engine.SQL() && ui.Button(c, a.T("Chart")).Height(40).MinWidth(0).Clicked() {
 				session.chart = true
 			}
 			if ui.Button(c, a.T("Export CSV")).Height(40).MinWidth(0).Disabled(session.exporting).Clicked() {
@@ -392,6 +470,9 @@ func (a *App) databaseResult(c *ui.Context, session *databaseSession) {
 	}
 	columns := make([]ui.TableColumn, len(result.Columns))
 	for i, name := range result.Columns {
+		if !session.config.Engine.SQL() {
+			name = a.T(name)
+		}
 		columns[i] = ui.TableColumn{ID: strconv.Itoa(i), Title: name, Width: 140, MinWidth: 56}
 	}
 	grid := ui.Table(c.Key("database-results"), &session.grid, columns, len(result.Rows), func(row, col int) {
@@ -415,8 +496,12 @@ func (a *App) databaseRowDetails(c *ui.Context, session *databaseSession) {
 	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
 		ui.Column(c).Gap(6).Padding(12).FillWidth().Children(func() {
 			for i, cell := range result.Rows[session.row] {
+				name := result.Columns[i]
+				if !session.config.Engine.SQL() {
+					name = a.T(name)
+				}
 				ui.Column(c.Key(i)).FillWidth().Padding(8).Gap(3).Radius(6).Background(c.Theme().Surface).Children(func() {
-					ui.Text(c, result.Columns[i]).FontSize(12).Bold()
+					ui.Text(c, name).FontSize(12).Bold()
 					ui.Text(c, a.databaseCellText(cell)).Font("monospace").FillWidth()
 				})
 			}
