@@ -1,14 +1,21 @@
-<p align="center">
-  <img src="public/icon.png" alt="Netcatty" width="128" height="128">
-</p>
-
-<h1 align="center">Netcatty</h1>
+<h1 align="center">NetDog</h1>
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md)
 
 Go と [MyGo](https://github.com/egoist/mygo) によるネイティブ SSH マネージャーとターミナルワークスペースです。
 UI は MyGo が描画し、ターミナルは `plugins/terminal` 経由で Ghostty を使用します。
 Electron、React、Vite、xterm.js、HTML UI はアプリの実行構成から削除されています。
+
+## プロジェクトの由来と変更点
+
+NetDog は、binaricat と Netcatty のコントリビューターが開発した Netcatty をもとに、
+独立してメンテナンスされている派生プロジェクトです。上流のコミット `3096f8688` を
+起点としています。[上流リポジトリ](https://github.com/binaricat/Netcatty) ·
+[起点のコミット](https://github.com/binaricat/Netcatty/commit/3096f86889a34f1a96aaf9732e3a15bba1b2a06e)
+
+2026年11月14日に Electron から Go と MyGo によるネイティブ実装へ移行しました。
+その後、Android、iOS、iPadOS への対応、WASM サンドボックスで動作するプラグイン、
+ネイティブのファイルマネージャーとデータベースワークスペースを追加しました。
 
 ## 現在のネイティブ機能
 
@@ -22,7 +29,7 @@ Electron、React、Vite、xterm.js、HTML UI はアプリの実行構成から�
 - SSH ローカルポート転送、ホスト鍵の確認、専用 known_hosts
 - AES-GCM による認証情報暗号化、旧 `enc:v1` の移行、Vault インポート
 - 非公開 GitHub Gist 同期、三方向マージ、ローカル認証情報の保持、履歴復元
-- インストール可能な WASM サンドボックスプラグイン、明示的な権限、専用ストレージとネイティブパネル。信頼済みローカルプロセスプラグインにも対応
+- すべてのプラグインは WASM サンドボックスで動作し、インストール、明示的な権限、専用ストレージ、ネイティブパネルに対応
 - SSH の負荷、メモリー、ディスク、プロセス監視パネル
 - `netcatty://` ディープリンク、トレイ、署名付き更新
 - トークン保護されたローカル CLI、制御ブリッジ、MCP stdio アダプター
@@ -105,4 +112,10 @@ test -z "$(gofmt -l .)"
 
 ## ライセンス
 
-GPL-3.0-or-later。[LICENSE](LICENSE) を参照してください。
+このプロジェクトは GNU 一般公衆利用許諾契約書の第3版またはそれ以降の版
+（`GPL-3.0-or-later`）に従います。元の著作権表示とライセンス表示は引き続き適用されます。
+[ライセンス全文](LICENSE)
+
+バイナリを配布する場合は、GPL に従って、ビルドスクリプトを含むそのバージョンの
+完全な対応ソースコードを受領者が入手できるようにしてください。ダウンロードで
+配布するときは、パッケージと一緒に対応するソースアーカイブを追加料金なしで提供できます。

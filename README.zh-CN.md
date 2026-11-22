@@ -1,14 +1,19 @@
-<p align="center">
-  <img src="public/icon.png" alt="Netcatty" width="128" height="128">
-</p>
-
-<h1 align="center">Netcatty</h1>
+<h1 align="center">NetDog</h1>
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md)
 
 使用 Go 和 [MyGo](https://github.com/egoist/mygo) 构建的原生 SSH 管理器和终端工作空间。
 应用界面由 MyGo 绘制，终端通过 `plugins/terminal` 使用 Ghostty 引擎。
 Electron、React、Vite、xterm.js 和 HTML 界面已从应用运行架构中移除。
+
+## 项目来源与修改
+
+NetDog 是独立维护的衍生项目，基于 binaricat 和 Netcatty 贡献者开发的 Netcatty，
+起点为上游提交 `3096f8688`。[上游项目](https://github.com/binaricat/Netcatty) ·
+[基准提交](https://github.com/binaricat/Netcatty/commit/3096f86889a34f1a96aaf9732e3a15bba1b2a06e)
+
+项目于 2026 年 11 月 14 日从 Electron 迁移到 Go 和 MyGo 原生架构，随后加入了
+Android、iOS 和 iPadOS 支持、WASM 沙箱插件、原生文件管理器和数据库工作区。
 
 ## 当前原生功能
 
@@ -125,4 +130,8 @@ test -z "$(gofmt -l .)"
 
 ## 许可证
 
-GPL-3.0-or-later，见 [LICENSE](LICENSE)。
+本项目采用 GNU 通用公共许可证第 3 版或任何后续版本（`GPL-3.0-or-later`）。
+原有版权和许可声明继续适用。[许可证全文](LICENSE)
+
+分发二进制包时，须按 GPL 向接收者提供该版本的完整对应源码，包括构建脚本。
+通过下载方式发布时，可以在安装包旁附上对应版本的源码归档，接收者无需额外付费即可获取。

@@ -1,14 +1,19 @@
-<p align="center">
-  <img src="public/icon.png" alt="Netcatty" width="128" height="128">
-</p>
-
-<h1 align="center">Netcatty</h1>
+<h1 align="center">NetDog</h1>
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md)
 
 使用 Go 與 [MyGo](https://github.com/egoist/mygo) 建置的原生 SSH 管理器與終端工作空間。
 介面由 MyGo 繪製，終端透過 `plugins/terminal` 使用 Ghostty 引擎。
 Electron、React、Vite、xterm.js 與 HTML 介面已從應用程式執行架構中移除。
+
+## 專案來源與修改
+
+NetDog 是獨立維護的衍生專案，基於 binaricat 與 Netcatty 貢獻者開發的 Netcatty，
+起點為上游提交 `3096f8688`。[上游專案](https://github.com/binaricat/Netcatty) ·
+[基準提交](https://github.com/binaricat/Netcatty/commit/3096f86889a34f1a96aaf9732e3a15bba1b2a06e)
+
+專案於 2026 年 11 月 14 日從 Electron 遷移至 Go 與 MyGo 原生架構，之後加入
+Android、iOS 與 iPadOS 支援、WASM 沙箱外掛、原生檔案管理員與資料庫工作區。
 
 ## 目前原生功能
 
@@ -22,7 +27,7 @@ Electron、React、Vite、xterm.js 與 HTML 介面已從應用程式執行架構
 - SSH 本機連接埠轉送、主機金鑰確認與獨立 known_hosts
 - AES-GCM 憑證加密、舊版 `enc:v1` 密文遷移與 Vault 匯入
 - 私有 GitHub Gist 同步、三方合併、保留本機憑證與歷史還原
-- 可安裝的 WASM 沙箱外掛、明確授權、外掛獨立儲存與原生面板，並相容受信任的本機程序外掛
+- 所有外掛均在 WASM 沙箱中執行，支援安裝、明確授權、外掛獨立儲存與原生面板
 - SSH 負載、記憶體、磁碟與程序監控面板
 - `netcatty://` 深層連結、系統匣與簽章更新
 - 權杖保護的本機 CLI、控制橋接與 MCP stdio 配接
@@ -105,4 +110,8 @@ test -z "$(gofmt -l .)"
 
 ## 授權條款
 
-GPL-3.0-or-later，見 [LICENSE](LICENSE)。
+本專案採用 GNU 通用公共授權條款第 3 版或任何後續版本（`GPL-3.0-or-later`）。
+原有著作權與授權聲明繼續適用。[授權條款全文](LICENSE)
+
+散布二進位套件時，須依 GPL 向接收者提供該版本完整的對應原始碼，包括建置指令碼。
+以下載方式發行時，可在安裝套件旁附上對應版本的原始碼封存檔，接收者無須額外付費即可取得。

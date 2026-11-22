@@ -1,8 +1,4 @@
-<p align="center">
-  <img src="public/icon.png" alt="Netcatty" width="128" height="128">
-</p>
-
-<h1 align="center">Netcatty</h1>
+<h1 align="center">NetDog</h1>
 
 <p align="center">
   A native Go SSH manager and terminal workspace, built with
@@ -11,10 +7,23 @@
 
 ---
 
-Netcatty is a native Go desktop application. MyGo draws windows on the GPU, and
-terminal sessions use Ghostty's terminal engine through `plugins/terminal`.
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md)
+
+On desktop, MyGo draws windows on the GPU, and terminal sessions use Ghostty's
+terminal engine through `plugins/terminal`.
 Development, tests and packaging use Go directly, without Node.js, npm or an
 Electron runtime.
+
+## Project origin and changes
+
+NetDog is an independently maintained derivative of Netcatty, originally
+developed by binaricat and the Netcatty contributors. It is based on upstream
+commit `3096f8688`. [Upstream repository](https://github.com/binaricat/Netcatty) ·
+[Base commit](https://github.com/binaricat/Netcatty/commit/3096f86889a34f1a96aaf9732e3a15bba1b2a06e)
+
+On November 14, 2026, the project switched from Electron to a native Go and
+MyGo implementation. Later changes added Android, iOS and iPadOS support, a
+sandboxed WASM plugin system, and native file and database workspaces.
 
 ## Current native support
 
@@ -154,4 +163,11 @@ designs and acceptance reports are available in Git history.
 
 ## License
 
-GPL-3.0-or-later.
+This project is licensed under the GNU General Public License, version 3 or any
+later version (`GPL-3.0-or-later`). The original copyright and license notices
+continue to apply. [Full license text](LICENSE)
+
+When distributing binaries, give recipients access to the complete
+corresponding source under the GPL, including the build scripts. For a
+downloadable release, you can provide the matching source archive alongside
+the packages at no extra charge.
