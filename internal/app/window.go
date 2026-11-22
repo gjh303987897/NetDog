@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"netcatty/internal/domain"
 	"netcatty/internal/theme"
 )
 
@@ -45,13 +46,18 @@ func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 			// MyGo places regional AppKit glass below the UI renderer.
 			// Give it an opaque window background that matches our canvas,
 			// including when glass is enabled after the window is created.
-			light := theme.ForStyle(false, true).Background
-			dark := theme.ForStyle(true, true).Background
-			opts.BackgroundColor = fmt.Sprintf("light-dark(#%02x%02x%02x, #%02x%02x%02x)",
-				light.R, light.G, light.B, dark.R, dark.G, dark.B)
+			opts.BackgroundColor = glassWindowBackground(a.Settings.ColorScheme)
 		}
 	}
 	return opts
+}
+
+func glassWindowBackground(scheme domain.ColorScheme) string {
+	light, _ := theme.ForScheme(scheme, false, true)
+	dark, _ := theme.ForScheme(scheme, true, true)
+	bg, darkBG := light.Background, dark.Background
+	return fmt.Sprintf("light-dark(#%02x%02x%02x, #%02x%02x%02x)",
+		bg.R, bg.G, bg.B, darkBG.R, darkBG.G, darkBG.B)
 }
 
 func (a *App) syncWindowButtonsTheme(dark bool) {

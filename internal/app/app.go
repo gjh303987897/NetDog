@@ -102,6 +102,7 @@ type App struct {
 	themeDark       bool
 	themePlatform   string
 	themeGlass      bool
+	themeScheme     domain.ColorScheme
 	themePrefs      ui.Preferences
 	theme           *ui.Theme
 	colors          theme.Palette
@@ -1481,17 +1482,22 @@ func (a *App) appearance(dark bool) (*ui.Theme, theme.Palette) {
 
 func (a *App) appearanceWithPreferences(dark bool, prefs ui.Preferences) (*ui.Theme, theme.Palette) {
 	glass := a.glassAppearance()
-	followPreferences := glass || a.mobile != nil && a.mobile.apple
+	scheme := domain.NormalizeColorScheme(a.Settings.ColorScheme)
+	followPreferences := glass || a.mobile != nil && a.mobile.apple || scheme != domain.ColorSchemeDefault
 	if !followPreferences {
 		prefs = ui.Preferences{}
 	}
-	if a.theme == nil || a.themeDark != dark || a.themePlatform != a.windowPlatform || a.themeGlass != glass || a.themePrefs != prefs {
+	if scheme != domain.ColorSchemeDefault {
+		prefs.Accent = ui.Transparent
+	}
+	if a.theme == nil || a.themeDark != dark || a.themePlatform != a.windowPlatform ||
+		a.themeGlass != glass || a.themeScheme != scheme || a.themePrefs != prefs {
 		a.themeDark = dark
 		a.themePlatform = a.windowPlatform
 		a.themeGlass = glass
+		a.themeScheme = scheme
 		a.themePrefs = prefs
-		a.theme = theme.ForStyle(dark, glass)
-		a.colors = theme.ColorsForStyle(dark, glass)
+		a.theme, a.colors = theme.ForScheme(scheme, dark, glass)
 		if followPreferences {
 			a.theme = a.theme.WithPreferences(prefs)
 			if prefs.HighContrast {

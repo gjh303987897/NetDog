@@ -29,6 +29,102 @@ func TestAppearanceIsCachedPerMode(t *testing.T) {
 	}
 }
 
+func TestColorSchemeSwitchInSettings(t *testing.T) {
+	app := New()
+	defer app.CloseAll()
+	app.nativeGlass = true
+	opts := app.WindowOptions("darwin")
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.AttachStore(s); err != nil {
+		t.Fatal(err)
+	}
+	app.Section = SectionSettings
+	app.Settings.Language = domain.LanguageChinese
+	app.Sessions = []domain.Session{{ID: "live", Title: "Existing terminal", Local: true, Status: domain.SessionConnected}}
+	app.Active = "live"
+	term := extensionTerminal(t, app, "live")
+	prefs := ui.Preferences{Accent: ui.Hex("#215ed3"), TextScale: 1.1}
+	tt := ui.NewTesterWith(app.View, 1000, 680, ui.TesterOptions{Preferences: prefs})
+	before, beforeColors := app.theme, app.colors
+	if err := tt.Click("选择配色方案"); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"默认配色", "石墨灰", "森林绿", "暮光紫", "琥珀"} {
+		if !tt.HasText(label) {
+			t.Errorf("missing color scheme %q", label)
+		}
+	}
+	if err := tt.Click("森林绿"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	forest := app.theme
+	if app.Settings.ColorScheme != domain.ColorSchemeForest || app.colors == beforeColors ||
+		forest.Accent == before.Accent || forest.FontSize != before.FontSize ||
+		app.terminals["live"] != term || app.Active != "live" {
+		t.Fatal("the palette switch did not update the UI and preserve the current session and text scale")
+	}
+	tt.Frame()
+	if app.theme != forest {
+		t.Fatal("an unchanged color scheme rebuilt the theme")
+	}
+	if updated := app.WindowOptions("darwin"); updated.BackgroundColor == opts.BackgroundColor {
+		t.Fatal("the saved palette had no effect on the native glass backing")
+	}
+	if state, found, err := s.Load(); err != nil || !found || state.Settings.ColorScheme != domain.ColorSchemeForest {
+		t.Fatalf("the chosen color scheme was not saved: found=%v error=%v", found, err)
+	}
+	if err := tt.Click("选择配色方案"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("默认配色"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if app.colors != beforeColors || app.theme.Accent != prefs.Accent {
+		t.Fatal("selecting the default palette did not restore the system accent")
+	}
+}
+
+func TestColorSchemeSwitchOnMobile(t *testing.T) {
+	for _, tc := range []struct {
+		name, platform string
+		width          int
+	}{
+		{"Android phone", "android", 360},
+		{"iPhone", "ios", 360},
+		{"iPad", "ios", 1024},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := New()
+			a.Settings.Language = domain.LanguageEnglish
+			a.MobileWindowOptions(tc.platform)
+			tt := ui.NewTester(a.View, tc.width, 760)
+			if err := tt.Click("Settings"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Choose color scheme"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Twilight"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			light := a.theme
+			if a.Settings.ColorScheme != domain.ColorSchemeViolet || light.Accent == theme.For(false).Accent {
+				t.Fatal("settings did not apply the selected palette")
+			}
+			tt.SetDark(true)
+			if !a.theme.Dark || a.theme.Accent == light.Accent || a.Settings.ColorScheme != domain.ColorSchemeViolet {
+				t.Fatal("system appearance change did not choose the dark variant")
+			}
+		})
+	}
+}
+
 func TestMacAppearancePreferencesAndThemeIdentity(t *testing.T) {
 	app := New()
 	app.WindowOptions("linux")

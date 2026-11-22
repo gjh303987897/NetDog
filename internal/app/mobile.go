@@ -379,6 +379,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 					_ = a.SetLanguage(language)
 				}
 			})
+			a.colorSchemeSetting(c.Key("color-scheme"))
 			a.fileManagerModeSetting(c)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				enabled := !a.Settings.FilePreviewDisabled

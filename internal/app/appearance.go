@@ -54,6 +54,47 @@ func (a *App) SetUIStyle(style domain.UIStyle) error {
 	return err
 }
 
+// SetColorScheme applies and saves the device's UI palette.
+func (a *App) SetColorScheme(scheme domain.ColorScheme) error {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	a.Settings.ColorScheme = domain.NormalizeColorScheme(scheme)
+	if a.Window != nil && a.macAppearance() && a.nativeGlass {
+		_ = a.Window.SetBackgroundColor(glassWindowBackground(a.Settings.ColorScheme))
+	}
+	err := a.persist()
+	a.refresh()
+	return err
+}
+
+var colorSchemeValues = []string{
+	string(domain.ColorSchemeDefault), string(domain.ColorSchemeGraphite), string(domain.ColorSchemeForest),
+	string(domain.ColorSchemeViolet), string(domain.ColorSchemeAmber),
+}
+
+var colorSchemeLabels = []string{"Default colors", "Graphite", "Forest", "Twilight", "Amber"}
+
+func (a *App) colorSchemeSetting(c *ui.Context) {
+	ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, a.T("Color scheme")).FontSize(13).Bold().Grow(1)
+			for _, color := range []ui.Color{a.colors.Panel, a.colors.Sidebar, c.Theme().Accent} {
+				ui.Box(c).Size(12, 12).Shrink(0).Radius(4).Background(color).
+					Border(1, c.Theme().Border).Role(ui.RoleNone)
+			}
+		})
+		scheme := string(domain.NormalizeColorScheme(a.Settings.ColorScheme))
+		picker := a.selectValue(c, &scheme, colorSchemeValues, colorSchemeLabels, "Choose color scheme").FillWidth().MinWidth(0)
+		if a.mobile != nil {
+			picker.Height(44)
+		}
+		if picker.Changed() {
+			_ = a.SetColorScheme(domain.ColorScheme(scheme))
+			c.Invalidate()
+		}
+	})
+}
+
 // Each navigation region owns exactly one Regular material. In particular,
 // controls inside the sidebar and tabs inside the tab strip are thin fills,
 // not another pane of glass. Native materials are placed by MyGo per region;

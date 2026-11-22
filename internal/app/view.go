@@ -519,14 +519,19 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			}
 			ui.Text(c, a.T("Language changes take effect immediately.")).FontSize(11).TextColor(c.Theme().TextMuted)
 
-			ui.Text(c, a.T("Appearance")).FontSize(13).Bold()
-			themeMode := string(a.Settings.ThemeMode)
-			themeSelect := a.selectValue(c, &themeMode, []string{"system", "light", "dark"}, []string{"System", "Light", "Dark"}, "Theme")
-			a.Settings.ThemeMode = domain.ThemeMode(themeMode)
-			if themeSelect.Changed() {
-				a.ApplyAppearance()
-				_ = a.persist()
-			}
+			ui.Row(c).FillWidth().Gap(16).AlignItems(ui.End).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+					ui.Text(c, a.T("Appearance")).FontSize(13).Bold()
+					themeMode := string(a.Settings.ThemeMode)
+					if a.selectValue(c, &themeMode, []string{"system", "light", "dark"},
+						[]string{"System", "Light", "Dark"}, "Theme").FillWidth().MinWidth(0).Changed() {
+						a.Settings.ThemeMode = domain.ThemeMode(themeMode)
+						a.ApplyAppearance()
+						_ = a.persist()
+					}
+				})
+				a.colorSchemeSetting(c.Key("color-scheme"))
+			})
 			ui.Text(c, a.T("Interface style")).FontSize(13).Bold()
 			style := string(domain.NormalizeUIStyle(a.Settings.UIStyle))
 			if a.selectValue(c.Key("ui-style"), &style,

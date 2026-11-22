@@ -20,6 +20,20 @@ func TestPortableStateStripsSecrets(t *testing.T) {
 	}
 }
 
+func TestSyncKeepsUIColorSchemeOnThisDevice(t *testing.T) {
+	app := New()
+	defer app.CloseAll()
+	app.Settings.ColorScheme = domain.ColorSchemeForest
+	if app.portableState().Settings.ColorScheme != "" {
+		t.Fatal("color scheme was included in metadata sync")
+	}
+	incoming := store.State{Settings: domain.Settings{ColorScheme: domain.ColorSchemeAmber}}
+	app.applySyncedState(incoming, time.Unix(200, 0))
+	if app.Settings.ColorScheme != domain.ColorSchemeForest {
+		t.Fatal("sync overwrote the device's color scheme")
+	}
+}
+
 func TestApplySyncedStateKeepsLocalSecrets(t *testing.T) {
 	app := newTestApp()
 	app.Hosts[0].Password = "local-password"

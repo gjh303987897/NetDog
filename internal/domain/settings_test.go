@@ -39,11 +39,27 @@ func TestDefaultSettings(t *testing.T) {
 	if settings.UIStyle != UIStyleAuto {
 		t.Fatal("new installations must choose a UI style automatically")
 	}
+	if settings.ColorScheme != ColorSchemeDefault {
+		t.Fatal("new installations must use the default palette")
+	}
 	if settings.SidebarHidden {
 		t.Fatal("new installations must show navigation")
 	}
 	if settings.FilePreviewDisabled {
 		t.Fatal("new installations must enable file previews")
+	}
+}
+
+func TestColorSchemeNormalization(t *testing.T) {
+	for _, scheme := range []ColorScheme{ColorSchemeDefault, ColorSchemeGraphite, ColorSchemeForest, ColorSchemeViolet, ColorSchemeAmber, "", "unknown"} {
+		want := scheme
+		if want == "" || want == "unknown" {
+			want = ColorSchemeDefault
+		}
+		got := NormalizeSettings(Settings{ColorScheme: scheme, ThemeMode: ThemeDark, UIStyle: UIStyleGlass})
+		if got.ColorScheme != want || got.ThemeMode != ThemeDark || got.UIStyle != UIStyleGlass {
+			t.Errorf("normalizing %q changed appearance preferences: %+v", scheme, got)
+		}
 	}
 }
 

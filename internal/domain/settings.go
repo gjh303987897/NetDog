@@ -11,6 +11,26 @@ const (
 	ThemeDark   ThemeMode = "dark"
 )
 
+// ColorScheme selects the application's palette within either theme mode.
+type ColorScheme string
+
+const (
+	ColorSchemeDefault  ColorScheme = "default"
+	ColorSchemeGraphite ColorScheme = "graphite"
+	ColorSchemeForest   ColorScheme = "forest"
+	ColorSchemeViolet   ColorScheme = "violet"
+	ColorSchemeAmber    ColorScheme = "amber"
+)
+
+func NormalizeColorScheme(scheme ColorScheme) ColorScheme {
+	switch scheme {
+	case ColorSchemeGraphite, ColorSchemeForest, ColorSchemeViolet, ColorSchemeAmber:
+		return scheme
+	default:
+		return ColorSchemeDefault
+	}
+}
+
 // UIStyle selects control styling independently from light/dark appearance.
 type UIStyle string
 
@@ -72,6 +92,7 @@ func (s Settings) ResolvedFileManagerMode(mobile bool) FileManagerMode {
 type Settings struct {
 	Language             string                      `json:"language,omitempty"`
 	ThemeMode            ThemeMode                   `json:"themeMode,omitempty"`
+	ColorScheme          ColorScheme                 `json:"colorScheme,omitempty"`
 	UIStyle              UIStyle                     `json:"uiStyle,omitempty"`
 	SidebarHidden        bool                        `json:"sidebarHidden,omitempty"`
 	FileManagerMode      FileManagerMode             `json:"fileManagerMode,omitempty"`
@@ -99,6 +120,7 @@ func DefaultSettings() Settings {
 	return Settings{
 		Language:             LanguageSystem,
 		ThemeMode:            ThemeSystem,
+		ColorScheme:          ColorSchemeDefault,
 		UIStyle:              UIStyleAuto,
 		VerifyHostKeys:       true,
 		ConfirmMultiline:     true,
@@ -117,6 +139,7 @@ func NormalizeSettings(settings Settings) Settings {
 	settings.SSHReconnectAttempts, settings.SSHReconnectSeconds = settings.SSHReconnectLimits()
 	settings.Shortcuts = NormalizeShortcutOverrides(settings.Shortcuts)
 	settings.Language = NormalizeLanguage(settings.Language)
+	settings.ColorScheme = NormalizeColorScheme(settings.ColorScheme)
 	settings.UIStyle = NormalizeUIStyle(settings.UIStyle)
 	settings.FileManagerMode = NormalizeFileManagerMode(settings.FileManagerMode)
 	switch settings.ThemeMode {
