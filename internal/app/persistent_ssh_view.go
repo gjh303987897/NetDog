@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func (a *App) persistentSSHView(c *ui.Context, mobile bool) {

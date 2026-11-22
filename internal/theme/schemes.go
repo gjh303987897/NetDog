@@ -3,7 +3,7 @@ package theme
 import (
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type schemeColors struct {

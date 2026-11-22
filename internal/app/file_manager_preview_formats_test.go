@@ -13,8 +13,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
 )
 
 func nativePreviewFile(t *testing.T, tt *ui.Tester, pane *fileManagerPane, name string, kind filemanager.PreviewKind) *filemanager.Preview {

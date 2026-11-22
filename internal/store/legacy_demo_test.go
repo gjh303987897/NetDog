@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func legacyDemoState() State {

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/icon.png" alt="NetDog" width="128" height="128">
+</p>
+
 <h1 align="center">NetDog</h1>
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md)
@@ -30,7 +34,7 @@ Android、iOS 和 iPadOS 支持、WASM 沙箱插件、原生文件管理器和�
 - 全部插件采用 WASM 沙箱，支持安装、显式权限、插件独立存储和原生面板；
   默认 FFmpeg 进度和 Markdown 预览插件同样以 WASM 运行
 - SSH 负载、内存、磁盘和进程监控面板
-- `netcatty://` 深链、托盘和签名更新
+- `netdog://` 深链和托盘
 - 令牌保护的本机 CLI、控制桥和 MCP stdio 适配
 - MyGo 安装包和更新清单、原子 JSON 存储、主机/密钥/片段/转发/设置管理
 - 明暗主题、无障碍支持和 `ui.NewTester` 原生界面测试
@@ -58,22 +62,22 @@ Mosh/ET 需要在系统 PATH 中安装对应客户端。插件视图当前支持
 
 ```sh
 go run -tags mygo_nowebview .
-go run -tags mygo_nowebview . -import /path/to/netcatty-export.json
+go run -tags mygo_nowebview . -import /path/to/netdog-export.json
 ```
 
 可通过工具栏或 `CmdOrCtrl+N` 打开本地终端。
 数据位于 MyGo 用户数据目录下的 `native/vault.json`。凭据与当前机器绑定加密，
-设置 `NETCATTY_SECRET` 时使用该密钥来源。
+设置 `NETDOG_SECRET` 时使用该密钥来源。
 
-首次启动的 Vault 为空，不包含演示主机或示例密钥。旧版演示数据的备份、
-清理和保留规则见 [首次启动与历史演示数据](docs/features/first-launch.md)。
+全新安装的保险库为空。桌面端可迁移旧版原生配置，也支持导入 Netcatty
+的保险库导出文件。[首次启动与升级](docs/features/first-launch.md)
 
 ## 构建与打包
 
 ```sh
-go build -tags mygo_nowebview -o netcatty-native .
+go build -tags mygo_nowebview -o netdog-native .
 go install github.com/egoist/mygo/cmd/mygo@v0.10.0
-go run ./cmd/netcatty-maint package
+go run ./cmd/netdog-maint package
 ```
 
 移动端的功能和构建方式见 [Android 说明](docs/features/android.md)与 [iOS 和 iPadOS 说明](docs/features/ios.md)。
@@ -83,7 +87,7 @@ go run ./cmd/netcatty-maint package
 可传递 MyGo 参数，例如：
 
 ```sh
-go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist
+go run ./cmd/netdog-maint package -platform linux/amd64 -o /tmp/netdog-dist
 ```
 
 GitHub Actions 工作流已移除，检查与打包在本地执行。
@@ -94,7 +98,7 @@ GitHub Actions 工作流已移除，检查与打包在本地执行。
 Linux AppImage、Flatpak：
 
 ```sh
-go run ./cmd/netcatty-build
+go run ./cmd/netdog-build
 ```
 
 产物写入 `dist/cross/<版本>/`，附带 SHA-256 校验清单。Linux 打包工具安装、
@@ -103,7 +107,7 @@ go run ./cmd/netcatty-build
 ## 验证
 
 ```sh
-go run ./cmd/netcatty-maint check-native
+go run ./cmd/netdog-maint check-native
 go test ./...
 go test -race ./...
 go vet ./...
@@ -121,8 +125,8 @@ test -z "$(gofmt -l .)"
 - `internal/cli`、`internal/mcp`：原生控制接口
 - `internal/i18n`：内嵌的英文和简体中文 MyGo 翻译资源
 - `internal/plugins`、`sdk/plugin`：WASM 运行时、原生面板和插件 SDK
-- `internal/maintenance`、`cmd/netcatty-maint`：本地仓库检查和维护命令
-- `internal/release`、`cmd/netcatty-build`：交叉编译与分发打包
+- `internal/maintenance`、`cmd/netdog-maint`：本地仓库检查和维护命令
+- `internal/release`、`cmd/netdog-build`：交叉编译与分发打包
 
 贡献规则见 [AGENTS.md](AGENTS.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)。
 当前指南与历史资料范围见 [文档索引](docs/README.md)；旧 Electron 设计和验收

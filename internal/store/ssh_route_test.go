@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestJumpHostPersistenceAndImport(t *testing.T) {
-	t.Setenv("NETCATTY_SECRET", "jump-host-test")
+	t.Setenv("NETDOG_SECRET", "jump-host-test")
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -20,7 +20,7 @@ func TestJumpHostPersistenceAndImport(t *testing.T) {
 	if err := os.WriteFile(source, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.ImportNetcatty(source); err != nil || n != 2 {
+	if n, err := s.ImportVault(source); err != nil || n != 2 {
 		t.Fatalf("import: count=%d err=%v", n, err)
 	}
 	for range 2 {

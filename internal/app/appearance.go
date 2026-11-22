@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func (a *App) macAppearance() bool { return a.windowPlatform == "darwin" }
@@ -117,7 +117,7 @@ func (a *App) navigationSurface(c *ui.Context, e ui.Element, fallback ui.Color) 
 	})
 }
 
-// These are MyGo drawing materials used by the host UI, not Netcatty
+// These are MyGo drawing materials used by the host UI, not NetDog
 // extensions. Community and bundled application plugins remain WASM-only.
 func (a *App) toolbarButton(c *ui.Context, e ui.Element) ui.Element {
 	if a.glassAppearance() {

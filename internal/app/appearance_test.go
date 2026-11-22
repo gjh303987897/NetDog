@@ -11,9 +11,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
-	"netcatty/internal/theme"
+	"netdog/internal/domain"
+	"netdog/internal/store"
+	"netdog/internal/theme"
 )
 
 func TestAppearanceIsCachedPerMode(t *testing.T) {

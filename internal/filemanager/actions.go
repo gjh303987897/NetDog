@@ -3,7 +3,7 @@ package filemanager
 import (
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // FileAction describes a touch action on the current directory. The session

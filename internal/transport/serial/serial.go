@@ -7,7 +7,7 @@ import (
 
 	"go.bug.st/serial"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // Conn adapts a serial port to the terminal connection contract.

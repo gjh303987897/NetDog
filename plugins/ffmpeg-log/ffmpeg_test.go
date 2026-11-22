@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/sdk/plugin"
+	"netdog/sdk/plugin"
 )
 
 const normalLog = "ffmpeg version test\nInput #0, mov, from 'input.mp4':\n  Duration: 00:02:00.00, start: 0.000000, bitrate: 1000 kb/s\n" +

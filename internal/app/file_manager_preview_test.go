@@ -12,10 +12,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
-	"netcatty/internal/i18n"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
+	"netdog/internal/i18n"
+	"netdog/internal/store"
 )
 
 func writeFilePreviewImage(t *testing.T, file string) {

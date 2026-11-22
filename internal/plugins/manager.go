@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins/builtin"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/plugins/builtin"
+	"netdog/internal/store"
 )
 
 const (
@@ -59,6 +59,14 @@ func Open(root string) (*Manager, error) {
 	prefs, err := store.LoadPluginState(root)
 	if err != nil {
 		return nil, err
+	}
+	for id, preference := range prefs.Plugins {
+		if renamed := builtin.RenamedID(id); renamed != "" {
+			if _, exists := prefs.Plugins[renamed]; !exists {
+				prefs.Plugins[renamed] = preference
+			}
+			delete(prefs.Plugins, id)
+		}
 	}
 	m := &Manager{root: root, loaded: map[string]domain.Plugin{}, paths: map[string]string{},
 		running: map[string]*instance{}, states: map[string]string{}, logs: map[string][]string{}, prefs: prefs}

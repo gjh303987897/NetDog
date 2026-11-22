@@ -5,9 +5,9 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
-	"netcatty/internal/plugins"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	"netdog/internal/plugins"
 )
 
 func (a *App) pluginResult(err error) {
@@ -27,7 +27,7 @@ func (a *App) ChoosePluginPackage() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent: a.Window, Title: a.T("Install WASM plugin"),
-			Filters: []mygo.FileFilter{{Name: a.T("Netcatty plugin package"), Extensions: []string{"netcatty-plugin", "zip"}}},
+			Filters: []mygo.FileFilter{{Name: a.T("NetDog plugin package"), Extensions: []string{"netdog-plugin", "netcatty-plugin", "zip"}}},
 		})
 		if err != nil || len(paths) == 0 {
 			a.update(func() { a.pluginBusy = false; a.pluginResult(err) })

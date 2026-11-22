@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func (a *App) fileManagerTransfersButton(c *ui.Context, pane *fileManagerPane) {

@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestSidebarVisibilityRoundTripAndLegacyDefault(t *testing.T) {

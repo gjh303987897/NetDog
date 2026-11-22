@@ -14,10 +14,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
-	"netcatty/internal/testutil/keytest"
-	sshtransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	"netdog/internal/store"
+	"netdog/internal/testutil/keytest"
+	sshtransport "netdog/internal/transport/ssh"
 )
 
 func awaitKeyImport(t *testing.T, done <-chan struct{}) {

@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/monitor"
+	"netdog/internal/monitor"
 )
 
 func (a *App) monitorInventory(id string, kind monitor.Inspection) {

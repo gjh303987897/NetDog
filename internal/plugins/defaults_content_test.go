@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"netcatty/internal/plugins/builtin"
+	"netdog/internal/plugins/builtin"
 )
 
 // Check large payloads against the production deadline without Go race

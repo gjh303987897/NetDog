@@ -11,7 +11,7 @@ func validBug() Event {
 	var event Event
 	event.Issue.Title = "[Bug] SSH connection fails"
 	event.Issue.State = "open"
-	for _, name := range []string{"Operating system", "Netcatty version", "How did you install Netcatty?", "Affected area", "Can you reproduce it?", "Steps to reproduce", "Expected behavior", "Actual behavior"} {
+	for _, name := range []string{"Operating system", "NetDog version", "How did you install NetDog?", "Affected area", "Can you reproduce it?", "Steps to reproduce", "Expected behavior", "Actual behavior"} {
 		event.Issue.Body += "### " + name + "\n\nTest value\n\n"
 	}
 	event.Issue.Body += "### Before submitting\n\n- [x] I searched existing issues\n- [x] I removed secrets"
@@ -104,7 +104,7 @@ func TestSpamFilter(t *testing.T) {
 		{"Download the fix https://mediafire.com/patch.zip", "MEMBER", "maintainer", "reporter", false},
 		{"Download the fix https://mediafire.com/patch.zip", "NONE", "reporter", "reporter", false},
 		{"My logs: https://mediafire.com/logs.txt", "NONE", "stranger", "reporter", false},
-		{"Download the fix https://github.com/binaricat/Netcatty/releases", "NONE", "stranger", "reporter", false},
+		{"Download the fix https://github.com/gjh303987897/NetDog/releases", "NONE", "stranger", "reporter", false},
 		{"Download the fix https://mediafire.com.example.org/fix.zip", "NONE", "stranger", "reporter", false},
 	} {
 		var event Event

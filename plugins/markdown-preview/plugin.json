@@ -1,8 +1,8 @@
 {
-  "id": "netcatty.markdown-preview",
+  "id": "netdog.markdown-preview",
   "name": "markdown-preview",
   "version": "1.0.0",
-  "author": "Netcatty",
+  "author": "NetDog",
   "description": "Preview Markdown documents inside the current terminal session.",
   "runtime": "wasm",
   "apiVersion": 1,

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func uintValue(text string) uint64 {
@@ -37,8 +37,8 @@ func sections(text string) (map[string]string, error) {
 	builders := make(map[string]*strings.Builder)
 	key := ""
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if strings.HasPrefix(line, "__NETCATTY_") && strings.HasSuffix(line, "__") {
-			key = strings.TrimSuffix(strings.TrimPrefix(line, "__NETCATTY_"), "__")
+		if strings.HasPrefix(line, "__NETDOG_") && strings.HasSuffix(line, "__") {
+			key = strings.TrimSuffix(strings.TrimPrefix(line, "__NETDOG_"), "__")
 			data[key] = ""
 			builders[key] = &strings.Builder{}
 			continue

@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // ToggleSidebar remembers this device's navigation visibility without changing

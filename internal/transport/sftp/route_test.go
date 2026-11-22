@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/testutil/sshtest"
+	"netdog/internal/domain"
+	"netdog/internal/testutil/sshtest"
 )
 
 func TestSFTPThroughJumpHost(t *testing.T) {

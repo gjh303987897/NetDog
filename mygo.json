@@ -1,18 +1,18 @@
 {
-  "name": "Netcatty",
-  "slug": "netcatty",
-  "identifier": "app.netcatty.desktop",
+  "name": "NetDog",
+  "slug": "netdog",
+  "identifier": "app.netdog.desktop",
   "version": "0.0.0",
-  "copyright": "Copyright © Netcatty contributors",
-  "publisher": "Netcatty contributors",
+  "copyright": "Copyright © Netcatty and NetDog contributors",
+  "publisher": "NetDog contributors",
   "license": "GPL-3.0-or-later",
   "icon": "public/icon.png",
   "main": ".",
-  "urlSchemes": ["netcatty"],
+  "urlSchemes": ["netdog"],
   "ios": {
     "minimumSystemVersion": "17.0",
     "infoPlist": {
-      "NSLocalNetworkUsageDescription": "Netcatty connects to the SSH hosts, WebDAV servers, SMB shares, and S3-compatible storage endpoints you select on your local network."
+      "NSLocalNetworkUsageDescription": "NetDog connects to the SSH hosts, WebDAV servers, SMB shares, and S3-compatible storage endpoints you select on your local network."
     }
   },
   "linux": {
@@ -22,10 +22,5 @@
       "rpm": ["libayatana-appindicator3.so.1()(64bit)"],
       "arch": ["libayatana-appindicator"]
     }
-  },
-  "updates": {
-    "publicKey": "FciQ0isi3mCe3UExZ4iwkFyD6r3mxsYcIWaYJzfkdq8=",
-    "github": "binaricat/Netcatty",
-    "privateKey": "mygo-update.key"
   }
 }

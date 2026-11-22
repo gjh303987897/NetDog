@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
-	"netcatty/internal/filemanager"
+	"netdog/internal/filemanager"
 )
 
 // Cache buffers and native view state by immutable preview identity. Nothing

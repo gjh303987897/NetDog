@@ -2,11 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/egoist/mygo"
 
-	"netcatty/internal/i18n"
+	"netdog/internal/i18n"
 )
 
 // AppVersion returns the running build version.
@@ -41,6 +42,9 @@ func (a *App) CheckForUpdates() {
 		a.updateMu.Lock()
 		defer a.updateMu.Unlock()
 		switch {
+		case errors.Is(err, mygo.ErrUpdatesDisabled):
+			a.updateStatus = i18n.M("Updates are unavailable in this build.")
+			a.pendingUpdate = nil
 		case err != nil:
 			a.updateStatus = i18n.M(err.Error())
 			a.pendingUpdate = nil

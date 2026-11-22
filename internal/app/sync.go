@@ -7,10 +7,10 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
-	"netcatty/internal/store"
-	syncservice "netcatty/internal/sync"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	"netdog/internal/store"
+	syncservice "netdog/internal/sync"
 )
 
 // SyncStatus returns the last sync message.

@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins/builtin"
+	"netdog/internal/domain"
+	"netdog/internal/plugins/builtin"
 )
 
 func TestGlassPressFeedbackKeepsHitTargetAndCanReverse(t *testing.T) {

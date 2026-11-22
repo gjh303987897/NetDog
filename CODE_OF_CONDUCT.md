@@ -59,9 +59,9 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported privately to the community leaders responsible for enforcement at
-support@netcatty.com. Please do not report Code of Conduct incidents through
-public GitHub issues.
+reported privately to the repository maintainers responsible for enforcement.
+Please do not report Code of Conduct incidents through public GitHub issues.
+[NetDog repository](https://github.com/gjh303987897/NetDog)
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

@@ -1,6 +1,6 @@
 //go:build wasip1 && wasm
 
-// Package plugin provides the Netcatty API v1 guest interface for Go WASM
+// Package plugin provides the NetDog API v1 guest interface for Go WASM
 // plugins. Build the guest with GOOS=wasip1 GOARCH=wasm -buildmode=c-shared.
 package plugin
 
@@ -25,7 +25,7 @@ type response struct {
 }
 
 // Handle decodes one host request and writes one response. Call it from an
-// exported netcatty_call function in the guest's main package.
+// exported netdog_call function in the guest's main package.
 func Handle(handler func(Request) (any, error)) int32 {
 	n := inputLength()
 	if n > maxMessageBytes {
@@ -44,7 +44,7 @@ func Handle(handler func(Request) (any, error)) int32 {
 		return writeResponse(nil, err)
 	}
 	if req.APIVersion != 1 {
-		return writeResponse(nil, errors.New("unsupported Netcatty API version"))
+		return writeResponse(nil, errors.New("unsupported NetDog API version"))
 	}
 	result, err := handler(req)
 	return writeResponse(result, err)
@@ -85,7 +85,7 @@ func writeResponse(result any, err error) int32 {
 	return 0
 }
 
-// CallHost invokes a capability checked by Netcatty, never a native OS API.
+// CallHost invokes a capability checked by NetDog, never a native OS API.
 func CallHost(method string, params any, result any) error {
 	data, err := json.Marshal(map[string]any{"apiVersion": 1, "method": method, "params": params})
 	if err != nil {
@@ -181,5 +181,5 @@ func length(uint64) uint64
 //go:wasmimport extism:host/env output_set
 func outputSet(uint64, uint64)
 
-//go:wasmimport extism:host/user netcatty_host
+//go:wasmimport extism:host/user netdog_host
 func hostCall(uint64) uint64

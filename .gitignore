@@ -1,4 +1,6 @@
 # Build outputs
+/netdog
+/netdog-native
 /netcatty
 /netcatty-native
 /dist/

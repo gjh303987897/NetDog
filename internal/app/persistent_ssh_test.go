@@ -12,9 +12,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
-	"netcatty/internal/testutil/sshtest"
+	"netdog/internal/domain"
+	"netdog/internal/store"
+	"netdog/internal/testutil/sshtest"
 )
 
 func TestSSHPersistentTaskPanelThroughJumpHost(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 
 	"go.bug.st/serial"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestParity(t *testing.T) {

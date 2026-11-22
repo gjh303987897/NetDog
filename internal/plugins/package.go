@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins/builtin"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/plugins/builtin"
+	"netdog/internal/store"
 )
 
 const (

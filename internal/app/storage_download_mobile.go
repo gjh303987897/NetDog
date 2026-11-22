@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
 )
 
 func (a *App) downloadStorageMobile(ctx context.Context, fs *filemanager.FS, paths []string) error {

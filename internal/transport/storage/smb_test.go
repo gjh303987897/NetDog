@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestSMBRejectsPathsOutsideTheShare(t *testing.T) {
@@ -23,20 +23,20 @@ func TestSMBRejectsPathsOutsideTheShare(t *testing.T) {
 
 // Run against a writable test share. The test removes the unique file it uploads.
 func TestSMBIntegration(t *testing.T) {
-	host := os.Getenv("NETCATTY_TEST_SMB_HOST")
+	host := os.Getenv("NETDOG_TEST_SMB_HOST")
 	if host == "" {
-		t.Skip("NETCATTY_TEST_SMB_HOST is unset")
+		t.Skip("NETDOG_TEST_SMB_HOST is unset")
 	}
 	ctx := context.Background()
 	client, err := New(ctx, domain.StorageConnection{Protocol: domain.StorageSMB, SMBHost: host,
-		SMBPort: os.Getenv("NETCATTY_TEST_SMB_PORT"), SMBShare: os.Getenv("NETCATTY_TEST_SMB_SHARE"),
-		Username: os.Getenv("NETCATTY_TEST_SMB_USER"), Password: os.Getenv("NETCATTY_TEST_SMB_PASSWORD")})
+		SMBPort: os.Getenv("NETDOG_TEST_SMB_PORT"), SMBShare: os.Getenv("NETDOG_TEST_SMB_SHARE"),
+		Username: os.Getenv("NETDOG_TEST_SMB_USER"), Password: os.Getenv("NETDOG_TEST_SMB_PASSWORD")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
 	share := client.(*smbStorage).share
-	folder := "netcatty-test-" + rand.Text()
+	folder := "netdog-test-" + rand.Text()
 	if err := share.Mkdir(ctx, folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestSMBIntegration(t *testing.T) {
 	if err != nil || !slices.ContainsFunc(listed, func(entry domain.FileEntry) bool { return entry.Path == name && entry.Size == 5 }) {
 		t.Fatal("uploaded file missing from listing", err)
 	}
-	if slices.ContainsFunc(listed, func(entry domain.FileEntry) bool { return strings.HasPrefix(entry.Name, ".netcatty-upload-") }) {
+	if slices.ContainsFunc(listed, func(entry domain.FileEntry) bool { return strings.HasPrefix(entry.Name, ".netdog-upload-") }) {
 		t.Fatal("an incomplete upload was not cleaned up")
 	}
 	info, err := client.Stat(ctx, name)

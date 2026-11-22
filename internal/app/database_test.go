@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/database"
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/database"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 func TestDatabaseEnginePickerDuckDBAvailability(t *testing.T) {

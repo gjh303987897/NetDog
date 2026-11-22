@@ -15,7 +15,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const connectTimeout = 15 * time.Second

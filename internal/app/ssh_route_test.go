@@ -11,9 +11,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
-	"netcatty/internal/testutil/sshtest"
+	"netdog/internal/domain"
+	"netdog/internal/store"
+	"netdog/internal/testutil/sshtest"
 )
 
 func TestJumpHostEditorSelectionAndPersistence(t *testing.T) {

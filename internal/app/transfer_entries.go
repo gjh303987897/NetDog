@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
 )
 
 func (a *App) queueRemoteDownloads(ctx context.Context, route transferRoute, fs *filemanager.FS,
@@ -161,6 +161,22 @@ func (a *App) discardTransfer(task domain.Transfer) {
 	}()
 }
 
+const (
+	transferPartPrefix       = ".netdog-part-"
+	legacyTransferPartPrefix = ".netcatty-part-"
+)
+
+func removeStagedTransfer(id string, remove func(string) error) error {
+	err := remove(transferPartPrefix + id)
+	if errors.Is(err, os.ErrNotExist) {
+		err = remove(legacyTransferPartPrefix + id)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 func (a *App) removeTransferPart(ctx context.Context, task domain.Transfer, route transferRoute) error {
 	if !domain.ValidFileName(task.ID) {
 		return errors.New("Transfer checkpoint is invalid. Start a new transfer.")
@@ -171,7 +187,6 @@ func (a *App) removeTransferPart(ctx context.Context, task domain.Transfer, rout
 		}
 		return os.RemoveAll(filepath.Join(route.scratch, task.ID))
 	}
-	part := ".netcatty-part-" + task.ID
 	var err error
 	if task.Direction == domain.TransferUpload {
 		if task.SourceSize != nil {
@@ -185,7 +200,9 @@ func (a *App) removeTransferPart(ctx context.Context, task domain.Transfer, rout
 			defer client.Close()
 			stop := context.AfterFunc(ctx, func() { _ = client.Close() })
 			defer stop()
-			err = client.Remove(path.Join(path.Dir(task.RemotePath), part), false)
+			err = removeStagedTransfer(task.ID, func(part string) error {
+				return client.Remove(path.Join(path.Dir(task.RemotePath), part), false)
+			})
 		}
 		if (err == nil || errors.Is(err, os.ErrNotExist)) && task.MobileFile && route.scratch != "" &&
 			filepath.Dir(filepath.Dir(task.LocalPath)) == route.scratch {
@@ -204,9 +221,13 @@ func (a *App) removeTransferPart(ctx context.Context, task domain.Transfer, rout
 		if relErr != nil {
 			return relErr
 		}
-		err = root.Remove(filepath.Join(rel, part))
+		err = removeStagedTransfer(task.ID, func(part string) error {
+			return root.Remove(filepath.Join(rel, part))
+		})
 	} else {
-		err = os.Remove(filepath.Join(filepath.Dir(task.LocalPath), part))
+		err = removeStagedTransfer(task.ID, func(part string) error {
+			return os.Remove(filepath.Join(filepath.Dir(task.LocalPath), part))
+		})
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

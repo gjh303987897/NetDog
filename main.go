@@ -12,26 +12,31 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netcatty/internal/app"
-	"netcatty/internal/cli"
-	"netcatty/internal/mcp"
-	"netcatty/internal/plugins"
-	"netcatty/internal/store"
+	"netdog/internal/app"
+	"netdog/internal/brand"
+	"netdog/internal/cli"
+	"netdog/internal/mcp"
+	"netdog/internal/plugins"
+	"netdog/internal/store"
 )
 
 //go:embed public/tray-icon.png
 var trayIcon []byte
 
+//go:embed public/icon.png
+var appIcon []byte
+
 func main() {
+	mygo.App.SetName(brand.Name)
 	if len(os.Args) > 1 && os.Args[1] == "cli" {
 		os.Exit(cli.Run(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "mcp" {
 		os.Exit(mcp.Run())
 	}
-	importPath := flag.String("import", "", "import hosts from a Netcatty vault export")
+	importPath := flag.String("import", "", "import hosts from a compatible vault export")
 	flag.Parse()
-	if err := mygo.App.RegisterURLScheme("netcatty"); err != nil {
+	if err := mygo.App.RegisterURLScheme(brand.Slug); err != nil {
 		log.Printf("deep links: %v", err)
 	}
 
@@ -40,9 +45,10 @@ func main() {
 		// Read appearance before creating the native window. AttachStore stays
 		// below window creation because it also starts restored sessions.
 		var nativeStore *store.Store
-		userData, err := mygo.App.Path(mygo.PathUserData)
+		userData, err := desktopProfile()
 		if err != nil {
 			log.Printf("native state directory: %v", err)
+			state.ReportProfileError()
 		} else {
 			nativeStore, err = store.Open(filepath.Join(userData, "native"))
 			if err != nil {
@@ -57,6 +63,11 @@ func main() {
 		state.ApplyAppearance()
 		win := mygo.NewWindow(state.WindowOptions(runtime.GOOS))
 		state.Window = win
+		if runtime.GOOS == "linux" || runtime.GOOS == "windows" {
+			if err := win.SetIcon(appIcon); err != nil {
+				log.Printf("window icon: %v", err)
+			}
+		}
 		if userData != "" {
 			state.SetKnownHostsPath(filepath.Join(userData, "known_hosts"))
 			if err := state.StartBridge(userData); err != nil {
@@ -101,9 +112,20 @@ func main() {
 	}
 }
 
+func desktopProfile() (string, error) {
+	appData, err := mygo.App.Path(mygo.PathAppData)
+	if err != nil {
+		return "", err
+	}
+	if err := store.MigrateDesktopProfile(appData); err != nil {
+		return "", err
+	}
+	return mygo.App.Path(mygo.PathUserData)
+}
+
 func trayMenu(app *app.App, win *mygo.Window) *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: app.T("Show Netcatty"), Click: func(*mygo.MenuItem, *mygo.Window) {
+		{Label: app.T("Show NetDog"), Click: func(*mygo.MenuItem, *mygo.Window) {
 			win.Show()
 			win.Focus()
 		}},
@@ -121,7 +143,7 @@ func installTray(app *app.App, win *mygo.Window) *mygo.Tray {
 	tray, err := mygo.NewTray(mygo.TrayOptions{
 		ID:      "main",
 		Icon:    trayIcon,
-		ToolTip: "Netcatty",
+		ToolTip: brand.Name,
 		Menu:    trayMenu(app, win),
 	})
 	if err != nil {

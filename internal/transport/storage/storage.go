@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const metadataTimeout = 30 * time.Second

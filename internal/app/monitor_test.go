@@ -15,10 +15,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/monitor"
-	"netcatty/internal/testutil/sshtest"
-	sshTransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	"netdog/internal/monitor"
+	"netdog/internal/testutil/sshtest"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 func metric(n float64) *float64 { return &n }
@@ -191,8 +191,8 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 		if strings.Contains(command, "kubectl get pods") {
 			return "private-context\nbackend-123 0/1 CrashLoopBackOff 4 10m\n", 0
 		}
-		if strings.Contains(command, "__NETCATTY_CPU__") {
-			return "__NETCATTY_HOST__\nprivate-target\n__NETCATTY_CPU__\ncpu 100 0 0 900 0 0 0 0\n__NETCATTY_MEM__\nMemTotal: 16384 kB\nMemAvailable: 8192 kB\n__NETCATTY_END__\n", 0
+		if strings.Contains(command, "__NETDOG_CPU__") {
+			return "__NETDOG_HOST__\nprivate-target\n__NETDOG_CPU__\ncpu 100 0 0 900 0 0 0 0\n__NETDOG_MEM__\nMemTotal: 16384 kB\nMemAvailable: 8192 kB\n__NETDOG_END__\n", 0
 		}
 		return "unexpected command", 1
 	})

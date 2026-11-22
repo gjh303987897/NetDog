@@ -1,4 +1,4 @@
-// netcatty-maint runs local repository maintenance; it never calls GitHub APIs.
+// netdog-maint runs local repository maintenance; it never calls GitHub APIs.
 package main
 
 import (
@@ -8,8 +8,8 @@ import (
 	"io"
 	"os"
 
-	"netcatty/internal/buildguard"
-	"netcatty/internal/maintenance"
+	"netdog/internal/buildguard"
+	"netdog/internal/maintenance"
 )
 
 func main() {
@@ -21,12 +21,12 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: netcatty-maint check-native | package [mygo build options] | set-version VERSION | issue-format | spam-comment")
+		return fmt.Errorf("usage: netdog-maint check-native | package [mygo build options] | set-version VERSION | issue-format | spam-comment")
 	}
 	switch args[0] {
 	case "set-version":
 		if len(args) != 2 {
-			return fmt.Errorf("usage: netcatty-maint set-version VERSION")
+			return fmt.Errorf("usage: netdog-maint set-version VERSION")
 		}
 		return maintenance.SetVersion(".", args[1])
 	case "check-native":

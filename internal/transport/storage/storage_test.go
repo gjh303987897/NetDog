@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestWebDAVBrowseAndTransfers(t *testing.T) {

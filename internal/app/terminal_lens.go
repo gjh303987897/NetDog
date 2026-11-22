@@ -9,9 +9,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/plugins"
-	"netcatty/internal/plugins/builtin"
-	"netcatty/sdk/plugin"
+	"netdog/internal/plugins"
+	"netdog/internal/plugins/builtin"
+	"netdog/sdk/plugin"
 )
 
 var terminalLensIDs = [...]string{builtin.GitStatusID, builtin.DockerPSID}

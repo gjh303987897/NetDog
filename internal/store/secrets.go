@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/user"
 	"strings"
+
+	"netdog/internal/brand"
 )
 
 const encryptedPrefix = "enc:go:v1:"
@@ -73,7 +75,7 @@ func (s *Store) secretAEAD() (cipher.AEAD, error) {
 }
 
 func secretKey() []byte {
-	material := os.Getenv("NETCATTY_SECRET")
+	material := brand.Env("SECRET")
 	if material == "" {
 		hostname, _ := os.Hostname()
 		username := ""
@@ -84,6 +86,7 @@ func secretKey() []byte {
 		if data, err := os.ReadFile("/etc/machine-id"); err == nil {
 			machineID = strings.TrimSpace(string(data))
 		}
+		// This is part of the enc:go:v1 key derivation used by existing vaults.
 		material = "netcatty-native:" + hostname + ":" + username + ":" + machineID
 	}
 	sum := sha256.Sum256([]byte(material))

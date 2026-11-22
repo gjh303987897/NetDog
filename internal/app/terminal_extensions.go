@@ -17,9 +17,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins/builtin"
-	sftptransport "netcatty/internal/transport/sftp"
+	"netdog/internal/domain"
+	"netdog/internal/plugins/builtin"
+	sftptransport "netdog/internal/transport/sftp"
 )
 
 type terminalExtension struct {
@@ -298,7 +298,7 @@ func (a *App) previewMarkdownText(id, name, text string) error {
 }
 
 func (a *App) terminalPluginNotification(id, title, body string) {
-	if title != "netcatty.markdown" || len(body) > base64.StdEncoding.EncodedLen(builtin.MaxText) {
+	if (title != "netdog.markdown" && title != "netcatty.markdown") || len(body) > base64.StdEncoding.EncodedLen(builtin.MaxText) {
 		return
 	}
 	data, err := base64.StdEncoding.DecodeString(body)

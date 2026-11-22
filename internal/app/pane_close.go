@@ -4,8 +4,8 @@ import (
 	"maps"
 	"slices"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
 )
 
 // closePane closes one terminal. When it owns a split workspace, promote a

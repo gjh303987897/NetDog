@@ -71,7 +71,7 @@ func TestNativeGuardAllowsGoOnlyRepositoryAndHistoricalDocs(t *testing.T) {
 	for name, data := range map[string]string{
 		"docs/demo.html":                   "<html>Historical research</html>",
 		"docs/archive/package.json":        `{"dependencies":{"electron":"old"}}`,
-		".github/workflows/validation.yml": "run: go run ./cmd/netcatty-maint check-native\n",
+		".github/workflows/validation.yml": "run: go run ./cmd/netdog-maint check-native\n",
 	} {
 		path := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

@@ -50,7 +50,7 @@ func ValidateIssue(event Event) IssueFormatResult {
 	if len(title) > 0 {
 		switch title[1] {
 		case "Bug":
-			required = []string{"Operating system", "Netcatty version", "How did you install Netcatty?", "Affected area", "Can you reproduce it?", "Steps to reproduce", "Expected behavior", "Actual behavior", "Before submitting"}
+			required = []string{"Operating system", "NetDog version", "How did you install NetDog?", "Affected area", "Can you reproduce it?", "Steps to reproduce", "Expected behavior", "Actual behavior", "Before submitting"}
 		case "Feature":
 			required = []string{"Problem / pain point", "Proposed solution", "Alternatives considered", "Related area", "How important is this to you?", "Before submitting"}
 		default:

@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestValidateForward(t *testing.T) {

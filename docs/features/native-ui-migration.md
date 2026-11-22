@@ -1,6 +1,6 @@
 # Native UI migration
 
-Netcatty's Electron/React renderer has been removed. The application is now a
+NetDog's Electron/React renderer has been removed. The application is now a
 Go native UI built with [MyGo](https://github.com/egoist/mygo).
 
 ## Architecture
@@ -8,7 +8,7 @@ Go native UI built with [MyGo](https://github.com/egoist/mygo).
 - `internal/domain/`: pure host, session, settings and vault logic.
 - `internal/store/`: persistence, migration and import boundaries.
 - `internal/app/`: view state and native frame builders.
-- `internal/theme/`: Netcatty design tokens over MyGo's accessible theme.
+- `internal/theme/`: NetDog design tokens over MyGo's accessible theme.
 
 Built-in and plugin surfaces use MyGo native controls. There is no WebView or
 HTML shell. Go modules and `mygo.json` define dependencies and packaging;
@@ -30,7 +30,7 @@ Done:
 1. Native shell, palette, vault navigation, host search and local terminal.
 2. Host CRUD, settings, keychain/snippet/known-host/forward metadata.
 3. SSH PTY transport, SFTP browsing and terminal.Conn integration.
-4. Versioned atomic state persistence and Netcatty host export import.
+4. Versioned atomic state persistence and NetDog host export import.
 5. SFTP upload/download, port-forward runtimes and host-key approval.
 6. Machine-bound AES-GCM credential storage.
 7. Legacy Electron `enc:v1` decryption and migration.
@@ -57,14 +57,14 @@ Release validation:
 ## Checks
 
 ```sh
-go run ./cmd/netcatty-maint check-native
+go run ./cmd/netdog-maint check-native
 go test ./...
 go test -race ./...
 go vet ./...
 gofmt -l .
-go build -tags mygo_nowebview -o netcatty-native .
+go build -tags mygo_nowebview -o netdog-native .
 go install github.com/egoist/mygo/cmd/mygo@v0.10.0
-go run ./cmd/netcatty-maint package
+go run ./cmd/netdog-maint package
 ```
 
 `gofmt -l .` must produce no output. Packaging requires the pinned MyGo CLI and

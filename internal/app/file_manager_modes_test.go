@@ -10,9 +10,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
-	"netcatty/internal/theme"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
+	"netdog/internal/theme"
 )
 
 func TestFileManagerModesPreserveDirectoryAndSelection(t *testing.T) {

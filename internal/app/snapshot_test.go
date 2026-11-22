@@ -10,9 +10,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins"
-	"netcatty/internal/transport/sftp"
+	"netdog/internal/domain"
+	"netdog/internal/plugins"
+	"netdog/internal/transport/sftp"
 )
 
 func TestWriteSnapshots(t *testing.T) {

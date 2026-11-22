@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestTransferQueueCancelRetry(t *testing.T) {

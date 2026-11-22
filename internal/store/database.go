@@ -1,6 +1,6 @@
 package store
 
-import "netcatty/internal/domain"
+import "netdog/internal/domain"
 
 // Database credentials are device-local and never enter snapshots or revisions.
 const databaseConnectionsFile = "database-connections.enc"

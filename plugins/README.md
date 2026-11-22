@@ -1,11 +1,11 @@
 # 插件源代码
 
-**架构硬性要求：所有现有和后续新增的 Netcatty 插件都必须以 WASM 运行。**
+**架构硬性要求：所有现有和后续新增的 NetDog 插件都必须以 WASM 运行。**
 默认插件、官方插件、第三方插件和手动部署的本地插件均遵守这一要求。
 不得增加原生 Go 插件、动态库插件、进程插件或原生执行回退路径。
 “内置”身份仅影响分发与宿主管理策略，不豁免 WASM 沙箱要求。
 
-此目录统一存放 Netcatty 的插件实现，每个插件使用独立子目录：
+此目录统一存放 NetDog 的插件实现，每个插件使用独立子目录：
 
 ```text
 plugins/
@@ -34,14 +34,14 @@ plugins/
 ```
 
 所有插件均以 WASM 执行。默认插件用 Go 编写，
-通过各自的 `guest/` 入口编译成 WASI 模块，导出统一的 `netcatty_call`。
+通过各自的 `guest/` 入口编译成 WASI 模块，导出统一的 `netdog_call`。
 主程序通过 WASM 调用编译后的模块。
 
 从仓库根目录生成默认插件：
 
 ```sh
-go run ./cmd/netcatty-plugin build-defaults
-go run ./cmd/netcatty-plugin build-defaults -check
+go run ./cmd/netdog-plugin build-defaults
+go run ./cmd/netdog-plugin build-defaults -check
 ```
 
 生成的模块、含 SHA-256 的清单及源码指纹位于
@@ -58,7 +58,7 @@ go run ./cmd/netcatty-plugin build-defaults -check
 编译、打包和安装命令见 [WASM 插件指南](../docs/features/wasm-plugins.md)。
 
 后续插件的实现及其单元测试放在此目录中；运行时、安装器、授权和通用 SDK
-分别维护在 `internal/plugins/`、`cmd/netcatty-plugin/` 和 `sdk/plugin/`。
+分别维护在 `internal/plugins/`、`cmd/netdog-plugin/` 和 `sdk/plugin/`。
 新增默认插件还需更新构建列表和宿主注册表，放入源码文件夹本身不会自动执行代码。
 必须提供 WASM guest 入口、生成产物以及执行真实 WASM 的集成测试。
 插件纯逻辑可以使用原生单元测试，应用运行时必须通过沙箱调用编译后的模块。

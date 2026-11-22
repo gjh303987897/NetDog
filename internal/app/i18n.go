@@ -5,8 +5,8 @@ import (
 	mygoi18n "github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
 )
 
 // Locale is safe for background tasks that build native dialog titles.

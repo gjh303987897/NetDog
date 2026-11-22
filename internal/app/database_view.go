@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
-	"netcatty/internal/database"
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
+	"netdog/internal/database"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
 )
 
 func (a *App) databaseView(c *ui.Context, mobile bool) {

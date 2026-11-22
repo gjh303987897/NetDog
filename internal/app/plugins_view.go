@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/theme"
+	"netdog/internal/domain"
+	"netdog/internal/theme"
 )
 
 func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
@@ -74,7 +74,7 @@ func (a *App) pluginsPage(c *ui.Context, colors theme.Palette) {
 					ui.Column(c).FillWidth().Padding(40).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, iconPlug).FontSize(28).TextColor(c.Theme().Accent)
 						ui.Text(c, a.T("No plugins installed")).Bold()
-						ui.Text(c, a.T("Install a .netcatty-plugin package to add a WASM extension.")).FontSize(12).TextColor(c.Theme().TextMuted)
+						ui.Text(c, a.T("Install a .netdog-plugin package to add a WASM extension.")).FontSize(12).TextColor(c.Theme().TextMuted)
 					})
 					return
 				}
@@ -227,7 +227,7 @@ func (a *App) pluginDetails(c *ui.Context, p domain.Plugin, state string) {
 			}
 			ui.Text(c, details).FontSize(11).TextColor(c.Theme().TextMuted)
 			if p.Bundled {
-				ui.Text(c, a.T("Included with Netcatty. Enabled default WASM plugins start automatically with UI access only.")).FontSize(11).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T("Included with NetDog. Enabled default WASM plugins start automatically with UI access only.")).FontSize(11).TextColor(c.Theme().TextMuted)
 			}
 			if !p.Bundled && len(p.Permissions) > 0 {
 				ui.Text(c, a.T("Permissions")).FontSize(12).Bold()

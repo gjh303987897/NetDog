@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func legacyBlob(t *testing.T, prefix, password, plaintext string) string {

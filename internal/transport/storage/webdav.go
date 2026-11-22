@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const davProperties = `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>`

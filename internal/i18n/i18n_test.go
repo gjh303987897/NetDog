@@ -14,7 +14,7 @@ import (
 
 	mygoi18n "github.com/egoist/mygo/i18n"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestTranslationsAndFallback(t *testing.T) {

@@ -1,8 +1,8 @@
 {
-  "id": "netcatty.docker-ps",
+  "id": "netdog.docker-ps",
   "name": "docker-ps",
   "version": "1.0.0",
-  "author": "Netcatty",
+  "author": "NetDog",
   "description": "Show Docker container details in a native terminal Lens.",
   "runtime": "wasm",
   "apiVersion": 1,

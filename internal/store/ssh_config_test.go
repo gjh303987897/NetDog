@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func writeSSHConfigTestFile(t *testing.T, path, content string) {

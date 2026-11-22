@@ -15,10 +15,10 @@ import (
 	"slices"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
-	sftptransport "netcatty/internal/transport/sftp"
-	sshtransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	"netdog/internal/store"
+	sftptransport "netdog/internal/transport/sftp"
+	sshtransport "netdog/internal/transport/ssh"
 )
 
 const maxTransfers = 2000

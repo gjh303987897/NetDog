@@ -17,8 +17,9 @@ import (
 	"slices"
 	"strings"
 
-	"netcatty/internal/buildguard"
-	"netcatty/internal/maintenance"
+	"netdog/internal/brand"
+	"netdog/internal/buildguard"
+	"netdog/internal/maintenance"
 )
 
 const DefaultTargets = "windows/amd64,windows/arm64,darwin/amd64,darwin/arm64,linux/amd64,linux/arm64"
@@ -82,7 +83,7 @@ func Build(ctx context.Context, opts Options, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "Netcatty %s → %s\n", b.cfg.Version, filepath.Join(b.opts.Out, b.cfg.Version))
+	fmt.Fprintf(log, "%s %s → %s\n", b.cfg.Name, b.cfg.Version, filepath.Join(b.opts.Out, b.cfg.Version))
 	fmt.Fprintf(log, "Build targets run in sequence. Go jobs: %d. Time limit: %s.\n", b.limits.Jobs, b.limits.Timeout)
 	for _, t := range b.targets {
 		formats := "zip"
@@ -206,8 +207,8 @@ func plan(opts Options, log io.Writer) (*builder, error) {
 		return nil, fmt.Errorf("invalid package version %q", b.cfg.Version)
 	}
 	// These are also used in generated file names, shell launchers and metadata.
-	if b.cfg.Name != "Netcatty" || b.cfg.Slug != "netcatty" || b.cfg.Identifier != "app.netcatty.desktop" {
-		return nil, fmt.Errorf("this packager expects Netcatty's name, slug and application identifier")
+	if b.cfg.Name != brand.Name || b.cfg.Slug != brand.Slug || b.cfg.Identifier != brand.Identifier {
+		return nil, fmt.Errorf("this packager expects NetDog's name, slug and application identifier")
 	}
 	for _, value := range strings.Split(opts.Targets, ",") {
 		osName, arch, ok := strings.Cut(strings.TrimSpace(value), "/")
@@ -288,11 +289,11 @@ func (b *builder) preflight() error {
 }
 
 func duckDBCompilerEnv(t target) string {
-	return "NETCATTY_DUCKDB_CC_" + strings.ToUpper(t.OS+"_"+t.Arch)
+	return "NETDOG_DUCKDB_CC_" + strings.ToUpper(t.OS+"_"+t.Arch)
 }
 
 func duckDBCompiler(t target) string {
-	if compiler := os.Getenv(duckDBCompilerEnv(t)); compiler != "" {
+	if compiler := brand.Env("DUCKDB_CC_" + strings.ToUpper(t.OS+"_"+t.Arch)); compiler != "" {
 		return compiler
 	}
 	return os.Getenv("CC")

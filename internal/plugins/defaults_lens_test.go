@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/plugins/builtin"
+	"netdog/internal/plugins/builtin"
 )
 
 func TestTerminalLensesExecuteEmbeddedWASM(t *testing.T) {

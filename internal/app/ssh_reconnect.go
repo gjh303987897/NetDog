@@ -8,9 +8,9 @@ import (
 	"errors"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
-	sshTransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 // sshSession and its pending dial are owned by the app state lock. Each dial

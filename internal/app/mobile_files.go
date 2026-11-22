@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/mobileterm"
+	"netdog/internal/domain"
+	"netdog/internal/mobileterm"
 )
 
 func (a *App) mobileFilesView(c *ui.Context, id string) bool {

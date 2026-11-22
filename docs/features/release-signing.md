@@ -1,24 +1,25 @@
 # 发布、签名与更新
 
 本地交叉编译 Windows/macOS 便携包及 Linux AppImage/Flatpak 使用
-`go run ./cmd/netcatty-build`，参见 [本地交叉编译](local-cross-build.md)。
+`go run ./cmd/netdog-build`，参见 [本地交叉编译](local-cross-build.md)。
 该入口禁用自更新与发布签名；以下流程用于正式签名和更新发布。
 
 ## 更新签名
 
-更新归档使用 Ed25519 私钥签名，公钥在 `mygo.json` 的
-`updates.publicKey`。私钥文件 `mygo-update.key` 不入库。
+NetDog 默认构建未配置自更新。启用自更新时，在 `mygo.json` 的
+`updates.publicKey` 填入 NetDog 发布者的 Ed25519 公钥，并使用对应私钥
+为更新归档签名。私钥文件 `mygo-update.key` 不入库。
 
 打包环境必须配置：
 
 - `MYGO_UPDATER_PRIVATE_KEY`：私钥内容。
-- 更新源选择 `updates.github` 或 `updates.url`。
+- `updates.github` 可设为 `gjh303987897/NetDog`，也可用 `updates.url` 指定发布源。
 
 发布顺序：
 
 1. 更新 `mygo.json` 和 `CHANGELOG.md` 的版本。
 2. 运行 `go test -race ./...`、`go vet ./...` 和
-   `go run ./cmd/netcatty-maint package`。
+   `go run ./cmd/netdog-maint package`。
 3. 上传签名归档、增量和 `update-<target>.json`。
 4. 在旧版本验证检查、下载、校验、安装和失败回滚。
 
@@ -33,9 +34,9 @@ Linux 包同时声明 Ayatana AppIndicator 依赖，避免安装后托盘因缺�
 GitHub Actions 构建工作流已移除。发布时在相应平台的本地环境执行：
 
 ```sh
-go run ./cmd/netcatty-maint set-version vX.Y.Z
-go run ./cmd/netcatty-maint check-native
-go run ./cmd/netcatty-maint package
+go run ./cmd/netdog-maint set-version vX.Y.Z
+go run ./cmd/netdog-maint check-native
+go run ./cmd/netdog-maint package
 ```
 
 将 `vX.Y.Z` 替换为实际发布版本，并手动上传 `dist/` 中的发布产物。
@@ -62,6 +63,6 @@ Windows：
 - 安装、启动、打开本地终端。
 - SSH、SFTP、Telnet、Serial、Mosh、ET 各打开一次。
 - 检查托盘；Linux 需要 `libayatana-appindicator3`。
-- 检查深链 `netcatty://settings` 和 `netcatty://host/<id>`。
+- 检查深链 `netdog://settings` 和 `netdog://host/<id>`。
 - 升级到新版本并确认配置保留。
 - 卸载后确认可执行文件、桌面入口、托盘进程和临时目录被清理。

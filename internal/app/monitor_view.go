@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/theme"
+	"netdog/internal/domain"
+	"netdog/internal/theme"
 )
 
 func (a *App) monitorPanel(c *ui.Context, id string, colors theme.Palette) {

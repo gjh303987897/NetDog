@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"netcatty/internal/domain"
-	sftptransport "netcatty/internal/transport/sftp"
+	"netdog/internal/domain"
+	sftptransport "netdog/internal/transport/sftp"
 )
 
 var (
@@ -128,10 +128,20 @@ func (a *App) copyTask(ctx context.Context, task domain.Transfer, route transfer
 	if err := to.mkdir(to.dir(target)); err != nil {
 		return err
 	}
-	stage := to.join(to.dir(target), ".netcatty-part-"+task.ID)
+	stage := to.join(to.dir(target), transferPartPrefix+task.ID)
 	create, offset, err := transferOffset(from, to, source, stage, info.Size())
 	if err != nil {
 		return err
+	}
+	if create && task.SourceSize != nil {
+		legacy := to.join(to.dir(target), legacyTransferPartPrefix+task.ID)
+		legacyMissing, legacyOffset, err := transferOffset(from, to, source, legacy, info.Size())
+		if err != nil {
+			return err
+		}
+		if !legacyMissing {
+			stage, create, offset = legacy, false, legacyOffset
+		}
 	}
 	update := func(done int64) {
 		activity()

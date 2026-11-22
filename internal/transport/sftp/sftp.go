@@ -14,8 +14,8 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/domain"
-	sshtransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	sshtransport "netdog/internal/transport/ssh"
 )
 
 // Entry is one remote directory entry.

@@ -9,9 +9,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
-	sshTransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 type portRuntime struct {

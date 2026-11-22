@@ -7,7 +7,7 @@ import (
 
 	"github.com/gen2brain/h265/heic"
 
-	"netcatty/internal/applepreview"
+	"netdog/internal/applepreview"
 )
 
 const imagePreviewTooLarge = "Image is too large to preview (maximum 20 MiB and 24 megapixels)."

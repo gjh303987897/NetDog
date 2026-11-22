@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"netcatty/internal/store"
+	"netdog/internal/store"
 )
 
-func TestImportNetcattyExport(t *testing.T) {
+func TestImportNetDogExport(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "export.json")
 	if err := os.WriteFile(source, []byte(`{"hosts":[{"id":"imported","hostname":"imported.example.net","username":"ops"}]}`), 0o600); err != nil {
 		t.Fatal(err)

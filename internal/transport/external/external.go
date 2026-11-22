@@ -5,7 +5,7 @@ import (
 	"os/exec"
 	"strconv"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // Command is an external terminal program and its arguments.

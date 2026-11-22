@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // Storage connections stay device-local, outside the sync snapshot and revisions.

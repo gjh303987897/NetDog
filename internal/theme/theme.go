@@ -2,7 +2,7 @@ package theme
 
 import "github.com/egoist/mygo/ui"
 
-// Palette contains Netcatty-specific colors layered over MyGo's accessible
+// Palette contains NetDog-specific colors layered over MyGo's accessible
 // widget theme.
 type Palette struct {
 	Sidebar     ui.Color
@@ -11,7 +11,7 @@ type Palette struct {
 	PanelRaised ui.Color
 }
 
-// For returns the Netcatty theme for the requested appearance.
+// For returns the NetDog theme for the requested appearance.
 func For(dark bool) *ui.Theme {
 	if dark {
 		t := ui.DarkTheme()

@@ -1,4 +1,4 @@
-// Package applepreview exposes the system file viewers and decoders to Netcatty.
+// Package applepreview exposes the system file viewers and decoders to NetDog.
 package applepreview
 
 import (

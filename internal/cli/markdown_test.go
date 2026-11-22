@@ -11,7 +11,7 @@ import (
 func TestMarkdownRequestReadsInvokingDirectoryAndSession(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	t.Setenv("NETCATTY_SESSION", "current-session")
+	t.Setenv("NETDOG_SESSION", "current-session")
 	text := "# 中文标题\n\n**Native** Markdown\n"
 	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(text), 0o600); err != nil {
 		t.Fatal(err)

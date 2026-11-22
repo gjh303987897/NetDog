@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"netcatty/sdk/plugin"
+	"netdog/sdk/plugin"
 )
 
 func main() {}
 
-//go:wasmexport netcatty_call
+//go:wasmexport netdog_call
 func call() int32 {
 	return plugin.Handle(func(req plugin.Request) (any, error) {
 		switch req.Method {

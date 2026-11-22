@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func fakeClient(t *testing.T, name string) {

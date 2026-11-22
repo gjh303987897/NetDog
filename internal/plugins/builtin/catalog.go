@@ -6,39 +6,48 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
-	"netcatty/internal/domain"
-	"netcatty/sdk/plugin"
+	"netdog/internal/domain"
+	"netdog/sdk/plugin"
 )
 
-//go:generate go run ../../../cmd/netcatty-plugin build-defaults -root ../../..
+//go:generate go run ../../../cmd/netdog-plugin build-defaults -root ../../..
 
 //go:embed modules/*/plugin.json modules/*/plugin.wasm
 var modules embed.FS
 
 const (
-	FFmpegID    = "netcatty.ffmpeg-log"
-	MarkdownID  = "netcatty.markdown-preview"
-	GitStatusID = "netcatty.git-status"
-	DockerPSID  = "netcatty.docker-ps"
+	FFmpegID    = "netdog.ffmpeg-log"
+	MarkdownID  = "netdog.markdown-preview"
+	GitStatusID = "netdog.git-status"
+	DockerPSID  = "netdog.docker-ps"
 	MaxText     = plugin.MaxText
 )
 
 var defaults = [...]string{FFmpegID, MarkdownID, GitStatusID, DockerPSID}
 
 func Reserved(id string) bool {
-	switch id {
-	case FFmpegID, MarkdownID, GitStatusID, DockerPSID:
-		return true
+	return slices.Contains(defaults[:], id) || RenamedID(id) != ""
+}
+
+// RenamedID maps only the old bundled IDs to their new names.
+func RenamedID(id string) string {
+	if name, ok := strings.CutPrefix(id, "netcatty."); ok {
+		current := "netdog." + name
+		if slices.Contains(defaults[:], current) {
+			return current
+		}
 	}
-	return false
+	return ""
 }
 
 func Module(id string) (domain.Plugin, []byte, error) {
-	if !Reserved(id) {
+	if !slices.Contains(defaults[:], id) {
 		return domain.Plugin{}, nil, fmt.Errorf("unknown default plugin")
 	}
-	name := id[len("netcatty."):]
+	name := id[len("netdog."):]
 	raw, err := modules.ReadFile("modules/" + name + "/plugin.json")
 	if err != nil {
 		return domain.Plugin{}, nil, err

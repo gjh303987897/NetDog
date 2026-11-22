@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 var gpuEngine = regexp.MustCompile(`(?i)luid_([0-9a-fx]+_[0-9a-fx]+)_phys_([0-9]+)_eng_([0-9]+)_`)

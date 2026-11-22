@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 func TestUploadCreatesAndUpdatesGist(t *testing.T) {
@@ -19,6 +19,14 @@ func TestUploadCreatesAndUpdatesGist(t *testing.T) {
 		methods = append(methods, r.Method+" "+r.URL.Path)
 		if r.Header.Get("Authorization") != "Bearer token" {
 			t.Errorf("authorization = %q", r.Header.Get("Authorization"))
+		}
+		name := fileName
+		if r.Method == http.MethodGet {
+			_ = json.NewEncoder(w).Encode(gist{Files: map[string]gistFile{legacyFileName: {}}})
+			return
+		}
+		if r.Method == http.MethodPatch {
+			name = legacyFileName
 		}
 		var payload struct {
 			Files map[string]struct {
@@ -29,7 +37,7 @@ func TestUploadCreatesAndUpdatesGist(t *testing.T) {
 			t.Fatal(err)
 		}
 		var state store.State
-		if err := json.Unmarshal([]byte(payload.Files[fileName].Content), &state); err != nil {
+		if err := json.Unmarshal([]byte(payload.Files[name].Content), &state); err != nil {
 			t.Fatal(err)
 		}
 		if len(state.Hosts) != 1 || state.Hosts[0].Label != "One" {
@@ -53,7 +61,7 @@ func TestUploadCreatesAndUpdatesGist(t *testing.T) {
 	if _, err := client.Upload(context.Background(), state); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(methods, ",") != "POST /gists,PATCH /gists/gist-1" {
+	if strings.Join(methods, ",") != "POST /gists,GET /gists/gist-1,PATCH /gists/gist-1" {
 		t.Fatalf("methods = %v", methods)
 	}
 }
@@ -64,7 +72,7 @@ func TestDownload(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(gist{
 			UpdatedAt: time.Unix(100, 0),
-			Files:     map[string]gistFile{fileName: {Content: string(data)}},
+			Files:     map[string]gistFile{legacyFileName: {Content: string(data)}},
 		})
 	}))
 	defer server.Close()

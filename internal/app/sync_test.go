@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 func TestPortableStateStripsSecrets(t *testing.T) {

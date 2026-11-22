@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type Options struct {

@@ -1,4 +1,4 @@
-// netcatty-build cross-compiles and packages local desktop distributions.
+// netdog-build cross-compiles and packages local desktop distributions.
 package main
 
 import (
@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"netcatty/internal/release"
+	"netdog/internal/release"
 )
 
 func main() {

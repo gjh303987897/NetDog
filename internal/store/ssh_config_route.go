@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type sshConfigTarget struct {

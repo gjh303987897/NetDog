@@ -15,7 +15,7 @@ iPhone 和较窄的 iPad 窗口使用单栏，主机、会话和设置从底部�
 
 ## 液态玻璃
 
-使用 iOS 26 或更新的 SDK 构建时，Netcatty 默认在 iOS 和 iPadOS 26.0 及以上使用 UIKit 的 `UIGlassEffect`。iPhone 和窄窗口的导航浮在底部安全区上方。iPad 宽窗口把会话和设置切换移到左栏顶部，主机列表留在下方。「添加主机」使用带强调色的玻璃材质。设置页中的「液态玻璃」开关可恢复经典外观。较早的系统和 SDK 使用经典外观。
+使用 iOS 26 或更新的 SDK 构建时，NetDog 默认在 iOS 和 iPadOS 26.0 及以上使用 UIKit 的 `UIGlassEffect`。iPhone 和窄窗口的导航浮在底部安全区上方。iPad 宽窗口把会话和设置切换移到左栏顶部，主机列表留在下方。「添加主机」使用带强调色的玻璃材质。设置页中的「液态玻璃」开关可恢复经典外观。较早的系统和 SDK 使用经典外观。
 
 UIKit 材质只用于界面控件，内容区域保持实底。导航按钮和可访问性语义仍由 MyGo 管理。选择指示条在切换页面时短暂滑动，系统开启「减弱动态效果」后立即更新。「降低透明度」或「增强对比度」会将材质替换成实底，导航位置保持一致。
 
@@ -49,8 +49,8 @@ GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v0.10.0 dev 
 
 ```sh
 go install -p=1 github.com/egoist/mygo/cmd/mygo@v0.10.0
-GOMAXPROCS=1 go run -p=1 ./cmd/netcatty-maint package -platform ios/simulator
-GOMAXPROCS=1 go run -p=1 ./cmd/netcatty-maint package -platform ios
+GOMAXPROCS=1 go run -p=1 ./cmd/netdog-maint package -platform ios/simulator
+GOMAXPROCS=1 go run -p=1 ./cmd/netdog-maint package -platform ios
 ```
 
 模拟器构建输出到 `dist/ios-simulator/`，设备构建输出签名后的 `.ipa` 到 `dist/ios-arm64/`。设备构建需要 Xcode 中配置的 Apple 签名身份和匹配的描述文件。

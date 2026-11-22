@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestSSHReconnectSettingsAndSessionRoundTrip(t *testing.T) {

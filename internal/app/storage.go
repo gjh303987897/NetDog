@@ -12,9 +12,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
-	cloudstorage "netcatty/internal/transport/storage"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
+	cloudstorage "netdog/internal/transport/storage"
 )
 
 type storageWorkspace struct {

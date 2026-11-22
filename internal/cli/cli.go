@@ -14,6 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
+
+	"netdog/internal/brand"
 )
 
 type discovery struct {
@@ -27,14 +29,14 @@ func Run(args []string) int {
 		usage()
 		return 0
 	}
-	dir, err := mygo.App.Path(mygo.PathUserData)
+	dir, err := mygo.App.Path(mygo.PathAppData)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "bridge.json"))
+	data, err := os.ReadFile(filepath.Join(dir, brand.Name, "bridge.json"))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Netcatty is not running (bridge.json missing)")
+		fmt.Fprintln(os.Stderr, "NetDog is not running (bridge.json missing)")
 		return 1
 	}
 	var target discovery
@@ -84,14 +86,14 @@ func Run(args []string) int {
 }
 
 func markdownRequest(args []string) (io.Reader, error) {
-	session, file := os.Getenv("NETCATTY_SESSION"), ""
+	session, file := brand.Env("SESSION"), ""
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "--session=") {
 			session = strings.TrimPrefix(arg, "--session=")
 		} else if file == "" {
 			file = arg
 		} else {
-			return nil, fmt.Errorf("usage: netcatty cli markdown <file> [--session=<id>]")
+			return nil, fmt.Errorf("usage: netdog cli markdown <file> [--session=<id>]")
 		}
 	}
 	if file == "" {
@@ -175,7 +177,7 @@ func route(args []string) (method, path string, body io.Reader) {
 }
 
 func usage() {
-	fmt.Print(`Usage: netcatty cli <command>
+	fmt.Print(`Usage: netdog cli <command>
 
 Commands:
   status

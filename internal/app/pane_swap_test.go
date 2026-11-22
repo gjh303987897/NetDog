@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 func TestSwapShortcutsKeepSessionsAndInputFocus(t *testing.T) {

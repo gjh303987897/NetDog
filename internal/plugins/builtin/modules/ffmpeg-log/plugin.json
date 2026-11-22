@@ -1,13 +1,13 @@
 {
-  "id": "netcatty.ffmpeg-log",
+  "id": "netdog.ffmpeg-log",
   "name": "ffmpeg-log",
   "version": "1.0.0",
   "description": "Native progress cards for FFmpeg tasks in terminal sessions.",
-  "author": "Netcatty",
+  "author": "NetDog",
   "runtime": "wasm",
   "apiVersion": 1,
   "entrypoint": "plugin.wasm",
-  "sha256": "201343cdde09def89bbeab6b9eed679f52ad013e9b89d84ce3344baacb771d8a",
+  "sha256": "96418b5ca597bbf3326530e6ecc21ada3615939acfe299a19d538ae21ea7a1d9",
   "permissions": [
     "ui"
   ],

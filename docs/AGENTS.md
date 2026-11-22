@@ -1,6 +1,6 @@
 # Documentation rules
 
-Netcatty uses Go + MyGo. Follow the repository root `AGENTS.md` for architecture,
+NetDog uses Go + MyGo. Follow the repository root `AGENTS.md` for architecture,
 commands, UI, persistence and plugin rules.
 
 ## Current implementation guides
@@ -12,7 +12,7 @@ build steps as part of the current workflow.
 
 ## Plugin documentation
 
-All Netcatty plugins MUST run as WASM, including existing and future bundled,
+All NetDog plugins MUST run as WASM, including existing and future bundled,
 first-party, community and manually deployed local plugins. Document this as an
 architecture requirement. Do not describe trusted, local or default plugins as
 exceptions, or recommend native/process execution as a fallback.

@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const (
@@ -268,7 +268,7 @@ func previewSSHConfig(lines []sshDirective, username string) ([]domain.SSHConfig
 		// A config may contain only Include statements. Surface inaccessible
 		// global includes rather than reporting the file as simply empty.
 		resolver := sshConfigResolver{lines: lines}
-		if issue := resolver.evaluate("netcatty-config-preview.invalid").issue; issue != "" {
+		if issue := resolver.evaluate("netdog-config-preview.invalid").issue; issue != "" {
 			return nil, errors.New(issue)
 		}
 	}

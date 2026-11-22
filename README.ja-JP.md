@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/icon.png" alt="NetDog" width="128" height="128">
+</p>
+
 <h1 align="center">NetDog</h1>
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md)
@@ -31,7 +35,7 @@ NetDog は、binaricat と Netcatty のコントリビューターが開発し�
 - 非公開 GitHub Gist 同期、三方向マージ、ローカル認証情報の保持、履歴復元
 - すべてのプラグインは WASM サンドボックスで動作し、インストール、明示的な権限、専用ストレージ、ネイティブパネルに対応
 - SSH の負荷、メモリー、ディスク、プロセス監視パネル
-- `netcatty://` ディープリンク、トレイ、署名付き更新
+- `netdog://` ディープリンクとシステムトレイ
 - トークン保護されたローカル CLI、制御ブリッジ、MCP stdio アダプター
 - MyGo パッケージと更新マニフェスト、アトミック JSON 保存、ホスト・鍵・スニペット・転送・設定管理
 - ライト・ダークテーマ、アクセシビリティ、`ui.NewTester` による UI テスト
@@ -55,19 +59,19 @@ npm ショートカットもありません。ターミナルプラグインは�
 
 ```sh
 go run -tags mygo_nowebview .
-go run -tags mygo_nowebview . -import /path/to/netcatty-export.json
+go run -tags mygo_nowebview . -import /path/to/netdog-export.json
 ```
 
 ツールバーまたは `CmdOrCtrl+N` でローカルターミナルを開きます。
 データは MyGo ユーザーデータディレクトリの `native/vault.json` に保存されます。
-認証情報はマシンに結び付けて暗号化され、`NETCATTY_SECRET` 設定時はそれを鍵のソースに使用します。
+認証情報はマシンに結び付けて暗号化され、`NETDOG_SECRET` 設定時はそれを鍵のソースに使用します。
 
 ## ビルドとパッケージ
 
 ```sh
-go build -tags mygo_nowebview -o netcatty-native .
+go build -tags mygo_nowebview -o netdog-native .
 go install github.com/egoist/mygo/cmd/mygo@v0.10.0
-go run ./cmd/netcatty-maint package
+go run ./cmd/netdog-maint package
 ```
 
 パッケージコマンドはネイティブ構成を検査し、`mygo_nowebview` を有効にして MyGo CLI を呼び出します。
@@ -75,7 +79,7 @@ go run ./cmd/netcatty-maint package
 MyGo のオプションも指定できます。
 
 ```sh
-go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist
+go run ./cmd/netdog-maint package -platform linux/amd64 -o /tmp/netdog-dist
 ```
 
 GitHub Actions ワークフローは削除され、検証とパッケージ作成はローカルで実行します。
@@ -85,7 +89,7 @@ GitHub Actions ワークフローは削除され、検証とパッケージ作�
 ## 検証
 
 ```sh
-go run ./cmd/netcatty-maint check-native
+go run ./cmd/netdog-maint check-native
 go test ./...
 go test -race ./...
 go vet ./...
@@ -103,8 +107,8 @@ test -z "$(gofmt -l .)"
 - `internal/cli`、`internal/mcp`: ネイティブ制御 API
 - `internal/i18n`: 英語と簡体字中国語の埋め込み MyGo 翻訳リソース
 - `internal/plugins`、`sdk/plugin`: WASM ランタイム、ネイティブパネルと SDK
-- `internal/maintenance`、`cmd/netcatty-maint`: ローカル検証と保守コマンド
-- `internal/release`、`cmd/netcatty-build`: クロスコンパイルと配布パッケージ
+- `internal/maintenance`、`cmd/netdog-maint`: ローカル検証と保守コマンド
+- `internal/release`、`cmd/netdog-build`: クロスコンパイルと配布パッケージ
 
 [AGENTS.md](AGENTS.md) と [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
 現行ガイドと過去の資料の区別は[ドキュメント索引](docs/README.md)を参照してください。

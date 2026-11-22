@@ -3,11 +3,11 @@
 package main
 
 import (
-	dockerps "netcatty/plugins/docker-ps"
-	"netcatty/sdk/plugin"
+	dockerps "netdog/plugins/docker-ps"
+	"netdog/sdk/plugin"
 )
 
 func main() {}
 
-//go:wasmexport netcatty_call
+//go:wasmexport netdog_call
 func call() int32 { return plugin.HandleCall(dockerps.Call) }

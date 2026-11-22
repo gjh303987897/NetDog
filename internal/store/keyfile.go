@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // ReadSSHKeyFile reads only the explicitly selected regular file. Keys such as

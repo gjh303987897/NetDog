@@ -10,7 +10,7 @@ import (
 	"github.com/microsoft/go-mssqldb/msdsn"
 	oracle "github.com/sijms/go-ora/v2"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func openOracle(config domain.DatabaseConnection, dial Dial) (*sql.DB, error) {
@@ -37,7 +37,7 @@ type sqlServerTunnel struct {
 func (t sqlServerTunnel) HostName() string { return t.host }
 
 func openSQLServer(config domain.DatabaseConnection, dial Dial) (*sql.DB, error) {
-	values := url.Values{"database": {config.Database}, "app name": {"Netcatty"}}
+	values := url.Values{"database": {config.Database}, "app name": {"NetDog"}}
 	if config.TLS {
 		values.Set("encrypt", "true")
 		values.Set("hostnameincertificate", config.Host)

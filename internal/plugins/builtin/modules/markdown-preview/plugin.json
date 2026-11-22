@@ -1,13 +1,13 @@
 {
-  "id": "netcatty.markdown-preview",
+  "id": "netdog.markdown-preview",
   "name": "markdown-preview",
   "version": "1.0.0",
   "description": "Preview Markdown documents inside the current terminal session.",
-  "author": "Netcatty",
+  "author": "NetDog",
   "runtime": "wasm",
   "apiVersion": 1,
   "entrypoint": "plugin.wasm",
-  "sha256": "bc36309a9b5e5737701b078e2e9bae45f740a172ec48cdc3bb2d54b106e67aa7",
+  "sha256": "9f8e2bfd5a2556552fdd24b185eda82375c865229689c064070a4a3f537dc288",
   "permissions": [
     "ui"
   ],

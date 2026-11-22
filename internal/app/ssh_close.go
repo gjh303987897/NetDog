@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	sshTransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 type sshCloseDialog struct {

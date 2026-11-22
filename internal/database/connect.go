@@ -21,7 +21,7 @@ import (
 	sqlite "github.com/ncruces/go-sqlite3"
 	sqliteDriver "github.com/ncruces/go-sqlite3/driver"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const timeout = 15 * time.Second
@@ -121,14 +121,14 @@ func tlsConfig(host string) *tls.Config {
 
 func openPostgres(config domain.DatabaseConnection, dial Dial) (*sql.DB, error) {
 	// Parse a fixed baseline and set fields directly. Form data is never DSN syntax.
-	params, err := pgx.ParseConfig("host=localhost port=5432 user=netcatty dbname=netcatty sslmode=disable passfile='' target_session_attrs=any sslnegotiation=postgres")
+	params, err := pgx.ParseConfig("host=localhost port=5432 user=netdog dbname=netdog sslmode=disable passfile='' target_session_attrs=any sslnegotiation=postgres")
 	if err != nil {
 		return nil, err
 	}
 	port, _ := strconv.Atoi(config.Port)
 	params.Host, params.Port, params.User, params.Password, params.Database = config.Host, uint16(port), config.Username, config.Password, config.Database
 	params.Fallbacks = nil
-	params.RuntimeParams = map[string]string{"application_name": "Netcatty", "standard_conforming_strings": "on", "default_transaction_read_only": "on", "statement_timeout": "15000"}
+	params.RuntimeParams = map[string]string{"application_name": "NetDog", "standard_conforming_strings": "on", "default_transaction_read_only": "on", "statement_timeout": "15000"}
 	params.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
 	params.ConnectTimeout = timeout
 	params.MaxProtocolMessageBodyLen = 8 << 20

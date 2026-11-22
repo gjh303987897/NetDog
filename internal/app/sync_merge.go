@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 type syncConflict struct {

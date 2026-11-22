@@ -1,6 +1,6 @@
 # Liquid Glass 界面风格
 
-Netcatty 的 Liquid Glass 使用原生 Go + MyGo UI，应用插件仍统一执行 WASM。
+NetDog 的 Liquid Glass 使用原生 Go + MyGo UI，应用插件仍统一执行 WASM。
 这套外观不需要 WebView、HTML、Node.js 或 npm。
 
 ## Apple 官方设计依据
@@ -8,7 +8,7 @@ Netcatty 的 Liquid Glass 使用原生 Go + MyGo UI，应用插件仍统一执�
 本次重写于 2026-11-16 重新核对以下官方资料，并查看 Materials 的浅/深背景
 Regular 材质效果图、Toolbars 的 macOS Notes 截图及 Landmarks 示例：
 
-| 官方资料 | 在 Netcatty 中的应用 |
+| 官方资料 | 在 NetDog 中的应用 |
 | --- | --- |
 | [HIG：Materials](https://developer.apple.com/design/human-interface-guidelines/materials) | 玻璃限于导航和操作层；终端、文档和管理页保持不透明；统一使用 Regular |
 | [HIG：Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars) | 操作按用途分组；取消整条标题栏的玻璃底板；组内控件使用轻薄填充 |
@@ -78,7 +78,7 @@ Regular 保持文字和图标的可读性；没有使用面向照片/视频背�
 当前布局不会让终端字符或设置表单滚动到玻璃导航下方，
 因此没有额外叠加滚动边缘模糊，也不会模糊或复制命令输出。
 
-Netcatty 名称仍靠近系统窗口按钮，`+` 在另一端。
+NetDog 名称仍靠近系统窗口按钮，`+` 在另一端。
 系统按钮由操作系统绘制，继续按 `Context.TitleBar()` 的实时预留尺寸避让。
 窗口拖动、双击、标签横向滚动、溢出选中定位和分屏保持可用。
 

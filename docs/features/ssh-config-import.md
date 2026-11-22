@@ -12,6 +12,6 @@ Android、iOS 和 iPadOS 通过系统文件选择器打开一份独立的配置�
 
 预览会按主机标注 `IdentityFile`，包括跳板机各自的密钥路径。可以通过密钥管理选取所需私钥并绑定到相应主机。
 参见[密钥文件导入指南](ssh-key-files.md)。
-导入只保存连接字段和跳板关系。主机密钥验证、认证设置和端口转发由 Netcatty 管理。
+导入只保存连接字段和跳板关系。主机密钥验证、认证设置和端口转发由 NetDog 管理。
 依赖 `ProxyCommand`、动态主机名规范化或会影响连接设置的其他 `Match` 条件时，预览会给出原因。
-解析只读取配置数据，跳板链通过 Netcatty 的 [Go SSH 传输](ssh-jump-hosts.md)建立。
+解析只读取配置数据，跳板链通过 NetDog 的 [Go SSH 传输](ssh-jump-hosts.md)建立。

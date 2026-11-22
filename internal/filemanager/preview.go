@@ -19,7 +19,7 @@ import (
 	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const (

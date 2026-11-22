@@ -1,10 +1,10 @@
-# Netcatty documentation
+# NetDog documentation
 
-Netcatty is a native Go + MyGo application. Development, tests and packaging use
+NetDog is a native Go + MyGo application. Development, tests and packaging use
 Go commands directly. Go modules and `mygo.json` define the toolchain and
 application metadata; there is no Node/npm build step or Electron runtime.
 
-All existing and future Netcatty plugins, including bundled defaults, MUST run
+All existing and future NetDog plugins, including bundled defaults, MUST run
 as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架构要求).
 
 ## Current guides
@@ -46,17 +46,17 @@ go run -p=1 -tags mygo_nowebview .
 Check and build:
 
 ```sh
-go run -p=1 ./cmd/netcatty-maint check-native
+go run -p=1 ./cmd/netdog-maint check-native
 go test -p=1 ./...
 go test -p=1 -race ./...
 go vet -p=1 ./...
 gofmt -l .
-go build -p=1 -tags mygo_nowebview -o netcatty-native .
+go build -p=1 -tags mygo_nowebview -o netdog-native .
 ```
 
 `gofmt -l .` must produce no output. Packaging uses
-`go run -p=1 ./cmd/netcatty-maint package` with the pinned MyGo CLI installed, or
-`go run -p=1 ./cmd/netcatty-build` for local cross-platform distribution packages.
+`go run -p=1 ./cmd/netdog-maint package` with the pinned MyGo CLI installed, or
+`go run -p=1 ./cmd/netdog-build` for local cross-platform distribution packages.
 GitHub Actions workflows have been removed; run checks locally.
 
 ## Assets and historical records

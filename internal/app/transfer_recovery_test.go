@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
-	"netcatty/internal/testutil/sshtest"
+	"netdog/internal/domain"
+	"netdog/internal/store"
+	"netdog/internal/testutil/sshtest"
 )
 
 func waitTransfer(t *testing.T, a *App, id string, status domain.TransferStatus) domain.Transfer {
@@ -37,7 +37,7 @@ func TestTransferRecoversStagedDownloadAndKeepsExistingFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contents := bytes.Repeat([]byte("netcatty\n"), 12_000)
+	contents := bytes.Repeat([]byte("netdog\n"), 12_000)
 	if err := client.Write("/data.txt", contents); err != nil {
 		t.Fatal(err)
 	}

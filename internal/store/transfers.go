@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // Transfer tasks are local to the device. They have neither credentials nor

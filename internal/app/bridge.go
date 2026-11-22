@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type bridge struct {

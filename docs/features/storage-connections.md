@@ -8,7 +8,7 @@ or **Add S3**, save the connection, then select **Connect**.
   it accepts. Leave the credentials blank for a collection with anonymous access.
 - For SMB, enter the host or IP address and the share name in separate fields.
   Port 445 is the default. Enter the server account's username and password, and
-  the optional domain separately. Netcatty uses SMB 2/3 with message signing and
+  the optional domain separately. NetDog uses SMB 2/3 with message signing and
   NTLMv2 authentication. On iPhone or iPad, allow local network access when
   connecting to a share on your LAN.
 - For S3, enter the bucket name, access key ID, and secret access key. Add the
@@ -19,7 +19,7 @@ or **Add S3**, save the connection, then select **Connect**.
   | --- | --- |
   | Amazon S3 or compatible | Enter the region. Leave the endpoint blank for AWS, or enter an HTTPS endpoint for another S3-compatible service. Enable path-style addressing when the server expects `/bucket/object` URLs. |
   | MinIO | Enter the server's HTTPS endpoint. Path-style addressing is on by default. Use the server's configured region if it differs from `us-east-1`. |
-  | Cloudflare R2 | Enter your Cloudflare account ID or the full R2 S3 API endpoint. Netcatty sets the signing region to `auto`. |
+  | Cloudflare R2 | Enter your Cloudflare account ID or the full R2 S3 API endpoint. NetDog sets the signing region to `auto`. |
   | Alibaba Cloud OSS | Enter the bucket's region, such as `cn-hangzhou`. Leave the endpoint blank for the regional OSS endpoint, or enter a bucket-bound HTTPS custom domain when required by OSS. |
   | Tencent Cloud COS | Enter the bucket's region, such as `ap-guangzhou`, and include the APPID suffix in the bucket name, such as `examplebucket-1250000000`. |
 

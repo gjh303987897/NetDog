@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/sdk/plugin"
+	"netdog/sdk/plugin"
 )
 
 func TestCompletedMarkdownCat(t *testing.T) {

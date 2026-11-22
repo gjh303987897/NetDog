@@ -12,12 +12,14 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netcatty/internal/app"
-	"netcatty/internal/plugins"
-	"netcatty/internal/store"
+	"netdog/internal/app"
+	"netdog/internal/brand"
+	"netdog/internal/plugins"
+	"netdog/internal/store"
 )
 
 func main() {
+	mygo.App.SetName(brand.Name)
 	state := app.New()
 	mygo.App.WhenReady(func() {
 		options := state.MobileWindowOptions(runtime.GOOS)

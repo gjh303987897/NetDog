@@ -1,6 +1,6 @@
-# Contributing to Netcatty
+# Contributing to NetDog
 
-Thank you for contributing to Netcatty, a native Go SSH manager and terminal
+Thank you for contributing to NetDog, a native Go SSH manager and terminal
 workspace built with [MyGo](https://github.com/egoist/mygo).
 
 Please read this guide before submitting issues or pull requests.
@@ -24,22 +24,22 @@ Use the required format so maintainers can review issues consistently.
 the terminal plugin needs glibc 2.28+ and downloads `libghostty-vt` on first use.
 
 ```bash
-git clone https://github.com/binaricat/Netcatty.git
-cd Netcatty
+git clone https://github.com/gjh303987897/NetDog.git
+cd NetDog
 go run -p=1 -tags mygo_nowebview .
 ```
 
 ## Build, Format and Test
 
 ```bash
-go run -p=1 ./cmd/netcatty-maint check-native
-go build -p=1 -tags mygo_nowebview -o netcatty-native .
+go run -p=1 ./cmd/netdog-maint check-native
+go build -p=1 -tags mygo_nowebview -o netdog-native .
 gofmt -l .
 go test -p=1 ./...
 go test -p=1 -race ./...
 go vet -p=1 ./...
 go install -p=1 github.com/egoist/mygo/cmd/mygo@v0.10.0
-go run -p=1 ./cmd/netcatty-maint package
+go run -p=1 ./cmd/netdog-maint package
 ```
 
 `gofmt -l .` must produce no output; format changed Go files with `gofmt -w`.
@@ -50,12 +50,12 @@ The packaging command enforces `mygo_nowebview`; `mygo.json` sets
 `linux.webview: false` to avoid a WebKitGTK runtime dependency.
 
 For Windows/macOS archives and Linux AppImage/Flatpak, run
-`go run -p=1 ./cmd/netcatty-build`; see [local cross-builds](docs/features/local-cross-build.md).
+`go run -p=1 ./cmd/netdog-build`; see [local cross-builds](docs/features/local-cross-build.md).
 GitHub Actions workflows have been removed; checks and packaging run locally.
 
 ## Plugin Requirements
 
-Every existing and new Netcatty plugin MUST run as WASM, including bundled
+Every existing and new NetDog plugin MUST run as WASM, including bundled
 defaults, first-party extensions, community packages and manually deployed local
 plugins. Bundled or trusted status does not permit native or process execution.
 Do not introduce native plugin factories, dynamic/shared-library plugin loaders
@@ -68,8 +68,8 @@ and manifests from
 SDK, regenerate and check those assets:
 
 ```sh
-go run -p=1 ./cmd/netcatty-plugin build-defaults
-go run -p=1 ./cmd/netcatty-plugin build-defaults -check
+go run -p=1 ./cmd/netdog-plugin build-defaults
+go run -p=1 ./cmd/netdog-plugin build-defaults -check
 ```
 
 Commit the generated assets with the source change. Native checks and tests reject

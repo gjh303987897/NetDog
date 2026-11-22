@@ -1,4 +1,4 @@
-// Package filemanager implements Netcatty's built-in terminal file manager.
+// Package filemanager implements NetDog's built-in terminal file manager.
 // It does not execute commands or load plugins on the desktop or SSH target.
 package filemanager
 
@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"netcatty/internal/domain"
-	sftptransport "netcatty/internal/transport/sftp"
-	cloudstorage "netcatty/internal/transport/storage"
+	"netdog/internal/domain"
+	sftptransport "netdog/internal/transport/sftp"
+	cloudstorage "netdog/internal/transport/storage"
 )
 
 const PreviewLimit = 256 << 10
@@ -380,7 +380,7 @@ func copyTree(ctx context.Context, src *FS, from string, dst *FS, to string, dep
 
 // Keep a cancelled or failed transfer out of the user's destination filename.
 func saveCloudDownload(ctx context.Context, src io.Reader, destination string) error {
-	out, err := os.CreateTemp(filepath.Dir(destination), ".netcatty-download-*")
+	out, err := os.CreateTemp(filepath.Dir(destination), ".netdog-download-*")
 	if err != nil {
 		return err
 	}

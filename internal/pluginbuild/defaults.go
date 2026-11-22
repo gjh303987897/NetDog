@@ -17,14 +17,14 @@ import (
 	"slices"
 	"strings"
 
-	"netcatty/internal/buildguard"
-	"netcatty/internal/domain"
+	"netdog/internal/buildguard"
+	"netdog/internal/domain"
 )
 
 var names = []string{"ffmpeg-log", "markdown-preview", "git-status", "docker-ps"}
 
 const outputDir = "internal/plugins/builtin/modules"
-const rebuild = "go run ./cmd/netcatty-plugin build-defaults"
+const rebuild = "go run ./cmd/netdog-plugin build-defaults"
 
 func sourceDigest(root string) (string, error) {
 	files := []string{"go.mod", "go.sum"}
@@ -95,7 +95,7 @@ func Check(root string) error {
 			return err
 		}
 		sum := sha256.Sum256(code)
-		if p.ID != "netcatty."+name || !bytes.HasPrefix(code, []byte{0, 'a', 's', 'm', 1, 0, 0, 0}) ||
+		if p.ID != "netdog."+name || !bytes.HasPrefix(code, []byte{0, 'a', 's', 'm', 1, 0, 0, 0}) ||
 			len(code) > 16<<20 || p.SHA256 != hex.EncodeToString(sum[:]) {
 			return fmt.Errorf("invalid bundled module %s; run %s", name, rebuild)
 		}
@@ -167,7 +167,7 @@ func Build(ctx context.Context, root string, log io.Writer) error {
 		if err := p.Validate(); err != nil {
 			return err
 		}
-		if p.ID != "netcatty."+name || p.Entrypoint != "plugin.wasm" {
+		if p.ID != "netdog."+name || p.Entrypoint != "plugin.wasm" {
 			return fmt.Errorf("unexpected default manifest for %s", name)
 		}
 		raw, err = json.MarshalIndent(p, "", "  ")

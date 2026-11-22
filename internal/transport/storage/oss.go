@@ -13,7 +13,7 @@ import (
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type ossStorage struct {

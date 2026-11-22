@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestDatabaseConnectionsEncryptedAndDeviceLocal(t *testing.T) {

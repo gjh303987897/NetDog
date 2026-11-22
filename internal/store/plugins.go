@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // PluginPreferences are host-owned. A downloaded manifest cannot enable itself

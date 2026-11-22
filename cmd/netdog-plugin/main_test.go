@@ -6,15 +6,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins"
+	"netdog/internal/domain"
+	"netdog/internal/plugins"
 )
 
 func TestPackProducesInstallableChecksummedPackage(t *testing.T) {
 	root := t.TempDir()
 	p := domain.Plugin{ID: "test", Runtime: "wasm", APIVersion: 1, Entrypoint: "lib/plugin.wasm", Enabled: true}
 	raw, _ := json.Marshal(p)
-	manifest, code, output := filepath.Join(root, "plugin.json"), filepath.Join(root, "plugin.wasm"), filepath.Join(root, "out", "test.netcatty-plugin")
+	manifest, code, output := filepath.Join(root, "plugin.json"), filepath.Join(root, "plugin.wasm"), filepath.Join(root, "out", "test.netdog-plugin")
 	if err := os.WriteFile(manifest, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}

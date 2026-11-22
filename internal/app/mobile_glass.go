@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/iosglass"
+	"netdog/internal/domain"
+	"netdog/internal/iosglass"
 )
 
 type mobileGlass struct {

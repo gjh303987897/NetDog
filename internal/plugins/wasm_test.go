@@ -22,8 +22,8 @@ import (
 	"github.com/tetratelabs/wabin/leb128"
 	"github.com/tetratelabs/wabin/wasm"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 // fixtureModule uses the actual Extism guest imports. It either returns JSON,
@@ -40,11 +40,11 @@ func fixtureModule(payload string, host, infinite bool) *wasm.Module {
 			{Module: "extism:host/env", Name: "alloc", Type: wasm.ExternTypeFunc, DescFunc: 0},
 			{Module: "extism:host/env", Name: "store_u8", Type: wasm.ExternTypeFunc, DescFunc: 1},
 			{Module: "extism:host/env", Name: "output_set", Type: wasm.ExternTypeFunc, DescFunc: 2},
-			{Module: "extism:host/user", Name: "netcatty_host", Type: wasm.ExternTypeFunc, DescFunc: 0},
+			{Module: "extism:host/user", Name: "netdog_host", Type: wasm.ExternTypeFunc, DescFunc: 0},
 			{Module: "extism:host/env", Name: "length", Type: wasm.ExternTypeFunc, DescFunc: 0},
 		},
 		FunctionSection: []wasm.Index{3},
-		ExportSection:   []*wasm.Export{{Type: wasm.ExternTypeFunc, Name: "netcatty_call", Index: 5}},
+		ExportSection:   []*wasm.Export{{Type: wasm.ExternTypeFunc, Name: "netdog_call", Index: 5}},
 	}
 	var body []byte
 	i64 := func(n int64) { body = append(body, wasm.OpcodeI64Const); body = append(body, leb128.EncodeInt64(n)...) }
@@ -82,6 +82,24 @@ func manifestFor(code []byte) domain.Plugin {
 		APIVersion: 1, Entrypoint: "plugin.wasm", SHA256: hex.EncodeToString(hash[:]), Permissions: []string{"ui"}}
 }
 
+func TestLegacyWASMPluginCanCallNetDogHost(t *testing.T) {
+	module := fixtureModule(`{"apiVersion":1,"method":"app.info"}`, true, false)
+	module.ImportSection[3].Name = "netcatty_host"
+	module.ExportSection[0].Name = "netcatty_call"
+	code := binary.EncodeModule(module)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	runtime, err := newWASMBytes(ctx, manifestFor(code), code, t.TempDir(), nil, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.close()
+	result, err := runtime.call(ctx, "app.info", nil)
+	if err != nil || !strings.Contains(string(result), `"name":"NetDog"`) {
+		t.Fatalf("legacy WASM call returned %s: %v", result, err)
+	}
+}
+
 func writePackage(t *testing.T, p domain.Plugin, code []byte, extra map[string][]byte) string {
 	t.Helper()
 	raw, err := json.Marshal(p)
@@ -106,7 +124,7 @@ func writePackage(t *testing.T, p domain.Plugin, code []byte, extra map[string][
 	if err := z.Close(); err != nil {
 		t.Fatal(err)
 	}
-	filename := filepath.Join(t.TempDir(), "test.netcatty-plugin")
+	filename := filepath.Join(t.TempDir(), "test.netdog-plugin")
 	if err := os.WriteFile(filename, out.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}

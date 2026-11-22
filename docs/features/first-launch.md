@@ -1,6 +1,6 @@
 # 首次启动与历史演示数据
 
-新安装的 Netcatty 使用空 Vault：主机、SSH Key、命令片段、已知主机和
+新安装的 NetDog 使用空 Vault：主机、SSH Key、命令片段、已知主机和
 端口转发列表均为空。点击 `Add host` 添加真实主机；顶部 `+`、应用菜单或
 `CmdOrCtrl+N` 可直接创建本地终端，不需要先保存 Local Terminal 主机。
 
@@ -8,7 +8,18 @@
 截图和交互测试需要的样例由 `internal/app/fixtures_test.go` 提供，
 正式程序不再注入测试样例。
 
-## 旧版本升级
+## 从 Netcatty 升级
+
+桌面端首次启动时，如果 NetDog 数据目录尚未创建，应用会查找同级的
+`Netcatty`、`netcatty` 或 `netcatty-native` 目录，将已有的原生保险库、
+已知主机和插件复制到 `NetDog` 目录。旧目录可用于备份。已存在的 NetDog
+配置优先使用。如果旧版通过 `NETCATTY_SECRET` 指定密钥，可以为
+`NETDOG_SECRET` 设置相同的值，旧环境变量也可继续使用。
+
+Android、iOS、iPadOS 和 Flatpak 以新的应用标识安装，系统会隔离旧应用
+的数据目录。桌面端的 `-import` 参数仍可读取兼容的主机导出文件。
+
+## 旧保险库格式升级
 
 Vault 格式升级到版本 4。首次读取版本 3 及更早的配置时，应用会：
 

@@ -5,8 +5,8 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/pluginbuild"
+	"netdog/internal/domain"
+	"netdog/internal/pluginbuild"
 )
 
 func TestEmbeddedWASMMatchesSources(t *testing.T) {

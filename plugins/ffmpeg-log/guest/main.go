@@ -5,15 +5,15 @@ package main
 import (
 	"context"
 
-	ffmpeglog "netcatty/plugins/ffmpeg-log"
-	"netcatty/sdk/plugin"
+	ffmpeglog "netdog/plugins/ffmpeg-log"
+	"netdog/sdk/plugin"
 )
 
 var engine = ffmpeglog.New()
 
 func main() {}
 
-//go:wasmexport netcatty_call
+//go:wasmexport netdog_call
 func call() int32 {
 	return plugin.HandleCall(func(method string, params map[string]any) (any, error) {
 		return engine.Call(context.Background(), method, params)

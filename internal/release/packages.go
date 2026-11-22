@@ -37,14 +37,14 @@ func (b *builder) packageTarget(ctx context.Context, t target, src string) error
 	if err := os.MkdirAll(payload, 0o755); err != nil {
 		return err
 	}
-	required := []string{"Netcatty.app"}
+	required := []string{"NetDog.app"}
 	ext, format := ".tar.gz", "tar.gz"
 	if t.OS == "windows" {
-		required = []string{"Netcatty.exe", "ghostty-vt.dll"}
+		required = []string{"NetDog.exe", "ghostty-vt.dll"}
 		ext, format = ".zip", "zip"
 	} else {
-		for _, file := range []string{"Contents/MacOS/Netcatty", "Contents/Resources/libghostty-vt.dylib", "Contents/Info.plist"} {
-			if _, err := os.Stat(filepath.Join(src, "Netcatty.app", filepath.FromSlash(file))); err != nil {
+		for _, file := range []string{"Contents/MacOS/NetDog", "Contents/Resources/libghostty-vt.dylib", "Contents/Info.plist"} {
+			if _, err := os.Stat(filepath.Join(src, "NetDog.app", filepath.FromSlash(file))); err != nil {
 				return fmt.Errorf("missing macOS bundle resource: %w", err)
 			}
 		}
@@ -67,19 +67,19 @@ func (b *builder) packageTarget(ctx context.Context, t target, src string) error
 func desktopEntry(icon, command string) string {
 	return fmt.Sprintf(`[Desktop Entry]
 Type=Application
-Name=Netcatty
+Name=NetDog
 Comment=SSH manager and terminal workspace
 Exec=%s %%u
 Icon=%s
 Terminal=false
 Categories=Network;RemoteAccess;
-MimeType=x-scheme-handler/netcatty;
-StartupWMClass=app.netcatty.desktop
+MimeType=x-scheme-handler/netdog;
+StartupWMClass=netdog
 `, command, icon)
 }
 
 func (b *builder) linuxPayload(src, dst string) error {
-	for _, file := range []string{"netcatty", "libghostty-vt.so"} {
+	for _, file := range []string{"netdog", "libghostty-vt.so"} {
 		if err := copyFile(filepath.Join(src, file), filepath.Join(dst, file), 0o755); err != nil {
 			return err
 		}
@@ -88,7 +88,7 @@ func (b *builder) linuxPayload(src, dst string) error {
 }
 
 func linuxIcon(src string) (string, error) {
-	raw, err := os.ReadFile(filepath.Join(src, "netcatty.png"))
+	raw, err := os.ReadFile(filepath.Join(src, "netdog.png"))
 	if err != nil {
 		return "", err
 	}
@@ -106,8 +106,8 @@ func linuxIcon(src string) (string, error) {
 }
 
 func (b *builder) appImage(ctx context.Context, t target, src, output, iconPNG string) error {
-	dir := filepath.Join(b.work, "appimage-"+t.Arch, "Netcatty.AppDir")
-	if err := b.linuxPayload(src, filepath.Join(dir, "usr", "lib", "netcatty")); err != nil {
+	dir := filepath.Join(b.work, "appimage-"+t.Arch, "NetDog.AppDir")
+	if err := b.linuxPayload(src, filepath.Join(dir, "usr", "lib", "netdog")); err != nil {
 		return err
 	}
 	// MyGo loads GTK with dlopen: its binary does not link GTK. Keep the
@@ -116,16 +116,16 @@ func (b *builder) appImage(ctx context.Context, t target, src, output, iconPNG s
 	launcher := `#!/bin/sh
 set -eu
 appdir="${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}"
-export LD_LIBRARY_PATH="$appdir/usr/lib/netcatty${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$appdir/usr/lib/netcatty/netcatty" "$@"
+export LD_LIBRARY_PATH="$appdir/usr/lib/netdog${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$appdir/usr/lib/netdog/netdog" "$@"
 `
 	if err := writeFile(filepath.Join(dir, "AppRun"), launcher, 0o755); err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(dir, "netcatty.desktop"), desktopEntry("netcatty", "netcatty"), 0o644); err != nil {
+	if err := writeFile(filepath.Join(dir, "netdog.desktop"), desktopEntry("netdog", "netdog"), 0o644); err != nil {
 		return err
 	}
-	for _, icon := range []string{"netcatty.png", ".DirIcon", "usr/share/icons/hicolor/512x512/apps/netcatty.png"} {
+	for _, icon := range []string{"netdog.png", ".DirIcon", "usr/share/icons/hicolor/512x512/apps/netdog.png"} {
 		if err := writeFile(filepath.Join(dir, filepath.FromSlash(icon)), iconPNG, 0o644); err != nil {
 			return err
 		}
@@ -149,7 +149,7 @@ exec "$appdir/usr/lib/netcatty/netcatty" "$@"
 func (b *builder) flatpak(ctx context.Context, t target, src, output, iconPNG string) error {
 	dir := filepath.Join(b.work, "flatpak-"+t.Arch)
 	files := filepath.Join(dir, "files")
-	if err := b.linuxPayload(src, filepath.Join(files, "lib", "netcatty")); err != nil {
+	if err := b.linuxPayload(src, filepath.Join(files, "lib", "netdog")); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "var"), 0o755); err != nil {
@@ -157,13 +157,13 @@ func (b *builder) flatpak(ctx context.Context, t target, src, output, iconPNG st
 	}
 	launcher := `#!/bin/sh
 set -eu
-export LD_LIBRARY_PATH="/app/lib/netcatty${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec /app/lib/netcatty/netcatty "$@"
+export LD_LIBRARY_PATH="/app/lib/netdog${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec /app/lib/netdog/netdog "$@"
 `
-	if err := writeFile(filepath.Join(files, "bin", "netcatty"), launcher, 0o755); err != nil {
+	if err := writeFile(filepath.Join(files, "bin", "netdog"), launcher, 0o755); err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(files, "share", "applications", b.cfg.Identifier+".desktop"), desktopEntry(b.cfg.Identifier, "netcatty"), 0o644); err != nil {
+	if err := writeFile(filepath.Join(files, "share", "applications", b.cfg.Identifier+".desktop"), desktopEntry(b.cfg.Identifier, "netdog"), 0o644); err != nil {
 		return err
 	}
 	if err := writeFile(filepath.Join(files, "share", "icons", "hicolor", "512x512", "apps", b.cfg.Identifier+".png"), iconPNG, 0o644); err != nil {
@@ -176,14 +176,14 @@ exec /app/lib/netcatty/netcatty "$@"
 	}
 	metainfo := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>app.netcatty.desktop</id>
-  <name>Netcatty</name>
+  <id>app.netdog.desktop</id>
+  <name>NetDog</name>
   <summary>SSH manager and terminal workspace</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description><p>A native SSH manager with local terminals, SFTP and sandboxed WASM plugins.</p></description>
-  <launchable type="desktop-id">app.netcatty.desktop.desktop</launchable>
-  <url type="homepage">https://github.com/binaricat/Netcatty</url>
+  <launchable type="desktop-id">app.netdog.desktop.desktop</launchable>
+  <url type="homepage">https://github.com/gjh303987897/NetDog</url>
   <releases><release version="%s"/></releases>
 </component>
 `, b.cfg.Version)
@@ -209,7 +209,7 @@ exec /app/lib/netcatty/netcatty "$@"
 }
 
 func flatpakPermissions() []string {
-	return strings.Fields(`--command=netcatty --share=network --share=ipc
+	return strings.Fields(`--command=netdog --share=network --share=ipc
 --socket=wayland --socket=fallback-x11 --socket=ssh-auth --device=dri
 --filesystem=home --talk-name=org.kde.StatusNotifierWatcher`)
 }

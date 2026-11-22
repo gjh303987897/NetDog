@@ -1,8 +1,8 @@
 {
-  "id": "netcatty.git-status",
+  "id": "netdog.git-status",
   "name": "git-status",
   "version": "1.0.0",
-  "author": "Netcatty",
+  "author": "NetDog",
   "description": "Group Git working tree changes in a native terminal Lens.",
   "runtime": "wasm",
   "apiVersion": 1,

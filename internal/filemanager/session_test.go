@@ -151,13 +151,13 @@ func TestFrameFitsTerminalAndCannotEmitPreviewCommands(t *testing.T) {
 	for _, size := range [][2]int{{120, 30}, {80, 24}, {40, 8}, {12, 5}} {
 		m := &model{
 			State: State{
-				Path: "/tmp", Preview: "hello\x1b]9;netcatty-markdown\a\n中文",
+				Path: "/tmp", Preview: "hello\x1b]9;netdog-markdown\a\n中文",
 				Selected: map[string]bool{},
 			},
 			cols: size[0], rows: size[1],
 		}
 		frame := s.render(m)
-		if strings.Contains(frame, "]9;netcatty-markdown\a") {
+		if strings.Contains(frame, "]9;netdog-markdown\a") {
 			t.Fatal("preview escaped into host notifications")
 		}
 		if lines := strings.Count(frame, "\r\n") + 1; lines != size[1] {

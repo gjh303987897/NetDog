@@ -20,11 +20,11 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins"
-	"netcatty/internal/plugins/builtin"
-	"netcatty/internal/testutil/sshtest"
-	sftptransport "netcatty/internal/transport/sftp"
+	"netdog/internal/domain"
+	"netdog/internal/plugins"
+	"netdog/internal/plugins/builtin"
+	"netdog/internal/testutil/sshtest"
+	sftptransport "netdog/internal/transport/sftp"
 )
 
 const markdownFixture = "# Deploy notes\n\nNative **Markdown** in the current terminal.\n\n- Review changes\n- Restart service\n\n| Service | Status |\n| --- | --- |\n| SSH | Ready |\n\n```sh\nsystemctl restart app\n```\n"
@@ -358,7 +358,7 @@ func TestMarkdownCatRealLocalShell(t *testing.T) {
 	}
 	options := a.terminalOptions("one")
 	options.Dir = dir
-	options.Env = append(options.Env, "PS1=netcatty-test$ ", "PROMPT_COMMAND=", "HISTFILE=/dev/null")
+	options.Env = append(options.Env, "PS1=netdog-test$ ", "PROMPT_COMMAND=", "HISTFILE=/dev/null")
 	options.Command = []string{shell, "--noprofile", "--norc", "-i"}
 	term, err := terminal.New(options)
 	if err != nil {
@@ -366,7 +366,7 @@ func TestMarkdownCatRealLocalShell(t *testing.T) {
 	}
 	a.terminals["one"] = term
 	a.watchTerminalExtensions("one", term)
-	waitTerminalExtension(t, a, func() bool { return bytes.Contains(term.History(), []byte("netcatty-test$ ")) })
+	waitTerminalExtension(t, a, func() bool { return bytes.Contains(term.History(), []byte("netdog-test$ ")) })
 	term.Send([]byte("cat 'Deploy notes.md'\r"))
 	waitTerminalExtension(t, a, func() bool { return a.extension("one").MarkdownOpen })
 	a.stateMu.Lock()
@@ -459,7 +459,7 @@ func TestTerminalOSCMarkdownAndFFmpegObserver(t *testing.T) {
 	a := defaultPluginApp(t)
 	term := extensionTerminal(t, a, "one")
 	a.watchTerminalExtensions("one", term)
-	term.Feed([]byte("\x1b]777;notify;netcatty.markdown;" + base64.StdEncoding.EncodeToString([]byte(markdownFixture)) + "\x07"))
+	term.Feed([]byte("\x1b]777;notify;netdog.markdown;" + base64.StdEncoding.EncodeToString([]byte(markdownFixture)) + "\x07"))
 	waitTerminalExtension(t, a, func() bool {
 		return a.extension("one").Markdown != nil
 	})

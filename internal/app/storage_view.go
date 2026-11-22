@@ -5,8 +5,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
 )
 
 func (a *App) storageView(c *ui.Context, mobile bool) {

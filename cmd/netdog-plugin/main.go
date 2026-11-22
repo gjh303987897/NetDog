@@ -1,4 +1,4 @@
-// netcatty-plugin builds a local WASM plugin package without Node or npm.
+// netdog-plugin builds a local WASM plugin package without Node or npm.
 package main
 
 import (
@@ -12,8 +12,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/pluginbuild"
+	"netdog/internal/domain"
+	"netdog/internal/pluginbuild"
 )
 
 func main() {
@@ -36,7 +36,7 @@ func main() {
 	}
 	manifest := flag.String("manifest", "plugin.json", "path to the source manifest")
 	wasm := flag.String("wasm", "plugin.wasm", "path to the compiled WASM module")
-	output := flag.String("out", "plugin.netcatty-plugin", "output package")
+	output := flag.String("out", "plugin.netdog-plugin", "output package")
 	flag.Parse()
 	if err := pack(*manifest, *wasm, *output); err != nil {
 		fmt.Fprintln(os.Stderr, err)

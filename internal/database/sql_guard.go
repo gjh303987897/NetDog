@@ -5,7 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // The scanner limits the console to one SELECT or WITH statement. Database

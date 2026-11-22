@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestS3PresetRequests(t *testing.T) {

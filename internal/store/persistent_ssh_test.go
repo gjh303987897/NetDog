@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestPersistentSSHRecordsSurviveWithoutOpenTabs(t *testing.T) {

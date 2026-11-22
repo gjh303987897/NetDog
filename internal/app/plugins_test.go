@@ -15,8 +15,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins"
+	"netdog/internal/domain"
+	"netdog/internal/plugins"
 )
 
 func appPluginPackage(t *testing.T) (string, domain.Plugin) {
@@ -32,7 +32,7 @@ func appPluginPackageWithCode(t *testing.T, code []byte) (string, domain.Plugin)
 	hash := sha256.Sum256(code)
 	p := domain.Plugin{ID: "org.example.ui-test", Name: "UI Test Plugin", Runtime: "wasm", APIVersion: 1,
 		Entrypoint: "plugin.wasm", SHA256: hex.EncodeToString(hash[:]), Permissions: []string{"ui", "storage"}}
-	filename := filepath.Join(t.TempDir(), "test.netcatty-plugin")
+	filename := filepath.Join(t.TempDir(), "test.netdog-plugin")
 	f, err := os.Create(filename)
 	if err != nil {
 		t.Fatal(err)

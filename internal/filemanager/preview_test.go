@@ -24,7 +24,7 @@ import (
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func previewImage() *image.RGBA {

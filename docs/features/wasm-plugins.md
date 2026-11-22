@@ -1,13 +1,13 @@
 # WASM 插件（API v1）
 
-Netcatty 的所有插件均为 WASM，包括随应用分发的默认插件。
+NetDog 的所有插件均为 WASM，包括随应用分发的默认插件。
 统一使用 Extism Go SDK v1.7.1 和 wazero v1.12.0 解释器运行。
 插件界面始终由宿主通过 MyGo 原生控件渲染。安装和运行不需要 Node/npm、
 浏览器、外部 WASM 运行时或插件作者的编译工具。
 
 ## 架构要求
 
-**所有现有及后续新增的 Netcatty 插件都必须以 WASM 运行。**
+**所有现有及后续新增的 NetDog 插件都必须以 WASM 运行。**
 此要求覆盖默认插件、官方插件、第三方安装包和手动部署的本地插件。
 
 - 插件统一使用版本化协议和同一个 WASM 沙箱；“内置”“官方”或“受信任”
@@ -25,7 +25,7 @@ Netcatty 的所有插件均为 WASM，包括随应用分发的默认插件。
 ## 安装与使用
 
 1. 打开侧栏 **Plugins**，点击 **Install package**。
-2. 选择 `.netcatty-plugin` 或 `.zip` 文件。查看名称、作者、版本和申请权限。
+2. 选择 `.netdog-plugin` 或 `.zip` 文件。查看名称、作者、版本和申请权限。
 3. 点击 **Confirm install**。安装不会执行代码，新插件始终处于停用状态。
 4. 安装后自动展开 **Details**，按需打开 **Allow ui**、**Allow storage** 等权限开关。
 5. 打开列表中的启用开关，再在详情中点击 **Start**。有 `ui` 权限的插件会自动加载原生面板；
@@ -47,14 +47,14 @@ Netcatty 的所有插件均为 WASM，包括随应用分发的默认插件。
 仅获得宿主固定授予的 `ui` 权限。它们的字节码通过 `go:embed` 分发，
 使用与第三方相同的沙箱和协议；用户的停用和删除选择会保留。
 详见 [默认终端插件](default-plugins.md)；安装包不能使用其他运行时或占用
-`netcatty.ffmpeg-log`、`netcatty.markdown-preview`、`netcatty.git-status`、`netcatty.docker-ps` 这些保留 ID。
+`netdog.ffmpeg-log`、`netdog.markdown-preview`、`netdog.git-status`、`netdog.docker-ps` 这些保留 ID。
 
 ## 安装包
 
-`.netcatty-plugin` 是 ZIP，根目录必须有 `plugin.json`：
+`.netdog-plugin` 是 ZIP，根目录必须有 `plugin.json`：
 
 ```text
-counter.netcatty-plugin
+counter.netdog-plugin
 ├── plugin.json
 └── plugin.wasm
 ```
@@ -96,7 +96,7 @@ counter.netcatty-plugin
 - `sdk/plugin/plugin_wasm.go`
 - `plugins/examples/counter/main.go`
 - `plugins/examples/counter/plugin.json`
-- `cmd/netcatty-plugin/`
+- `cmd/netdog-plugin/`
 
 从仓库根目录执行：
 
@@ -104,10 +104,10 @@ counter.netcatty-plugin
 GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared \
   -o /tmp/counter.wasm ./plugins/examples/counter
 
-go run ./cmd/netcatty-plugin \
+go run ./cmd/netdog-plugin \
   -manifest plugins/examples/counter/plugin.json \
   -wasm /tmp/counter.wasm \
-  -out dist/plugins/counter.netcatty-plugin
+  -out dist/plugins/counter.netdog-plugin
 ```
 
 Windows PowerShell 中先分别设置 `$env:GOOS="wasip1"` 和 `$env:GOARCH="wasm"`，
@@ -116,16 +116,18 @@ Windows PowerShell 中先分别设置 `$env:GOOS="wasip1"` 和 `$env:GOARCH="was
 打包工具计算 SHA-256，写入生成的清单，并强制关闭 `enabled`。示例计数器通过
 宿主存储 API 保存状态；停止并重新启动实例后计数仍然存在。
 
-外部 Go 插件项目可用本仓库模块路径 `netcatty/sdk/plugin`，通过 `go.mod`
-中的 `replace netcatty => /path/to/Netcatty` 引用本地 SDK。SDK 尚未作为独立
+外部 Go 插件项目可用本仓库模块路径 `netdog/sdk/plugin`，通过 `go.mod`
+中的 `replace netdog => /path/to/NetDog` 引用本地 SDK。SDK 尚未作为独立
 版本化模块发布。其他 Extism PDK 语言也可实现下面的相同 ABI；当前端到端测试
 覆盖的是仓库内 Go 示例，其他语言需自行验证产物。
 
 ## 调用协议
 
-模块必须导出 `netcatty_call`，无参数，返回 `i32`（0 表示成功）。
+模块必须导出 `netdog_call`，无参数，返回 `i32`（0 表示成功）。
+旧版模块的 `netcatty_call` 和 `netcatty_host` 仍可使用，安装器也接受旧的
+`.netcatty-plugin` 文件。
 请求和响应通过 Extism 的 input/output 字节接口传递，均为 UTF-8 JSON。
-普通 WASI 命令模块不会自动成为 Netcatty 插件。
+普通 WASI 命令模块不会自动成为 NetDog 插件。
 
 宿主发给插件：
 
@@ -176,7 +178,7 @@ UI 支持 `column`、`row`、`text`、`button`、`progress`、`markdown`，
 默认插件的终端观察、文件读取和终端内预览入口不属于第三方插件宿主 API。
 
 插件调用宿主时，导入 `extism:host/user` 下的
-`netcatty_host(i64) -> i64`。参数与返回值都是 Extism 分配的内存块偏移量，
+`netdog_host(i64) -> i64`。参数与返回值都是 Extism 分配的内存块偏移量，
 内容同样是请求 JSON / `result` 或 `error` 响应 JSON。
 
 | 宿主方法 | 参数 | 权限 | 返回值 |

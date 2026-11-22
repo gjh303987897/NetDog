@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 func (a *App) chooseKeyFile() {

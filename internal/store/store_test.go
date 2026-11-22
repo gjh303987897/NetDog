@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestRoundTrip(t *testing.T) {
@@ -232,7 +232,7 @@ func TestSaveReplacesAtomically(t *testing.T) {
 	}
 }
 
-func TestImportNetcattyExport(t *testing.T) {
+func TestImportVaultExport(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "export.json")
 	if err := os.WriteFile(source, []byte(`{"hosts":[{"id":"a","label":"Alpha","hostname":"alpha.example.net","username":"ops","password":"enc:v1:secret"}]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -241,7 +241,7 @@ func TestImportNetcattyExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	count, err := s.ImportNetcatty(source)
+	count, err := s.ImportVault(source)
 	if err != nil {
 		t.Fatal(err)
 	}

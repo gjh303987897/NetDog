@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // DialClientRouteWithApproval opens an SSH route from outermost jump to target.

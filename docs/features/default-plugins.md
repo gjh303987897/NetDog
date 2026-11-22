@@ -1,6 +1,6 @@
 # 默认终端插件
 
-Netcatty 桌面版随应用提供 `ffmpeg-log`、`markdown-preview`、`git-status` 和 `docker-ps` 四个 WASM 插件，首次启动自动启用。
+NetDog 桌面版随应用提供 `ffmpeg-log`、`markdown-preview`、`git-status` 和 `docker-ps` 四个 WASM 插件，首次启动自动启用。
 它们通过插件管理器注册、启停和持久化，界面使用 MyGo 原生控件。
 无需额外下载安装包、Node.js 或浏览器。
 
@@ -27,10 +27,10 @@ Netcatty 桌面版随应用提供 `ffmpeg-log`、`markdown-preview`、`git-statu
 
 在侧栏 **插件 / Plugins** 中可以查看标记为 **内置 WASM / Bundled WASM** 的插件。
 
-- `netcatty.ffmpeg-log`
-- `netcatty.markdown-preview`
-- `netcatty.git-status`
-- `netcatty.docker-ps`
+- `netdog.ffmpeg-log`
+- `netdog.markdown-preview`
+- `netdog.git-status`
+- `netdog.docker-ps`
 
 关闭启用开关会立即停止插件并清理对应终端面板；再次启用会自动启动。
 详情中的 **停止 / Stop** 仅停止当前实例，启用状态保留，下次启动应用会重新启动。
@@ -50,9 +50,9 @@ Extism/WASM 沙箱。默认插件获得宿主固定授予的 `ui` 权限，不�
 从仓库根目录运行：
 
 ```sh
-go run ./cmd/netcatty-plugin build-defaults
-go run ./cmd/netcatty-plugin build-defaults -check
-go build -tags mygo_nowebview -o netcatty-native .
+go run ./cmd/netdog-plugin build-defaults
+go run ./cmd/netdog-plugin build-defaults -check
+go build -tags mygo_nowebview -o netdog-native .
 ```
 
 构建工具以 `GOOS=wasip1 GOARCH=wasm` 和 `-buildmode=c-shared` 编译默认插件的 guest，
@@ -168,26 +168,26 @@ WASM 负责命令识别和文档处理，宿主只观察终端文本并呈现原
 同一应用二进制新增 CLI 命令：
 
 ```sh
-/absolute/path/to/netcatty-native cli markdown README.md
+/absolute/path/to/netdog-native cli markdown README.md
 ```
 
 文件由 CLI 按调用它的工作目录读取，然后通过有令牌保护的本机接口发送给应用。
-应用启动的本地终端会设置 `NETCATTY_SESSION`，命令默认在该会话中显示。
+应用启动的本地终端会设置 `NETDOG_SESSION`，命令默认在该会话中显示。
 外部终端没有该变量时使用应用当前活动会话，也可以明确指定：
 
 ```sh
-/absolute/path/to/netcatty-native cli markdown README.md --session=<session-id>
+/absolute/path/to/netdog-native cli markdown README.md --session=<session-id>
 ```
 
 运行上述命令时应用必须已经打开。可执行文件已加入 PATH 时，可将完整路径
-改为 `netcatty-native` 或实际安装后的 `netcatty` 名称。
+改为 `netdog-native` 或实际安装后的 `netdog` 名称。
 
 ### 从 SSH 远程终端命令打开
 
-远程机器无需安装 Netcatty，可输出专用 OSC 通知，将文档内容直接交给当前会话：
+远程机器无需安装 NetDog，可输出专用 OSC 通知，将文档内容直接交给当前会话：
 
 ```sh
-printf '\033]777;notify;netcatty.markdown;%s\007' "$(base64 < README.md | tr -d '\r\n')"
+printf '\033]777;notify;netdog.markdown;%s\007' "$(base64 < README.md | tr -d '\r\n')"
 ```
 
 此命令适用于提供 `base64`、`tr` 和 `printf` 的 shell 环境，可在 shell 配置中封装

@@ -14,7 +14,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type redisBackend struct{ client *redis.Client }

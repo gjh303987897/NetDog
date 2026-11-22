@@ -21,7 +21,7 @@ func fixture(t *testing.T) (Options, string) {
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range map[string]string{
-		"mygo.json":       `{"name":"Netcatty","slug":"netcatty","identifier":"app.netcatty.desktop","version":"1.2.3","icon":"public/icon.png","linux":{"webview":false},"updates":{"privateKey":"mygo-update.key"}}`,
+		"mygo.json":       `{"name":"NetDog","slug":"netdog","identifier":"app.netdog.desktop","version":"1.2.3","icon":"public/icon.png","linux":{"webview":false},"updates":{"privateKey":"mygo-update.key"}}`,
 		"go.mod":          "module example\n\ngo 1.27.4\n",
 		"go.sum":          "",
 		"main.go":         "package main\nfunc main() {}\n",
@@ -115,10 +115,10 @@ func TestArchivesPreserveExecutablesAndBundleLinks(t *testing.T) {
 		t.Skip("Windows test hosts may not permit symlinks")
 	}
 	src := t.TempDir()
-	if err := writeFile(filepath.Join(src, "Netcatty.app/Contents/MacOS/Netcatty"), "binary", 0o755); err != nil {
+	if err := writeFile(filepath.Join(src, "NetDog.app/Contents/MacOS/NetDog"), "binary", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("MacOS/Netcatty", filepath.Join(src, "Netcatty.app/Contents/executable")); err != nil {
+	if err := os.Symlink("MacOS/NetDog", filepath.Join(src, "NetDog.app/Contents/executable")); err != nil {
 		t.Fatal(err)
 	}
 	for _, zipFormat := range []bool{true, false} {
@@ -133,7 +133,7 @@ func TestArchivesPreserveExecutablesAndBundleLinks(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, file := range z.File {
-				if strings.HasSuffix(file.Name, "/MacOS/Netcatty") {
+				if strings.HasSuffix(file.Name, "/MacOS/NetDog") {
 					seenBinary = file.Mode()&0o111 != 0
 				}
 				if strings.HasSuffix(file.Name, "/executable") {
@@ -146,7 +146,7 @@ func TestArchivesPreserveExecutablesAndBundleLinks(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					seenLink = file.Mode()&os.ModeSymlink != 0 && string(content) == "MacOS/Netcatty"
+					seenLink = file.Mode()&os.ModeSymlink != 0 && string(content) == "MacOS/NetDog"
 				}
 			}
 			z.Close()
@@ -168,11 +168,11 @@ func TestArchivesPreserveExecutablesAndBundleLinks(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if strings.HasSuffix(h.Name, "/MacOS/Netcatty") {
+				if strings.HasSuffix(h.Name, "/MacOS/NetDog") {
 					seenBinary = h.Mode&0o111 != 0
 				}
 				if strings.HasSuffix(h.Name, "/executable") {
-					seenLink = h.Typeflag == tar.TypeSymlink && h.Linkname == "MacOS/Netcatty"
+					seenLink = h.Typeflag == tar.TypeSymlink && h.Linkname == "MacOS/NetDog"
 				}
 			}
 			g.Close()
@@ -229,7 +229,7 @@ func TestFlatpakPermissions(t *testing.T) {
 func TestArtifactManifestMatchesFileContent(t *testing.T) {
 	b := &builder{cfg: config{Version: "1.2.3"}, stage: t.TempDir()}
 	content := []byte("release archive")
-	file := filepath.Join(b.stage, "netcatty-1.2.3-windows-arm64.zip")
+	file := filepath.Join(b.stage, "netdog-1.2.3-windows-arm64.zip")
 	if err := os.WriteFile(file, content, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -271,8 +271,8 @@ func TestBuildPackagesEachTargetBeforeStartingNext(t *testing.T) {
 	}
 	opts, root := fixture(t)
 	opts.Targets = "windows/amd64,windows/arm64"
-	t.Setenv("NETCATTY_BUILD_JOBS", "1")
-	t.Setenv("NETCATTY_BUILD_TIMEOUT", "10s")
+	t.Setenv("NETDOG_BUILD_JOBS", "1")
+	t.Setenv("NETDOG_BUILD_TIMEOUT", "10s")
 	tools := t.TempDir()
 	// Stand in for the Go and MyGo invocations without rebuilding the app.
 	// The second target checks that the first one is already in the staging area.
@@ -285,19 +285,19 @@ fi
 [ "$GOMAXPROCS" = 1 ]
 [ "$GOFLAGS" = '-tags=mygo_nowebview -p=1' ]
 [ "$TMPDIR" = "$GOTMPDIR" ]
-case "$GOTMPDIR" in */.mygo/netcatty-work-*) ;; *) exit 2;; esac
+case "$GOTMPDIR" in */.mygo/netdog-work-*) ;; *) exit 2;; esac
 [ "$4" = -platform ]
 [ "$6" = -o ]
 case "$5" in
     windows/amd64) target=windows-amd64 ;;
     windows/arm64)
         target=windows-arm64
-        [ -f "$7/../artifacts/netcatty-1.2.3-windows-amd64.zip" ]
+        [ -f "$7/../artifacts/netdog-1.2.3-windows-amd64.zip" ]
         [ ! -e "$7/windows-amd64" ] ;;
     *) exit 3 ;;
 esac
 mkdir -p "$7/$target"
-printf 'program' > "$7/$target/Netcatty.exe"
+printf 'program' > "$7/$target/NetDog.exe"
 printf 'library' > "$7/$target/ghostty-vt.dll"
 `
 	if err := writeFile(filepath.Join(tools, "go"), script, 0o755); err != nil {
@@ -309,7 +309,7 @@ printf 'library' > "$7/$target/ghostty-vt.dll"
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 	out := filepath.Join(root, "dist", "cross", "1.2.3")
-	for _, name := range []string{"netcatty-1.2.3-windows-amd64.zip", "netcatty-1.2.3-windows-arm64.zip", "SHA256SUMS", "manifest.json"} {
+	for _, name := range []string{"netdog-1.2.3-windows-amd64.zip", "netdog-1.2.3-windows-arm64.zip", "SHA256SUMS", "manifest.json"} {
 		if _, err := os.Stat(filepath.Join(out, name)); err != nil {
 			t.Fatal(err)
 		}

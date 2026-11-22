@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/testutil/sshtest"
+	"netdog/internal/domain"
+	"netdog/internal/testutil/sshtest"
 )
 
 func waitRouteClosed(t *testing.T, servers ...*sshtest.Server) {

@@ -9,9 +9,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"netdog/internal/brand"
 )
 
 type request struct {
@@ -39,13 +42,13 @@ type discovery struct {
 }
 
 var tools = []map[string]any{
-	tool("netcatty_status", "Report bridge and session status.", nil),
-	tool("netcatty_hosts", "List saved hosts.", nil),
-	tool("netcatty_open", "Open a saved host by ID.", map[string]any{"id": prop("string", "Host ID")}),
-	tool("netcatty_terminal_read", "Read active or named terminal output.", map[string]any{"session": prop("string", "Optional session ID")}),
-	tool("netcatty_terminal_send", "Send terminal input.", map[string]any{"text": prop("string", "Text to send"), "session": prop("string", "Optional session ID"), "enter": prop("boolean", "Press Enter")}),
-	tool("netcatty_sftp_list", "List an SFTP directory.", map[string]any{"path": prop("string", "Remote path")}),
-	tool("netcatty_sftp_read", "Read an SFTP file.", map[string]any{"path": prop("string", "Remote path")}),
+	tool("netdog_status", "Report bridge and session status.", nil),
+	tool("netdog_hosts", "List saved hosts.", nil),
+	tool("netdog_open", "Open a saved host by ID.", map[string]any{"id": prop("string", "Host ID")}),
+	tool("netdog_terminal_read", "Read active or named terminal output.", map[string]any{"session": prop("string", "Optional session ID")}),
+	tool("netdog_terminal_send", "Send terminal input.", map[string]any{"text": prop("string", "Text to send"), "session": prop("string", "Optional session ID"), "enter": prop("boolean", "Press Enter")}),
+	tool("netdog_sftp_list", "List an SFTP directory.", map[string]any{"path": prop("string", "Remote path")}),
+	tool("netdog_sftp_read", "Read an SFTP file.", map[string]any{"path": prop("string", "Remote path")}),
 }
 
 // Run serves MCP over stdin/stdout.
@@ -85,7 +88,7 @@ func handle(target discovery, req request) (any, error) {
 		return map[string]any{
 			"protocolVersion": "2024-11-05",
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]string{"name": "netcatty", "version": "0.0.0"},
+			"serverInfo":      map[string]string{"name": brand.Slug, "version": "0.0.0"},
 		}, nil
 	case "tools/list":
 		return map[string]any{"tools": tools}, nil
@@ -108,25 +111,28 @@ func handle(target discovery, req request) (any, error) {
 }
 
 func callTool(target discovery, name string, args map[string]any) (string, error) {
+	if legacy, ok := strings.CutPrefix(name, "netcatty_"); ok {
+		name = "netdog_" + legacy
+	}
 	method, path, body := http.MethodGet, "", io.Reader(nil)
 	switch name {
-	case "netcatty_status":
+	case "netdog_status":
 		path = "/status"
-	case "netcatty_hosts":
+	case "netdog_hosts":
 		path = "/hosts"
-	case "netcatty_open":
+	case "netdog_open":
 		path = "/hosts/" + stringArg(args, "id") + "/open"
 		method = http.MethodPost
-	case "netcatty_terminal_read":
+	case "netdog_terminal_read":
 		path = "/terminal/read?session=" + stringArg(args, "session")
-	case "netcatty_terminal_send":
+	case "netdog_terminal_send":
 		path = "/terminal/send"
 		method = http.MethodPost
 		payload, _ := json.Marshal(map[string]any{"session": stringArg(args, "session"), "text": stringArg(args, "text"), "enter": boolArg(args, "enter")})
 		body = bytes.NewReader(payload)
-	case "netcatty_sftp_list":
+	case "netdog_sftp_list":
 		path = "/sftp/list?path=" + stringArg(args, "path")
-	case "netcatty_sftp_read":
+	case "netdog_sftp_read":
 		path = "/sftp/read?path=" + stringArg(args, "path")
 	default:
 		return "", fmt.Errorf("unknown tool %q", name)
@@ -150,13 +156,13 @@ func callTool(target discovery, name string, args map[string]any) (string, error
 }
 
 func loadTarget() (discovery, error) {
-	dir, err := mygo.App.Path(mygo.PathUserData)
+	dir, err := mygo.App.Path(mygo.PathAppData)
 	if err != nil {
 		return discovery{}, err
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "bridge.json"))
+	data, err := os.ReadFile(filepath.Join(dir, brand.Name, "bridge.json"))
 	if err != nil {
-		return discovery{}, fmt.Errorf("Netcatty is not running")
+		return discovery{}, fmt.Errorf("NetDog is not running")
 	}
 	var target discovery
 	return target, json.Unmarshal(data, &target)

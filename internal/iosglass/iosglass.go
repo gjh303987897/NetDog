@@ -1,4 +1,4 @@
-// Package iosglass provides UIKit materials for Netcatty's iPhone and iPad navigation.
+// Package iosglass provides UIKit materials for NetDog's iPhone and iPad navigation.
 package iosglass
 
 import (

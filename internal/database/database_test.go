@@ -16,9 +16,9 @@ import (
 
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/testutil/sshtest"
-	sshTransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	"netdog/internal/testutil/sshtest"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 func TestSQLiteReadOnlyBrowseAndQuery(t *testing.T) {
@@ -159,7 +159,7 @@ func TestResultCSV(t *testing.T) {
 func TestNetworkDatabaseFixtures(t *testing.T) {
 	for _, engine := range []domain.DatabaseEngine{domain.PostgreSQL, domain.MySQL, domain.MariaDB} {
 		t.Run(string(engine), func(t *testing.T) {
-			address := os.Getenv("NETCATTY_TEST_" + strings.ToUpper(string(engine)))
+			address := os.Getenv("NETDOG_TEST_" + strings.ToUpper(string(engine)))
 			if address == "" {
 				t.Skip("network database fixture is not configured")
 			}
@@ -167,8 +167,8 @@ func TestNetworkDatabaseFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			config := domain.DatabaseConnection{Engine: engine, Host: host, Port: port, Database: "netcatty_demo", Username: "netcatty_demo", Password: "fixture-password"}
-			schema := "netcatty_demo"
+			config := domain.DatabaseConnection{Engine: engine, Host: host, Port: port, Database: "netdog_demo", Username: "netdog_demo", Password: "fixture-password"}
+			schema := "netdog_demo"
 			if engine == domain.PostgreSQL {
 				config.Database = "postgres"
 			}

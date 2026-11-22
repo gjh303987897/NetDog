@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func fixtureDatabase(t *testing.T, name string, config domain.DatabaseConnection) domain.DatabaseConnection {
 	t.Helper()
-	address := os.Getenv("NETCATTY_TEST_" + name)
+	address := os.Getenv("NETDOG_TEST_" + name)
 	if address == "" {
 		t.Skip("network database fixture is not configured")
 	}
@@ -27,7 +27,7 @@ func fixtureDatabase(t *testing.T, name string, config domain.DatabaseConnection
 
 func TestDatabaseRedisFixture(t *testing.T) {
 	config := fixtureDatabase(t, "REDIS", domain.DatabaseConnection{
-		Engine: domain.Redis, Username: "netcatty_demo", Password: "fixture-password",
+		Engine: domain.Redis, Username: "netdog_demo", Password: "fixture-password",
 	})
 	testDatabaseRoutes(t, config, func(t *testing.T, config domain.DatabaseConnection, dial Dial) {
 		const key = "fixture:[exact]*"
@@ -56,7 +56,7 @@ func TestDatabaseRedisFixture(t *testing.T) {
 
 func TestDatabaseMongoFixture(t *testing.T) {
 	config := fixtureDatabase(t, "MONGODB", domain.DatabaseConnection{
-		Engine: domain.MongoDB, Database: "netcatty_demo", AuthDatabase: "admin", Username: "netcatty_demo", Password: "fixture-password",
+		Engine: domain.MongoDB, Database: "netdog_demo", AuthDatabase: "admin", Username: "netdog_demo", Password: "fixture-password",
 	})
 	testDatabaseRoutes(t, config, func(t *testing.T, config domain.DatabaseConnection, dial Dial) {
 		client, err := Open(t.Context(), config, dial)
@@ -95,12 +95,12 @@ func TestDatabaseMoreSQLFixtures(t *testing.T) {
 		env, database, schema, name, sample string
 		engine                              domain.DatabaseEngine
 	}{
-		{"ORACLE", "FREEPDB1", "NETCATTY_DEMO", "RECORDS", "SELECT 1 FROM DUAL;", domain.Oracle},
-		{"SQLSERVER", "netcatty_demo", "dbo", "records", "SELECT 1;", domain.SQLServer},
+		{"ORACLE", "FREEPDB1", "NETDOG_DEMO", "RECORDS", "SELECT 1 FROM DUAL;", domain.Oracle},
+		{"SQLSERVER", "netdog_demo", "dbo", "records", "SELECT 1;", domain.SQLServer},
 	} {
 		t.Run(tc.env, func(t *testing.T) {
 			config := fixtureDatabase(t, tc.env, domain.DatabaseConnection{
-				Engine: tc.engine, Database: tc.database, Username: "netcatty_demo", Password: "fixture-password",
+				Engine: tc.engine, Database: tc.database, Username: "netdog_demo", Password: "fixture-password",
 			})
 			testDatabaseRoutes(t, config, func(t *testing.T, config domain.DatabaseConnection, dial Dial) {
 				client, err := Open(t.Context(), config, dial)

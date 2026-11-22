@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/database"
-	"netcatty/internal/i18n"
+	"netdog/internal/database"
+	"netdog/internal/i18n"
 )
 
 func (a *App) exportDatabaseCSV(session *databaseSession) {
@@ -36,7 +36,7 @@ func (a *App) exportDatabaseCSV(session *databaseSession) {
 }
 
 func saveDatabaseCSV(result database.Result) (string, error) {
-	temp, err := os.CreateTemp("", "netcatty-results-*.csv")
+	temp, err := os.CreateTemp("", "netdog-results-*.csv")
 	if err != nil {
 		return "", err
 	}

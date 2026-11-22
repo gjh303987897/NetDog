@@ -1,6 +1,6 @@
 # 桌面标题栏
 
-Linux、macOS、Windows 统一使用 Netcatty 绘制的融合标题栏，终端标签和
+Linux、macOS、Windows 统一使用 NetDog 绘制的融合标题栏，终端标签和
 新建终端按钮位于窗口顶部。启动新版本即可使用，无需选择标题栏样式。
 设置页已移除 Auto / System / Integrated 选择和相应的重启提示，
 旧的工作区标签栏布局也已移除。
@@ -19,19 +19,19 @@ Linux 默认使用经典外观。所有平台都可以在设置中手动选择�
 
 界面每帧读取 `Context.TitleBar()` 的左右和垂直预留尺寸，避开系统按钮。
 按钮可随 Linux 桌面配置出现在左侧或右侧；缩放、最大化或全屏时也重新读取
-预留尺寸。Netcatty 名称紧邻系统窗口按钮，按文字本身的宽度占位；
+预留尺寸。NetDog 名称紧邻系统窗口按钮，按文字本身的宽度占位；
 新建终端的 `+` 按钮靠在另一侧的可用边缘：
 
 | 窗口按钮位置 | 从左到右的布局 |
 | --- | --- |
-| 左侧（通常为 macOS，也包括部分 Linux 桌面） | 系统按钮 → Netcatty → 导航栏开关 → 拖动区 → 终端标签 → `+` |
-| 右侧（通常为 Windows，也包括部分 Linux 桌面） | `+` → 导航栏开关 → 终端标签 → 拖动区 → Netcatty → 系统按钮 |
+| 左侧（通常为 macOS，也包括部分 Linux 桌面） | 系统按钮 → NetDog → 导航栏开关 → 拖动区 → 终端标签 → `+` |
+| 右侧（通常为 Windows，也包括部分 Linux 桌面） | `+` → 导航栏开关 → 终端标签 → 拖动区 → NetDog → 系统按钮 |
 
 Linux 两侧都有按钮时，名称靠近预留宽度较大的一组；宽度相同时优先左侧。
 两侧的系统按钮均保留安全距离。全屏隐藏按钮后保持进入全屏前的方向；
 首次没有按钮预留尺寸时，macOS 使用左侧，Windows/Linux 使用右侧。
 
-顶部的 Netcatty 标识与中间空白区域可以拖动窗口，双击行为由 MyGo 交给
+顶部的 NetDog 标识与中间空白区域可以拖动窗口，双击行为由 MyGo 交给
 系统处理。创建终端后，标签滚动容器内未被标签占用的空白、标签间隙同样
 可以拖动窗口；标签、新建和关闭按钮仍各自处理点击。
 没有终端标签时，中间空白全部作为拖动区；标签过多时仍保留
@@ -81,12 +81,12 @@ macOS 的默认快捷键为 `⌘⇧B`，Windows/Linux 为 `Ctrl+Shift+B`，
 ## 历史本地验证记录（2026-11-15）
 
 以下保留当时的实际命令；npm 包装入口现已移除，当前构建命令为
-`go build -tags mygo_nowebview -o netcatty-native .`。
+`go build -tags mygo_nowebview -o netdog-native .`。
 
 - 全量测试、竞态检查、vet、格式检查、原生约束和 `git diff --check` 通过。
 - `npm run build` 使用 `mygo_nowebview` 构建通过；Linux/macOS/Windows
   的 amd64/arm64 六个目标均通过无 WebView 编译。
-- `go run ./cmd/netcatty-maint package` 生成 Linux amd64 的 DEB、RPM、
+- `go run ./cmd/netdog-maint package` 生成 Linux amd64 的 DEB、RPM、
   tar.gz 和更新清单。
 - 打包后的应用使用临时用户配置，在 Xvfb/DBus 中检查原生窗口和本机
   控制桥；覆盖无旧偏好和带有旧标题栏偏好的 vault。

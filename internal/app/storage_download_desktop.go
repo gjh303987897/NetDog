@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"netcatty/internal/filemanager"
+	"netdog/internal/filemanager"
 )
 
 func (a *App) downloadStorageMobile(context.Context, *filemanager.FS, []string) error {

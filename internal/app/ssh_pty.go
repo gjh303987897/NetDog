@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	sshTransport "netcatty/internal/transport/ssh"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 // sshPTY keeps a renderer alive while its remote connection is replaced.

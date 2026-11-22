@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 func TestWindowTitleBarOptions(t *testing.T) {
@@ -72,7 +72,7 @@ func TestLegacyTitleBarPreferenceCannotRestoreSystemTitleBar(t *testing.T) {
 				if _, ok := tt.Find("Window title bar"); !ok {
 					t.Fatal("custom title bar disappeared after loading settings")
 				}
-				if _, ok := tt.Find("Title bar style"); ok || tt.HasText("Restart Netcatty to apply the title bar style.") {
+				if _, ok := tt.Find("Title bar style"); ok || tt.HasText("Restart NetDog to apply the title bar style.") {
 					t.Fatal("settings still offer a title bar style choice")
 				}
 				if !tt.HasText("Application behavior is stored in the native vault file.") || app.Settings.ThemeMode != domain.ThemeDark {
@@ -346,7 +346,7 @@ func assertTitleBarEdges(t *testing.T, tt *ui.Tester, side titleBarSide, bar ui.
 		}
 		return r
 	}
-	title, name := find("Application title"), find("Netcatty")
+	title, name := find("Application title"), find("NetDog")
 	add, drag := find("New local terminal"), find("Drag window")
 	sidebar, ok := tt.Find("Hide sidebar")
 	if !ok {

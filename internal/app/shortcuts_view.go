@@ -3,9 +3,9 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
-	"netcatty/internal/theme"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	"netdog/internal/theme"
 )
 
 type shortcutEditor struct {

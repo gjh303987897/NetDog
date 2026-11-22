@@ -1,6 +1,6 @@
 package app
 
-import "netcatty/internal/domain"
+import "netdog/internal/domain"
 
 // newTestApp supplies sample data only to tests that exercise populated vaults.
 // Production and first-launch tests always use New directly.
@@ -13,7 +13,7 @@ func newTestApp() *App {
 		domain.NormalizeHost(domain.Host{ID: "lab-1", Label: "Home Lab", Hostname: "192.168.1.20", Username: "admin", Group: "Lab", Protocol: domain.ProtocolSSH}),
 		domain.NormalizeHost(domain.Host{ID: "local", Label: "Local Terminal", Hostname: "localhost", Username: "local", Group: "Local", Protocol: domain.ProtocolLocal}),
 	}
-	app.Keys = []domain.SSHKey{{ID: "key-deploy", Label: "Deploy key", PublicKey: "ssh-ed25519 ... deploy@netcatty"}}
+	app.Keys = []domain.SSHKey{{ID: "key-deploy", Label: "Deploy key", PublicKey: "ssh-ed25519 ... deploy@netdog"}}
 	app.Snippets = []domain.Snippet{
 		{ID: "snippet-uptime", Label: "Check uptime", Command: "uptime"},
 		{ID: "snippet-disk", Label: "Disk usage", Command: "df -h"},

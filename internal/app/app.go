@@ -14,17 +14,17 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
-	"netcatty/internal/i18n"
-	"netcatty/internal/plugins"
-	"netcatty/internal/store"
-	"netcatty/internal/theme"
-	externalTransport "netcatty/internal/transport/external"
-	serialTransport "netcatty/internal/transport/serial"
-	sftptransport "netcatty/internal/transport/sftp"
-	sshTransport "netcatty/internal/transport/ssh"
-	telnetTransport "netcatty/internal/transport/telnet"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
+	"netdog/internal/i18n"
+	"netdog/internal/plugins"
+	"netdog/internal/store"
+	"netdog/internal/theme"
+	externalTransport "netdog/internal/transport/external"
+	serialTransport "netdog/internal/transport/serial"
+	sftptransport "netdog/internal/transport/sftp"
+	sshTransport "netdog/internal/transport/ssh"
+	telnetTransport "netdog/internal/transport/telnet"
 )
 
 // Section identifies a primary vault destination.
@@ -1436,12 +1436,18 @@ func (a *App) SaveError() error {
 	return a.saveErr
 }
 
-// Import replaces the host list from a Netcatty export file.
+// ReportProfileError informs the user that the local profile could not be opened.
+func (a *App) ReportProfileError() {
+	a.notice = i18n.M("Could not open the local profile. Changes will not be saved.")
+	a.refresh()
+}
+
+// Import replaces the host list from a compatible vault export file.
 func (a *App) Import(path string) (int, error) {
 	if a.store == nil {
 		return 0, fmt.Errorf("native state is not attached")
 	}
-	count, err := a.store.ImportNetcatty(path)
+	count, err := a.store.ImportVault(path)
 	if err != nil {
 		return 0, err
 	}

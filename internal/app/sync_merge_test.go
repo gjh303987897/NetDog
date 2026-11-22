@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 func TestMergeSyncedStateThreeWay(t *testing.T) {

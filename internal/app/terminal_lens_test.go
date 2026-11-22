@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/plugins/builtin"
+	"netdog/internal/plugins/builtin"
 )
 
 func TestTerminalLensShowsCompletedCommandsAndKeepsOriginalTerminal(t *testing.T) {

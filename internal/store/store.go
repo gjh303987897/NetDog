@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // Revision is a saved sync snapshot.
@@ -302,22 +302,22 @@ func (s *Store) decryptField(field *string) (bool, error) {
 	return false, nil
 }
 
-// ImportNetcatty replaces the host list from a Netcatty vault export.
+// ImportVault replaces the host list from a NetDog or Netcatty vault export.
 // Unknown fields are retained by the model where it knows them and ignored
 // otherwise; encrypted credential placeholders stay untouched.
-func (s *Store) ImportNetcatty(source string) (int, error) {
+func (s *Store) ImportVault(source string) (int, error) {
 	data, err := os.ReadFile(source)
 	if err != nil {
-		return 0, fmt.Errorf("read Netcatty export: %w", err)
+		return 0, fmt.Errorf("read vault export: %w", err)
 	}
 	var payload struct {
 		Hosts []domain.Host `json:"hosts"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
-		return 0, fmt.Errorf("decode Netcatty export: %w", err)
+		return 0, fmt.Errorf("decode vault export: %w", err)
 	}
 	if len(payload.Hosts) == 0 {
-		return 0, errors.New("Netcatty export contains no hosts")
+		return 0, errors.New("vault export contains no hosts")
 	}
 	state, _, err := s.Load()
 	if err != nil {

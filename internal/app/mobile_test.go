@@ -13,9 +13,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/mobileterm"
-	"netcatty/internal/testutil/sshtest"
+	"netdog/internal/domain"
+	"netdog/internal/mobileterm"
+	"netdog/internal/testutil/sshtest"
 )
 
 func TestMobileSSHWorkspace(t *testing.T) {

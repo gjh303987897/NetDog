@@ -10,9 +10,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	"netdog/internal/store"
 )
 
 type sshConfigImport struct {
@@ -165,7 +165,7 @@ func (a *App) sshConfigImportView(c *ui.Context) {
 			selected := 0
 			if len(dialog.rows) != 0 {
 				ui.Text(c, dialog.source).SingleLine().Bold().FontSize(12)
-				ui.Text(c, a.T("Selected hosts and their jump hosts are added to the vault. Configure credentials in Netcatty.")).FontSize(12)
+				ui.Text(c, a.T("Selected hosts and their jump hosts are added to the vault. Configure credentials in NetDog.")).FontSize(12)
 				ui.Scroll(c.Key("ssh-config-hosts")).MaxHeight(max(70, min(height-298, 320))).MinHeight(0).FillWidth().Children(func() {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						for i := range dialog.rows {

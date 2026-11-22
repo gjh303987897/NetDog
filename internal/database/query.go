@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const (

@@ -5,9 +5,9 @@ import (
 	"runtime"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/monitor"
-	sshTransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	"netdog/internal/monitor"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 type monitorState struct {

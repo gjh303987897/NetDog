@@ -16,7 +16,7 @@ import (
 	"github.com/hirochachacha/go-smb2/v2/auth"
 	"github.com/hirochachacha/go-smb2/v2/x/wire"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type smbStorage struct {
@@ -128,7 +128,7 @@ func (s *smbStorage) Upload(ctx context.Context, name string, body io.ReadSeeker
 	}
 	// Stage beside the destination, so a canceled transfer never publishes
 	// a partial file under the requested name.
-	temp := path[:strings.LastIndexByte(path, '\\')+1] + ".netcatty-upload-" + rand.Text()
+	temp := path[:strings.LastIndexByte(path, '\\')+1] + ".netdog-upload-" + rand.Text()
 	file, err := s.share.OpenFile(ctx, temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err

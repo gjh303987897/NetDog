@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"netcatty/internal/pluginbuild"
+	"netdog/internal/pluginbuild"
 )
 
 var localScript = regexp.MustCompile(`(?:\.github/)?scripts/[a-zA-Z0-9_./-]+`)

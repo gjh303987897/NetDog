@@ -1,4 +1,4 @@
-// Package buildguard shares resource limits across local Netcatty build commands.
+// Package buildguard shares resource limits across local NetDog build commands.
 package buildguard
 
 import (
@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"netdog/internal/brand"
 )
 
 type Limits struct {
@@ -23,17 +25,17 @@ type Limits struct {
 
 func FromEnv() (Limits, error) {
 	limits := Limits{Jobs: 1, Timeout: 30 * time.Minute}
-	if value := os.Getenv("NETCATTY_BUILD_JOBS"); value != "" {
+	if value := brand.Env("BUILD_JOBS"); value != "" {
 		jobs, err := strconv.Atoi(value)
 		if err != nil || jobs < 1 || jobs > runtime.NumCPU() {
-			return Limits{}, fmt.Errorf("NETCATTY_BUILD_JOBS must be between 1 and %d", runtime.NumCPU())
+			return Limits{}, fmt.Errorf("NETDOG_BUILD_JOBS must be between 1 and %d", runtime.NumCPU())
 		}
 		limits.Jobs = jobs
 	}
-	if value := os.Getenv("NETCATTY_BUILD_TIMEOUT"); value != "" {
+	if value := brand.Env("BUILD_TIMEOUT"); value != "" {
 		duration, err := time.ParseDuration(value)
 		if err != nil || duration <= 0 {
-			return Limits{}, errors.New("NETCATTY_BUILD_TIMEOUT must be a positive duration, such as 30m")
+			return Limits{}, errors.New("NETDOG_BUILD_TIMEOUT must be a positive duration, such as 30m")
 		}
 		limits.Timeout = duration
 	}
@@ -50,7 +52,7 @@ func (l Limits) Start(parent context.Context, root string) (context.Context, fun
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, nil, err
 	}
-	file, err := os.OpenFile(filepath.Join(dir, "netcatty-build.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	file, err := os.OpenFile(filepath.Join(dir, "netdog-build.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -70,7 +72,7 @@ func Temp(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return os.MkdirTemp(filepath.Join(root, ".mygo"), "netcatty-work-")
+	return os.MkdirTemp(filepath.Join(root, ".mygo"), "netdog-work-")
 }
 
 func (l Limits) Env(base []string, flags, work string) []string {
@@ -112,7 +114,7 @@ func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
 func Result(ctx context.Context, err error) error {
 	switch ctx.Err() {
 	case context.DeadlineExceeded:
-		return fmt.Errorf("build timed out (adjust NETCATTY_BUILD_TIMEOUT if needed): %w", ctx.Err())
+		return fmt.Errorf("build timed out (adjust NETDOG_BUILD_TIMEOUT if needed): %w", ctx.Err())
 	case context.Canceled:
 		return fmt.Errorf("build canceled: %w", ctx.Err())
 	default:
@@ -120,4 +122,4 @@ func Result(ctx context.Context, err error) error {
 	}
 }
 
-var errBusy = errors.New("another Netcatty build is running in this checkout")
+var errBusy = errors.New("another NetDog build is running in this checkout")

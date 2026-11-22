@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"netcatty/sdk/plugin"
+	"netdog/sdk/plugin"
 )
 
 type Engine struct{}

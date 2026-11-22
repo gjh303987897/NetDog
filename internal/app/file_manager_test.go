@@ -18,10 +18,10 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
-	"netcatty/internal/testutil/sshtest"
-	sftptransport "netcatty/internal/transport/sftp"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
+	"netdog/internal/testutil/sshtest"
+	sftptransport "netdog/internal/transport/sftp"
 )
 
 type fileManagerTestConn struct {
@@ -246,7 +246,7 @@ func TestFileManagerSnapshots(t *testing.T) {
 	for _, language := range []string{domain.LanguageEnglish, domain.LanguageChinese} {
 		dir := t.TempDir()
 		_ = os.Mkdir(filepath.Join(dir, "projects"), 0o755)
-		_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("# Netcatty\n\nA terminal file manager.\n\nLocal files and SSH / SFTP.\n"), 0o600)
+		_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("# NetDog\n\nA terminal file manager.\n\nLocal files and SSH / SFTP.\n"), 0o600)
 		_ = os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("Tasks\n- Browse files\n- Connect through a jump host\n"), 0o600)
 		a, _ := testFileManagerApp(t, dir)
 		a.Settings.Language = language

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"netcatty/sdk/plugin"
+	"netdog/sdk/plugin"
 )
 
 var (

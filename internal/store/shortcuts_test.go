@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestShortcutSettingsRoundTripAndLegacyCompatibility(t *testing.T) {

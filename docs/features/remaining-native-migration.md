@@ -50,13 +50,13 @@ Node.js、npm 和前端构建不属于当前工具链。
 
 ## 构建与仓库约束
 
-- `go run ./cmd/netcatty-maint check-native` 检查原生源码、MyGo 配置并拒绝
+- `go run ./cmd/netdog-maint check-native` 检查原生源码、MyGo 配置并拒绝
   Node 包配置、JS/TS 源码和 Node 工作流入口，检查工作流中的本地脚本路径。
   历史文档和生成产物不参与源码检查。Go 测试也执行同一约束。
 - 默认插件以 WASM 预编译并内嵌；修改源码或 SDK 后运行
-  `go run ./cmd/netcatty-plugin build-defaults`，原生检查会校验模块和源码指纹。
+  `go run ./cmd/netdog-plugin build-defaults`，原生检查会校验模块和源码指纹。
   原生/进程插件执行路径已移除，旧进程清单不再加载。
-- `go run ./cmd/netcatty-maint package` 在调用 MyGo CLI 前检查仓库，并把
+- `go run ./cmd/netdog-maint package` 在调用 MyGo CLI 前检查仓库，并把
   `mygo_nowebview` 加入构建标签。可直接传递 `-platform`、`-o` 等 MyGo 参数。
 - `mygo.json` 设置 `linux.webview: false`，Linux 安装包只声明原生界面所需
   的 GTK 和托盘 Ayatana 依赖，不再要求 WebKitGTK。
@@ -85,14 +85,14 @@ Node.js、npm 和前端构建不属于当前工具链。
 ## 本地检查
 
 ```sh
-go run ./cmd/netcatty-maint check-native
+go run ./cmd/netdog-maint check-native
 go test ./...
 go test -race ./...
 go vet ./...
 test -z "$(gofmt -l .)"
-go build -tags mygo_nowebview -o netcatty-native .
+go build -tags mygo_nowebview -o netdog-native .
 go install github.com/egoist/mygo/cmd/mygo@v0.10.0
-go run ./cmd/netcatty-maint package
+go run ./cmd/netdog-maint package
 ```
 
 ## 历史工作区验证记录（2026-11-14）
@@ -122,5 +122,5 @@ go run ./cmd/netcatty-maint package
 - Linux/macOS/Windows 的 amd64/arm64 六目标均通过无 WebView 编译。
 - Linux amd64 的 DEB、RPM、tar.gz 和更新清单打包通过；打包后的应用使用
   临时用户目录，在 Xvfb/DBus 中运行 8 秒，无启动崩溃。
-- 可安装计数器示例由 `cmd/netcatty-plugin` 生成。插件开发和当前分发、
+- 可安装计数器示例由 `cmd/netdog-plugin` 生成。插件开发和当前分发、
   沙箱及移动端限制见 [WASM 插件指南](wasm-plugins.md)。

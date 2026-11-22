@@ -5,7 +5,7 @@ import (
 	"os"
 	"slices"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // removeLegacyDemo removes only exact, unmodified seeds from pre-v4 vaults.

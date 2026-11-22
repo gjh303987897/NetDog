@@ -19,7 +19,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func loadFixturePreview(t *testing.T, name, text string) *Preview {

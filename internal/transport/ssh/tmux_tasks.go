@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const tmuxPaneStatusFormat = "netdog|#{pane_id}|#{pane_dead}|#{pane_dead_status}|#{pane_dead_signal}|#{pane_command_running}|#{pane_command_end_time}|#{pane_command_status}"

@@ -16,7 +16,7 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type Server struct {

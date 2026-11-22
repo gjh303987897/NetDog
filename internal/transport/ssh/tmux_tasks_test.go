@@ -3,7 +3,7 @@ package ssh
 import (
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestTmuxTaskStatusUsesExitStatusAndTrackedPane(t *testing.T) {

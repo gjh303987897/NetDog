@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestCheckRejectsStaleSourcesAndDamagedModules(t *testing.T) {
@@ -31,7 +31,7 @@ func TestCheckRejectsStaleSourcesAndDamagedModules(t *testing.T) {
 	code := []byte{0, 'a', 's', 'm', 1, 0, 0, 0}
 	sum := sha256.Sum256(code)
 	for _, name := range names {
-		p := domain.Plugin{ID: "netcatty." + name, Runtime: "wasm", APIVersion: 1,
+		p := domain.Plugin{ID: "netdog." + name, Runtime: "wasm", APIVersion: 1,
 			Entrypoint: "plugin.wasm", SHA256: hex.EncodeToString(sum[:])}
 		raw, _ := json.Marshal(p)
 		write("plugins/"+name+"/plugin.json", raw)

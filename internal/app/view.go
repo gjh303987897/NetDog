@@ -9,10 +9,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
-	"netcatty/internal/plugins/builtin"
-	"netcatty/internal/theme"
+	"netdog/internal/brand"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	"netdog/internal/plugins/builtin"
+	"netdog/internal/theme"
 )
 
 const sidebarWidth float32 = 268
@@ -681,7 +682,7 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette) {
 			ui.Text(c, "N").Bold().TextColor(c.Theme().AccentText).TextAlign(ui.Center)
 		})
 		ui.Column(c).Children(func() {
-			ui.Text(c, "Netcatty").Bold()
+			ui.Text(c, brand.Name).Bold()
 			ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted)
 		})
 	})

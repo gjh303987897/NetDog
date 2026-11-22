@@ -10,12 +10,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const tmuxProbeCommand = "tmux -V"
 
-// ValidTmuxSessionName accepts current names and old names saved by Netcatty.
+// ValidTmuxSessionName accepts current and legacy persistent session names.
 func ValidTmuxSessionName(name string) bool {
 	if token, ok := strings.CutPrefix(name, "netdog-"); ok {
 		if len(token) != 8 {

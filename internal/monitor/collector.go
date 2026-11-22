@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const MaxOutput = 512 << 10
@@ -57,8 +57,8 @@ func (c *Collector) detect(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	out, err = c.exec(ctx, PowerShell("if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { [Console]::Write('NETCATTY_WINDOWS') } else { exit 1 }"))
-	if err == nil && strings.TrimSpace(string(out)) == "NETCATTY_WINDOWS" {
+	out, err = c.exec(ctx, PowerShell("if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { [Console]::Write('NETDOG_WINDOWS') } else { exit 1 }"))
+	if err == nil && strings.TrimSpace(string(out)) == "NETDOG_WINDOWS" {
 		c.platform = "windows"
 		return nil
 	}

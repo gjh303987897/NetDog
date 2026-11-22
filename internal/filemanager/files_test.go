@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/testutil/sshtest"
-	sftptransport "netcatty/internal/transport/sftp"
+	"netdog/internal/domain"
+	"netdog/internal/testutil/sshtest"
+	sftptransport "netdog/internal/transport/sftp"
 )
 
 func writeFixture(t *testing.T, name, content string) {

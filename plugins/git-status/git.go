@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"netcatty/sdk/plugin"
+	"netdog/sdk/plugin"
 )
 
 func Call(method string, params map[string]any) (any, error) {

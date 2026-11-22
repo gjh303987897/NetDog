@@ -10,12 +10,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"netcatty/internal/applepreview"
-	"netcatty/internal/domain"
-	"netcatty/internal/filemanager"
-	"netcatty/internal/mobileterm"
-	"netcatty/internal/theme"
-	sftptransport "netcatty/internal/transport/sftp"
+	"netdog/internal/applepreview"
+	"netdog/internal/domain"
+	"netdog/internal/filemanager"
+	"netdog/internal/mobileterm"
+	"netdog/internal/theme"
+	sftptransport "netdog/internal/transport/sftp"
 )
 
 type fileManagerPane struct {
@@ -76,10 +76,10 @@ func (a *App) openFileManager(id string) {
 	if mygo.App.IsReady() {
 		cache, err = mygo.App.Path(mygo.PathCache)
 	} else {
-		cache = filepath.Join(cache, "netcatty")
+		cache = filepath.Join(cache, "netdog")
 	}
 	if err != nil {
-		cache, err = os.MkdirTemp("", "netcatty-file-manager-")
+		cache, err = os.MkdirTemp("", "netdog-file-manager-")
 		if err != nil {
 			return
 		}

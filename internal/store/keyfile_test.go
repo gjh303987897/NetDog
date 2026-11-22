@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/testutil/keytest"
+	"netdog/internal/domain"
+	"netdog/internal/testutil/keytest"
 )
 
 func TestSSHKeyFileImportAndEncryptedVault(t *testing.T) {

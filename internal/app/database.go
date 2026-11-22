@@ -14,10 +14,10 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/database"
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
-	sshTransport "netcatty/internal/transport/ssh"
+	"netdog/internal/database"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 type databaseWorkspace struct {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"netcatty/sdk/plugin"
+	"netdog/sdk/plugin"
 )
 
 // terminalPreview is an observation, not a file access request. The host only

@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"netcatty/internal/applepreview"
-	"netcatty/internal/filemanager"
+	"netdog/internal/applepreview"
+	"netdog/internal/filemanager"
 )
 
 func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {

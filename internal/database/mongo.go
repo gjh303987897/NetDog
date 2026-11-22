@@ -12,7 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type documentBackend interface {
@@ -25,7 +25,7 @@ type mongoBackend struct{ db *mongo.Database }
 
 func openMongo(ctx context.Context, config domain.DatabaseConnection, dial Dial) (*mongoBackend, error) {
 	opts := options.Client().SetHosts([]string{config.Address()}).SetDirect(true).
-		SetConnectTimeout(timeout).SetServerSelectionTimeout(timeout).SetMaxPoolSize(2).SetAppName("Netcatty")
+		SetConnectTimeout(timeout).SetServerSelectionTimeout(timeout).SetMaxPoolSize(2).SetAppName("NetDog")
 	if config.Username != "" {
 		authDB := config.AuthDatabase
 		if authDB == "" {

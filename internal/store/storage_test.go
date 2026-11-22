@@ -6,11 +6,11 @@ import (
 	"reflect"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestStorageConnectionsAreEncryptedAndDeviceLocal(t *testing.T) {
-	t.Setenv("NETCATTY_SECRET", "test-device-credential-key")
+	t.Setenv("NETDOG_SECRET", "test-device-credential-key")
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

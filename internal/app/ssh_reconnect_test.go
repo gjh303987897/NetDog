@@ -18,11 +18,11 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/mobileterm"
-	"netcatty/internal/store"
-	"netcatty/internal/testutil/sshtest"
-	sshTransport "netcatty/internal/transport/ssh"
+	"netdog/internal/domain"
+	"netdog/internal/mobileterm"
+	"netdog/internal/store"
+	"netdog/internal/testutil/sshtest"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 func waitSSHState(t *testing.T, a *App, ready func() bool) {

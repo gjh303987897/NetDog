@@ -3,23 +3,23 @@
 入口由 Go 实现，不需要 Node.js、npm 或 GitHub Actions：
 
 ```sh
-go run -p=1 ./cmd/netcatty-build
+go run -p=1 ./cmd/netdog-build
 ```
 
 默认在 Linux 主机上交叉编译以下目标，输出到 `dist/cross/<版本>/`：
 
 | 目标 | 产物 |
 | --- | --- |
-| Windows x86_64（Go `amd64`） | `netcatty-<版本>-windows-amd64.zip` |
-| Windows ARM64 | `netcatty-<版本>-windows-arm64.zip` |
-| macOS Intel x86_64 | `netcatty-<版本>-darwin-amd64.tar.gz` |
-| macOS Apple Silicon ARM64 | `netcatty-<版本>-darwin-arm64.tar.gz` |
-| Linux x86_64 | `netcatty-<版本>-linux-amd64.AppImage`、`.flatpak` |
-| Linux ARM64 | `netcatty-<版本>-linux-arm64.AppImage`、`.flatpak` |
+| Windows x86_64（Go `amd64`） | `netdog-<版本>-windows-amd64.zip` |
+| Windows ARM64 | `netdog-<版本>-windows-arm64.zip` |
+| macOS Intel x86_64 | `netdog-<版本>-darwin-amd64.tar.gz` |
+| macOS Apple Silicon ARM64 | `netdog-<版本>-darwin-arm64.tar.gz` |
+| Linux x86_64 | `netdog-<版本>-linux-amd64.AppImage`、`.flatpak` |
+| Linux ARM64 | `netdog-<版本>-linux-arm64.AppImage`、`.flatpak` |
 
 这里的 x86 指 64 位 x86_64，ARM 指 ARM64；MyGo 不支持 32 位 x86/ARM。
 Windows ZIP 包含 GUI 可执行文件和 `ghostty-vt.dll`；macOS 压缩包包含完整的
-`Netcatty.app` 和 `libghostty-vt.dylib`。Linux 两种格式都包含
+`NetDog.app` 和 `libghostty-vt.dylib`。Linux 两种格式都包含
 `libghostty-vt.so`，安装后不再下载终端引擎。
 
 `SHA256SUMS` 记录所有发布文件的 SHA-256；`manifest.json` 记录版本、目标、
@@ -64,15 +64,15 @@ MyGo CLI 自动取自项目依赖中的精确版本，不需要提前安装全�
 
 ## 构建资源限制
 
-Netcatty 的本地跨平台打包、`netcatty-maint package` 和默认 WASM 插件构建共享一把工作目录锁。
+NetDog 的本地跨平台打包、`netdog-maint package` 和默认 WASM 插件构建共享一把工作目录锁。
 同一工作目录里已有构建时，第二条命令会立即返回。跨平台打包逐个构建和打包目标，默认最多运行一个 Go 编译任务，AppImage 压缩和 Android Gradle 也沿用该并发数。编译临时文件放在仓库所在文件系统的 `.mygo/` 目录。
 
-每次执行默认限时 30 分钟。超时或按 `Ctrl+C` 会停止构建命令和它启动的子进程。可以用 `NETCATTY_BUILD_TIMEOUT` 调整总时间，用 `NETCATTY_BUILD_JOBS` 调整并发。子进程的 Go 运行时内存目标为 768 MiB，由 Go 垃圾回收器管理。
+每次执行默认限时 30 分钟。超时或按 `Ctrl+C` 会停止构建命令和它启动的子进程。可以用 `NETDOG_BUILD_TIMEOUT` 调整总时间，用 `NETDOG_BUILD_JOBS` 调整并发。子进程的 Go 运行时内存目标为 768 MiB，由 Go 垃圾回收器管理。
 
 直接调用 `go build`、`go test` 或 `mygo build` 时，可以用环境变量限制这些命令自己的并发。下列示例只执行指定平台并限制启动包装器的 Go 编译并发：
 
 ```sh
-GOMAXPROCS=1 NETCATTY_BUILD_TIMEOUT=15m go run -p=1 ./cmd/netcatty-build -targets windows/amd64
+GOMAXPROCS=1 NETDOG_BUILD_TIMEOUT=15m go run -p=1 ./cmd/netdog-build -targets windows/amd64
 ```
 
 ## 常用命令
@@ -80,33 +80,33 @@ GOMAXPROCS=1 NETCATTY_BUILD_TIMEOUT=15m go run -p=1 ./cmd/netcatty-build -target
 先查看计划，不执行构建、不要求已安装打包工具：
 
 ```sh
-go run -p=1 ./cmd/netcatty-build -dry-run
+go run -p=1 ./cmd/netdog-build -dry-run
 ```
 
 指定版本和输出目录：
 
 ```sh
-go run -p=1 ./cmd/netcatty-build -version v1.2.3 -out dist/cross
+go run -p=1 ./cmd/netdog-build -version v1.2.3 -out dist/cross
 ```
 
 只打包 Windows 和 macOS；也可在 Windows/macOS 构建主机上运行：
 
 ```sh
-go run -p=1 ./cmd/netcatty-build \
+go run -p=1 ./cmd/netdog-build \
   -targets windows/amd64,windows/arm64,darwin/amd64,darwin/arm64
 ```
 
 只生成 Linux Flatpak，或只生成 AppImage：
 
 ```sh
-go run -p=1 ./cmd/netcatty-build -targets linux/amd64,linux/arm64 -linux-formats flatpak
-go run -p=1 ./cmd/netcatty-build -targets linux/amd64,linux/arm64 -linux-formats appimage
+go run -p=1 ./cmd/netdog-build -targets linux/amd64,linux/arm64 -linux-formats flatpak
+go run -p=1 ./cmd/netdog-build -targets linux/amd64,linux/arm64 -linux-formats appimage
 ```
 
 指定工具位置：
 
 ```sh
-go run -p=1 ./cmd/netcatty-build \
+go run -p=1 ./cmd/netdog-build \
   -appimagetool /path/to/appimagetool \
   -flatpak /usr/bin/flatpak
 ```
@@ -115,7 +115,7 @@ AppImage 工具默认联网获取对应架构的 Type 2 runtime。离线打包�
 `runtime-x86_64` 和 `runtime-aarch64`，并指定：
 
 ```sh
-go run -p=1 ./cmd/netcatty-build -appimage-runtime-dir /path/to/runtimes
+go run -p=1 ./cmd/netdog-build -appimage-runtime-dir /path/to/runtimes
 ```
 
 `-flatpak-runtime-version` 可覆盖默认 `org.freedesktop.Platform` 的 `25.08`
@@ -127,8 +127,8 @@ go run -p=1 ./cmd/netcatty-build -appimage-runtime-dir /path/to/runtimes
 AppImage：
 
 ```sh
-chmod +x netcatty-1.2.3-linux-amd64.AppImage
-./netcatty-1.2.3-linux-amd64.AppImage
+chmod +x netdog-1.2.3-linux-amd64.AppImage
+./netdog-1.2.3-linux-amd64.AppImage
 ```
 
 AppImage 包含应用与终端库，GTK 3、图形驱动和 glibc 仍由宿主 Linux 提供。
@@ -139,8 +139,8 @@ Flatpak：
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./netcatty-1.2.3-linux-amd64.flatpak
-flatpak run app.netcatty.desktop
+flatpak install --user ./netdog-1.2.3-linux-amd64.flatpak
+flatpak run app.netdog.desktop
 ```
 
 GTK 3 由 Freedesktop runtime 提供。首次安装需要从 Flathub 安装相应 runtime；
@@ -154,7 +154,7 @@ AppIndicator 库以及桌面环境的支持。
 
 macOS 产物为 `.app` 压缩包，Windows 产物为便携 ZIP。此入口不生成 DMG、
 Windows 安装向导，不做平台签名或公证。正式签名和安装包继续使用
-`go run ./cmd/netcatty-maint package`，参见 [发布与签名](release-signing.md)。
+`go run ./cmd/netdog-maint package`，参见 [发布与签名](release-signing.md)。
 
 ## 版本与构建隔离
 

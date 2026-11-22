@@ -10,13 +10,14 @@ import (
 	extism "github.com/extism/go-sdk"
 	"github.com/tetratelabs/wazero"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 type wasmRuntime struct {
 	plugin   *extism.Plugin
 	compiled *extism.CompiledPlugin
+	entry    string
 	gate     chan struct{}
 	once     sync.Once
 }
@@ -49,33 +50,37 @@ func newWASMBytes(ctx context.Context, manifest domain.Plugin, code []byte, root
 	if err := verifyWASM(manifest, code); err != nil {
 		return nil, err
 	}
-	host := extism.NewHostFunctionWithStack("netcatty_host",
-		func(ctx context.Context, p *extism.CurrentPlugin, stack []uint64) {
-			length, err := p.LengthWithContext(ctx, stack[0])
-			if err != nil || length > maxMessageBytes {
-				panic("invalid host request size")
-			}
-			raw, err := p.ReadBytes(stack[0])
-			if err != nil {
-				panic("invalid host request")
-			}
-			result, err := hostCall(ctx, root, manifest.ID, grants, raw)
-			reply := wasmResponse{Result: result}
-			if err != nil {
-				reply.Error = err.Error()
-			}
-			data, err := json.Marshal(reply)
-			if err != nil {
-				panic("encode host response")
-			}
-			if len(data) > maxMessageBytes {
-				data = []byte(`{"error":"host response exceeds 1 MiB"}`)
-			}
-			stack[0], err = p.WriteBytes(data)
-			if err != nil {
-				panic("write host response")
-			}
-		}, []extism.ValueType{extism.ValueTypePTR}, []extism.ValueType{extism.ValueTypePTR})
+	callHost := func(ctx context.Context, p *extism.CurrentPlugin, stack []uint64) {
+		length, err := p.LengthWithContext(ctx, stack[0])
+		if err != nil || length > maxMessageBytes {
+			panic("invalid host request size")
+		}
+		raw, err := p.ReadBytes(stack[0])
+		if err != nil {
+			panic("invalid host request")
+		}
+		result, err := hostCall(ctx, root, manifest.ID, grants, raw)
+		reply := wasmResponse{Result: result}
+		if err != nil {
+			reply.Error = err.Error()
+		}
+		data, err := json.Marshal(reply)
+		if err != nil {
+			panic("encode host response")
+		}
+		if len(data) > maxMessageBytes {
+			data = []byte(`{"error":"host response exceeds 1 MiB"}`)
+		}
+		stack[0], err = p.WriteBytes(data)
+		if err != nil {
+			panic("write host response")
+		}
+	}
+	pointer := []extism.ValueType{extism.ValueTypePTR}
+	hosts := []extism.HostFunction{
+		extism.NewHostFunctionWithStack("netdog_host", callHost, pointer, pointer),
+		extism.NewHostFunctionWithStack("netcatty_host", callHost, pointer, pointer),
+	}
 
 	// Interpreter mode does not generate executable memory. There are no
 	// inherited environment variables, preopened directories or network grants.
@@ -86,7 +91,7 @@ func newWASMBytes(ctx context.Context, manifest domain.Plugin, code []byte, root
 	}, extism.PluginConfig{
 		RuntimeConfig: wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(1024).WithCloseOnContextDone(true),
 		EnableWasi:    true,
-	}, []extism.HostFunction{host})
+	}, hosts)
 	if err != nil {
 		return nil, fmt.Errorf("compile WASM plugin: %w", err)
 	}
@@ -95,13 +100,17 @@ func newWASMBytes(ctx context.Context, manifest domain.Plugin, code []byte, root
 		_ = compiled.Close(context.Background())
 		return nil, fmt.Errorf("initialize WASM plugin: %w", err)
 	}
-	if !p.FunctionExists("netcatty_call") {
-		_ = p.Close(context.Background())
-		_ = compiled.Close(context.Background())
-		return nil, fmt.Errorf("WASM plugin must export netcatty_call")
+	entry := "netdog_call"
+	if !p.FunctionExists(entry) {
+		entry = "netcatty_call"
+		if !p.FunctionExists(entry) {
+			_ = p.Close(context.Background())
+			_ = compiled.Close(context.Background())
+			return nil, fmt.Errorf("WASM plugin must export netdog_call")
+		}
 	}
 	p.SetLogger(func(level extism.LogLevel, message string) { log(level.String() + ": " + message) })
-	return &wasmRuntime{plugin: p, compiled: compiled, gate: make(chan struct{}, 1)}, nil
+	return &wasmRuntime{plugin: p, compiled: compiled, entry: entry, gate: make(chan struct{}, 1)}, nil
 }
 
 func (r *wasmRuntime) close() {
@@ -130,7 +139,7 @@ func (r *wasmRuntime) call(ctx context.Context, method string, params map[string
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	exit, out, err := r.plugin.CallWithContext(ctx, "netcatty_call", data)
+	exit, out, err := r.plugin.CallWithContext(ctx, r.entry, data)
 	if err != nil {
 		return nil, &runtimeError{fmt.Errorf("WASM execution failed: %w", err)}
 	}
@@ -173,7 +182,7 @@ func hostCall(ctx context.Context, root, id string, grants []string, raw []byte)
 		return nil, fmt.Errorf("unsupported host API version")
 	}
 	if req.Method == "app.info" {
-		return json.Marshal(map[string]any{"name": "Netcatty", "pluginId": id, "apiVersion": domain.PluginAPIVersion,
+		return json.Marshal(map[string]any{"name": "NetDog", "pluginId": id, "apiVersion": domain.PluginAPIVersion,
 			"capabilities": []string{"ui", "storage"}})
 	}
 	if req.Method != "storage.get" && req.Method != "storage.set" && req.Method != "storage.delete" {

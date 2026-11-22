@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/icon.png" alt="NetDog" width="128" height="128">
+</p>
+
 <h1 align="center">NetDog</h1>
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md)
@@ -29,7 +33,7 @@ Android、iOS 與 iPadOS 支援、WASM 沙箱外掛、原生檔案管理員與�
 - 私有 GitHub Gist 同步、三方合併、保留本機憑證與歷史還原
 - 所有外掛均在 WASM 沙箱中執行，支援安裝、明確授權、外掛獨立儲存與原生面板
 - SSH 負載、記憶體、磁碟與程序監控面板
-- `netcatty://` 深層連結、系統匣與簽章更新
+- `netdog://` 深層連結與系統匣
 - 權杖保護的本機 CLI、控制橋接與 MCP stdio 配接
 - MyGo 安裝套件與更新資訊、原子 JSON 儲存、主機/金鑰/片段/轉送/設定管理
 - 明暗主題、無障礙支援與 `ui.NewTester` 原生介面測試
@@ -53,19 +57,19 @@ Mosh/ET 需要在系統 PATH 中安裝對應用戶端。外掛檢視目前支援
 
 ```sh
 go run -tags mygo_nowebview .
-go run -tags mygo_nowebview . -import /path/to/netcatty-export.json
+go run -tags mygo_nowebview . -import /path/to/netdog-export.json
 ```
 
 透過工具列或 `CmdOrCtrl+N` 開啟本機終端。
 資料位於 MyGo 使用者資料目錄下的 `native/vault.json`。憑證依目前機器加密，
-設定 `NETCATTY_SECRET` 時採用該金鑰來源。
+設定 `NETDOG_SECRET` 時採用該金鑰來源。
 
 ## 建置與打包
 
 ```sh
-go build -tags mygo_nowebview -o netcatty-native .
+go build -tags mygo_nowebview -o netdog-native .
 go install github.com/egoist/mygo/cmd/mygo@v0.10.0
-go run ./cmd/netcatty-maint package
+go run ./cmd/netdog-maint package
 ```
 
 打包命令先檢查原生架構，再攜帶 `mygo_nowebview` 呼叫 MyGo CLI；
@@ -73,7 +77,7 @@ go run ./cmd/netcatty-maint package
 可傳遞 MyGo 參數，例如：
 
 ```sh
-go run ./cmd/netcatty-maint package -platform linux/amd64 -o /tmp/netcatty-dist
+go run ./cmd/netdog-maint package -platform linux/amd64 -o /tmp/netdog-dist
 ```
 
 GitHub Actions 工作流程已移除，檢查與打包在本機執行。
@@ -83,7 +87,7 @@ GitHub Actions 工作流程已移除，檢查與打包在本機執行。
 ## 驗證
 
 ```sh
-go run ./cmd/netcatty-maint check-native
+go run ./cmd/netdog-maint check-native
 go test ./...
 go test -race ./...
 go vet ./...
@@ -101,8 +105,8 @@ test -z "$(gofmt -l .)"
 - `internal/cli`、`internal/mcp`：原生控制介面
 - `internal/i18n`：內嵌的英文與簡體中文 MyGo 翻譯資源
 - `internal/plugins`、`sdk/plugin`：WASM 執行階段、原生面板與外掛 SDK
-- `internal/maintenance`、`cmd/netcatty-maint`：本機倉庫檢查與維護命令
-- `internal/release`、`cmd/netcatty-build`：交叉編譯與發行打包
+- `internal/maintenance`、`cmd/netdog-maint`：本機倉庫檢查與維護命令
+- `internal/release`、`cmd/netdog-build`：交叉編譯與發行打包
 
 貢獻規則見 [AGENTS.md](AGENTS.md) 與 [CONTRIBUTING.md](CONTRIBUTING.md)。
 目前指南與歷史資料範圍見 [文件索引](docs/README.md)；舊 Electron 設計與驗收

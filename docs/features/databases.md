@@ -1,6 +1,6 @@
 # 数据库工作区
 
-Netcatty 内置只读数据库工作区。桌面端入口在侧栏的「数据库」，Android、iOS 和 iPadOS 的入口在「主机」页面。宽窗口并排显示对象列表与结果，窄窗口从列表进入数据，再用列表按钮返回。
+NetDog 内置只读数据库工作区。桌面端入口在侧栏的「数据库」，Android、iOS 和 iPadOS 的入口在「主机」页面。宽窗口并排显示对象列表与结果，窄窗口从列表进入数据，再用列表按钮返回。
 
 | 引擎 | 使用方式 |
 | --- | --- |
@@ -12,7 +12,7 @@ Netcatty 内置只读数据库工作区。桌面端入口在侧栏的「数据�
 | SQLite | 打开本机数据库文件。 |
 | DuckDB | 在支持 DuckDB 的桌面构建上打开本机 `.duckdb` 或 `.ddb` 文件。 |
 
-网络连接默认启用 TLS，并验证服务器证书。可以选择已经保存在 Netcatty 里的 SSH 主机作为跳板，已有的多级跳板配置会一并使用。数据库认证与 SSH 认证各自独立。保存的连接配置与密码在本机加密，排除在 Gist 同步和保险库导出之外。MongoDB 和 Redis 首版使用单个连接地址。
+网络连接默认启用 TLS，并验证服务器证书。可以选择已经保存在 NetDog 里的 SSH 主机作为跳板，已有的多级跳板配置会一并使用。数据库认证与 SSH 认证各自独立。保存的连接配置与密码在本机加密，排除在 Gist 同步和保险库导出之外。MongoDB 和 Redis 首版使用单个连接地址。
 
 SQLite 通过「打开 SQLite 文件」选择本机文件。桌面本地文件管理器选中 `.db`、`.sqlite`、`.sqlite3` 或 `.db3` 时，也会显示「用数据库工作区打开」。移动系统的文件选择器会将文档复制到应用缓存，断开连接时删除副本，每次从文件选择器重新打开。对于启用了 WAL 的数据库，建议先通过数据库工具导出一份独立快照，再将快照传到手机，避免遗漏未写回主文件的数据。
 
@@ -30,25 +30,25 @@ Linux 和 macOS 的 AMD64／ARM64 以及 Windows AMD64 可以打包 DuckDB。未
 CGO_ENABLED=1 go run -p=1 -tags mygo_nowebview .
 ```
 
-用 `netcatty-build` 生成带 DuckDB 的安装包时，指定 `-duckdb` 和目标平台。例如在 Linux AMD64 上执行：
+用 `netdog-build` 生成带 DuckDB 的安装包时，指定 `-duckdb` 和目标平台。例如在 Linux AMD64 上执行：
 
 ```sh
-go run -p=1 ./cmd/netcatty-build -duckdb -targets linux/amd64 -linux-formats appimage
+go run -p=1 ./cmd/netdog-build -duckdb -targets linux/amd64 -linux-formats appimage
 ```
 
-跨目标构建需要指定相应的 C 工具链，可使用 `NETCATTY_DUCKDB_CC_LINUX_ARM64` 等按目标设置的环境变量。Windows 需要 MinGW 工具链。
+跨目标构建需要指定相应的 C 工具链，可使用 `NETDOG_DUCKDB_CC_LINUX_ARM64` 等按目标设置的环境变量。Windows 需要 MinGW 工具链。
 
 ## 开发验证
 
-`go test -p=1 ./internal/database` 运行 SQLite 和查询检查。在受支持的桌面系统上设置 `CGO_ENABLED=1` 可一并验证 DuckDB。将 `NETCATTY_TEST_POSTGRESQL`、`NETCATTY_TEST_MYSQL`、`NETCATTY_TEST_MARIADB`、`NETCATTY_TEST_ORACLE`、`NETCATTY_TEST_SQLSERVER`、`NETCATTY_TEST_MONGODB` 或 `NETCATTY_TEST_REDIS` 设为本地测试服务的 `host:port`，可运行该引擎的直连和两级 SSH 跳板测试。
+`go test -p=1 ./internal/database` 运行 SQLite 和查询检查。在受支持的桌面系统上设置 `CGO_ENABLED=1` 可一并验证 DuckDB。将 `NETDOG_TEST_POSTGRESQL`、`NETDOG_TEST_MYSQL`、`NETDOG_TEST_MARIADB`、`NETDOG_TEST_ORACLE`、`NETDOG_TEST_SQLSERVER`、`NETDOG_TEST_MONGODB` 或 `NETDOG_TEST_REDIS` 设为本地测试服务的 `host:port`，可运行该引擎的直连和两级 SSH 跳板测试。
 
-用单独的测试实例准备以下数据。PostgreSQL 使用 `postgres` 数据库下的 `netcatty_demo` schema，MySQL 和 MariaDB 使用 `netcatty_demo` 数据库。账号为 `netcatty_demo`，密码为 `fixture-password`，只授予查询权限。
+用单独的测试实例准备以下数据。PostgreSQL 使用 `postgres` 数据库下的 `netdog_demo` schema，MySQL 和 MariaDB 使用 `netdog_demo` 数据库。账号为 `netdog_demo`，密码为 `fixture-password`，只授予查询权限。
 
 | 对象 | 数据 |
 | --- | --- |
 | `records` | `id` 为整数主键，`name` 为非空文本，`large` 为可空文本，`binary_data` 为可空二进制 |
 | 第一行 | `1`、`100%_yes`、重复 2,000 次的 `界`、两个二进制字节 |
 | 第二行 | `2`、`100XYyes`、`NULL`、`NULL` |
-| `summary` 视图 | `SELECT id FROM netcatty_demo.records` |
+| `summary` 视图 | `SELECT id FROM netdog_demo.records` |
 
-新引擎的网络测试也使用账号 `netcatty_demo` 和密码 `fixture-password`。Oracle 在 `FREEPDB1` 服务的 `NETCATTY_DEMO` schema 测试 `RECORDS`，SQL Server 在 `netcatty_demo` 数据库测试 `dbo.records`。两者需要整数主键 `id` 和文本列 `name`，插入 `100%_yes` 和 `100XYyes` 两行。MongoDB 在 `admin` 认证，在 `netcatty_demo.records` 放入 `name` 分别为 `hello` 和 `world` 的两条文档。Redis 在数据库 `0` 放入带过期时间的字符串键 `fixture:[exact]*`（值为 `hello`）和永久列表 `fixture:list`（依次存放 `hello` 和 `world`）。
+新引擎的网络测试也使用账号 `netdog_demo` 和密码 `fixture-password`。Oracle 在 `FREEPDB1` 服务的 `NETDOG_DEMO` schema 测试 `RECORDS`，SQL Server 在 `netdog_demo` 数据库测试 `dbo.records`。两者需要整数主键 `id` 和文本列 `name`，插入 `100%_yes` 和 `100XYyes` 两行。MongoDB 在 `admin` 认证，在 `netdog_demo.records` 放入 `name` 分别为 `hello` 和 `world` 的两条文档。Redis 在数据库 `0` 放入带过期时间的字符串键 `fixture:[exact]*`（值为 `hello`）和永久列表 `fixture:list`（依次存放 `hello` 和 `world`）。

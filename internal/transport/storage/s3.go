@@ -17,7 +17,7 @@ import (
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 type s3Storage struct {
@@ -34,7 +34,7 @@ func newS3(connection domain.StorageConnection, target domain.S3Target, client *
 		HTTPClient:   client,
 		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 			return aws.Credentials{AccessKeyID: connection.AccessKey, SecretAccessKey: connection.SecretKey,
-				SessionToken: connection.SessionToken, Source: "Netcatty"}, nil
+				SessionToken: connection.SessionToken, Source: "NetDog"}, nil
 		}),
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"netcatty/internal/testutil/sshtest"
+	"netdog/internal/testutil/sshtest"
 )
 
 func TestBoundedExecCancellationKeepsTerminalAlive(t *testing.T) {

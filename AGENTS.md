@@ -1,6 +1,6 @@
-# Netcatty Agents Guide
+# NetDog Agents Guide
 
-Netcatty is a native Go SSH manager for desktop, Android, iOS and iPadOS built
+NetDog is a native Go SSH manager for desktop, Android, iOS and iPadOS built
 with [MyGo](https://github.com/egoist/mygo). Go modules (`go.mod` / `go.sum`) and
 `mygo.json` are the build and packaging sources of truth. Development, tests and
 packaging use Go commands directly; Node.js and npm are not part of the toolchain.
@@ -30,14 +30,14 @@ not a dependency on the old runtime; preserve them when editing persistence.
   compile to WASM through their `guest/` entry points. `examples/` contains a
   community package example.
 - `internal/pluginbuild`: default WASM compilation and source freshness checks.
-- `sdk/plugin`, `cmd/netcatty-plugin`: shared native view protocol, Go WASM guest
+- `sdk/plugin`, `cmd/netdog-plugin`: shared native view protocol, Go WASM guest
   SDK and package builder.
 - `internal/cli`: token-protected live control client.
 - `internal/mcp`: MCP stdio adapter over the native control bridge.
-- `internal/maintenance`, `cmd/netcatty-maint`: local repository checks and helpers.
-- `internal/release`, `cmd/netcatty-build`: local cross-compilation, portable
+- `internal/maintenance`, `cmd/netdog-maint`: local repository checks and helpers.
+- `internal/release`, `cmd/netdog-build`: local cross-compilation, portable
   archives, AppImage and Flatpak packaging.
-- `internal/theme/`: Netcatty design tokens over MyGo's accessible theme.
+- `internal/theme/`: NetDog design tokens over MyGo's accessible theme.
 - `internal/i18n/`: embedded English and Simplified Chinese MyGo catalogs.
 - `main.go`: desktop lifecycle, window, menus and state attachment.
 - `main_mobile.go`, `internal/mobileterm`: shared Android, iOS and iPadOS
@@ -83,7 +83,7 @@ View code may read domain models, but transport and persistence stay outside it.
 
 ## Plugin requirements
 
-All Netcatty plugins MUST execute as WASM. This is a permanent architecture
+All NetDog plugins MUST execute as WASM. This is a permanent architecture
 requirement for existing and future plugins, including bundled defaults,
 first-party plugins, community packages and manually deployed local plugins.
 
@@ -112,10 +112,11 @@ See `docs/features/wasm-plugins.md` for the plugin contract and
 - Native state lives in `native/vault.json` under `mygo.PathUserData`.
 - Writes are atomic in `internal/store`. Keep backward compatibility when changing
   the versioned schema.
-- Netcatty export import accepts the `hosts` array and preserves encrypted
-  `enc:v1:` placeholders until the Go credential layer decrypts them.
+- Vault import accepts the `hosts` array from NetDog and Netcatty exports and
+  preserves encrypted `enc:v1:` placeholders until the Go credential layer
+  decrypts them.
 - New credentials are encrypted with AES-GCM (`enc:go:v1:`). The key comes from
-  `NETCATTY_SECRET` or machine/user identity; never log plaintext secrets.
+  `NETDOG_SECRET` or machine/user identity; never log plaintext secrets.
 - Keep imported fields that the UI does not yet show.
 
 ## Development and validation
@@ -130,27 +131,27 @@ go run -p=1 -tags mygo_nowebview .
 Run repository checks directly:
 
 ```sh
-go run -p=1 ./cmd/netcatty-maint check-native
+go run -p=1 ./cmd/netdog-maint check-native
 go test -p=1 ./...
 go test -p=1 -race ./...
 go vet -p=1 ./...
 gofmt -l .
-go build -p=1 -tags mygo_nowebview -o netcatty-native .
+go build -p=1 -tags mygo_nowebview -o netdog-native .
 ```
 
 - `gofmt -l .` must produce no output; use `gofmt -w` on changed Go files.
 - Use `ui.NewTester` for interactions.
 - Snapshot outputs live in `internal/app/testdata/`.
 - After changing default plugin sources or the guest SDK, regenerate embedded
-  modules with `go run -p=1 ./cmd/netcatty-plugin build-defaults`. Run
-  `go run -p=1 ./cmd/netcatty-plugin build-defaults -check` to verify freshness.
+  modules with `go run -p=1 ./cmd/netdog-plugin build-defaults`. Run
+  `go run -p=1 ./cmd/netdog-plugin build-defaults -check` to verify freshness.
   Main application code must not import plugin implementations directly.
 - Domain and store tests are mandatory for state changes.
 - Install the MyGo CLI at the version pinned in `go.mod`, then package with
-  `go run -p=1 ./cmd/netcatty-maint package`. Keep `linux.webview: false` in
+  `go run -p=1 ./cmd/netdog-maint package`. Keep `linux.webview: false` in
   `mygo.json` and build with `mygo_nowebview`.
 - Local cross-platform archives, AppImage and Flatpak use
-  `go run -p=1 ./cmd/netcatty-build`; see `docs/features/local-cross-build.md`.
+  `go run -p=1 ./cmd/netdog-build`; see `docs/features/local-cross-build.md`.
 - Build and package mobile targets from `main` with the same pinned MyGo CLI.
   See `docs/features/android.md` and `docs/features/ios.md` for platform tools.
 - Run broad tests and cross builds one command at a time. On machines with a
@@ -183,5 +184,5 @@ application assets.
 ## Review Boundaries
 
 The former Electron CLI/MCP implementation has been removed. The current Go
-CLI, MCP stdio adapter and token-protected local bridge are first-party Netcatty
+CLI, MCP stdio adapter and token-protected local bridge are first-party NetDog
 integration APIs unless a task explicitly defines a public contract.

@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/theme"
+	"netdog/internal/domain"
+	"netdog/internal/theme"
 )
 
 type workspacePaneMatch struct{ id string }

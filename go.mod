@@ -1,4 +1,4 @@
-module netcatty
+module netdog
 
 go 1.27.4
 

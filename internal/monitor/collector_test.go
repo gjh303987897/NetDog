@@ -12,29 +12,29 @@ import (
 	"unicode/utf16"
 )
 
-const linuxFixture = `__NETCATTY_HOST__
+const linuxFixture = `__NETDOG_HOST__
 linux-target
-__NETCATTY_CPU__
+__NETDOG_CPU__
 cpu 100 20 30 800 20 10 10 10 50 0
-__NETCATTY_MEM__
+__NETDOG_MEM__
 MemTotal: 1000000 kB
 MemAvailable: 600000 kB
-__NETCATTY_DISK__
+__NETDOG_DISK__
 Filesystem 1024-blocks Used Available Capacity Mounted on
 /dev/sda1 100000 30000 70000 30% /
 /dev/sdb1 200000 40000 160000 20% /data with spaces
-__NETCATTY_NET__
+__NETDOG_NET__
 Inter-| Receive | Transmit
  eth0: 1000 1 0 0 0 0 0 0 2000 1 0 0 0 0 0 0
  lo: 100 1 0 0 0 0 0 0 100 1 0 0 0 0 0 0
-__NETCATTY_IO__
+__NETDOG_IO__
 sda 1 0 100 0 2 0 200 0 0 0 0
-__NETCATTY_GPU__
+__NETDOG_GPU__
 "NVIDIA, example", 30, 512, 4096, 55
 GPU without counters, [N/A], [N/A], [N/A], [N/A]
-__NETCATTY_DRM__
+__NETDOG_DRM__
 card1|45|1073741824|4294967296
-__NETCATTY_END__
+__NETDOG_END__
 `
 
 func TestLinuxMetricsAndIntervalCPU(t *testing.T) {
@@ -64,34 +64,34 @@ func TestLinuxMetricsAndIntervalCPU(t *testing.T) {
 }
 
 func TestMacOSMetricsUseActualPageSizeAndDeduplicateNetwork(t *testing.T) {
-	text := `__NETCATTY_HOST__
+	text := `__NETDOG_HOST__
 mac-target
-__NETCATTY_CPU__
+__NETDOG_CPU__
 CPU usage: 5.0% user, 5.0% sys, 90.0% idle
 CPU usage: 20.0% user, 10.0% sys, 70.0% idle
-__NETCATTY_TOTAL__
+__NETDOG_TOTAL__
 17179869184
-__NETCATTY_MEM__
+__NETDOG_MEM__
 Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free: 100000.
 Pages inactive: 200000.
 Pages speculative: 1000.
-__NETCATTY_DISK__
+__NETDOG_DISK__
 /dev/disk3s1 100000 25000 75000 25% /
-__NETCATTY_NET__
+__NETDOG_NET__
 Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll
 en0 1500 <Link#4> 00:00:00:00:00:01 10 0 1000 20 0 2000 0
 en0 1500 192.168.1 192.168.1.2 10 0 1000 20 0 2000 0
 utun0 1380 <Link#5> 5 0 333 6 0 444 0
 lo0 16384 <Link#1> 00:00:00:00:00:00 1 0 100 1 0 100 0
-__NETCATTY_GPU__
+__NETDOG_GPU__
 +-o AGXAccelerator <class AGXAccelerator>
   "IOClass" = "AGXAccelerator"
   "PerformanceStatistics" = {"Device Utilization %"=35}
-__NETCATTY_IO__
+__NETDOG_IO__
 +-o IOBlockStorageDriver <class IOBlockStorageDriver, id 0x10000a, registered>
   "Statistics" = {"Bytes (Read)"=123456,"Bytes (Write)"=0x800}
-__NETCATTY_END__
+__NETDOG_END__
 `
 	s, err := parseDarwin(text)
 	if err != nil || s.CPU == nil || *s.CPU != 30 || s.Memory.Available != 301000*16384 {
@@ -155,7 +155,7 @@ func TestTargetDetectionNeverFallsBackToDesktop(t *testing.T) {
 					}
 				}
 				if platform == "windows" {
-					return []byte("NETCATTY_WINDOWS"), nil
+					return []byte("NETDOG_WINDOWS"), nil
 				}
 				return nil, errors.New("PowerShell unavailable")
 			}, "")
@@ -216,7 +216,7 @@ func TestPowerShellEncodingAndResponseBounds(t *testing.T) {
 	if _, err := c.Sample(context.Background()); err == nil {
 		t.Fatal("unbounded output accepted")
 	}
-	if _, err := sections(strings.TrimSuffix(linuxFixture, "__NETCATTY_END__\n")); err == nil {
+	if _, err := sections(strings.TrimSuffix(linuxFixture, "__NETDOG_END__\n")); err == nil {
 		t.Fatal("partial response accepted")
 	}
 }

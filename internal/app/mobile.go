@@ -8,9 +8,10 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/mobileterm"
-	"netcatty/internal/theme"
+	"netdog/internal/brand"
+	"netdog/internal/domain"
+	"netdog/internal/mobileterm"
+	"netdog/internal/theme"
 )
 
 type mobilePage uint8
@@ -48,7 +49,7 @@ func (a *App) MobileWindowOptions(platform string) mygo.WindowOptions {
 	if a.mobile.apple {
 		a.mobile.glass = newMobileGlass()
 	}
-	return mygo.WindowOptions{Title: "Netcatty", Width: 420, Height: 800, Content: ui.View(a.View)}
+	return mygo.WindowOptions{Title: brand.Name, Width: 420, Height: 800, Content: ui.View(a.View)}
 }
 
 func (a *App) SetMobileStartupError(message string) {
@@ -206,7 +207,7 @@ func (a *App) showMobilePage(page mobilePage) {
 func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 	ui.Column(c).Grow(1).Basis(0).FillWidth().MinHeight(0).Padding(12).Gap(10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Netcatty").FontSize(24).Bold().Grow(1)
+			ui.Text(c, brand.Name).FontSize(24).Bold().Grow(1)
 			a.mobileAddHost(c, background)
 		})
 		if wide && a.mobileGlassEnabled() {

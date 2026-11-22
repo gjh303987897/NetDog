@@ -11,9 +11,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/store"
-	"netcatty/internal/testutil/sshtest"
-	sshtransport "netcatty/internal/transport/ssh"
+	"netdog/internal/store"
+	"netdog/internal/testutil/sshtest"
+	sshtransport "netdog/internal/transport/ssh"
 )
 
 func TestSSHConfigImportView(t *testing.T) {

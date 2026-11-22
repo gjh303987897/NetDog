@@ -10,9 +10,34 @@ import (
 
 	"github.com/tetratelabs/wabin/binary"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/plugins/builtin"
+	"netdog/internal/domain"
+	"netdog/internal/plugins/builtin"
+	"netdog/internal/store"
 )
+
+func TestRenamedDefaultsKeepPreviousPreferences(t *testing.T) {
+	root := t.TempDir()
+	err := store.SavePluginState(root, store.PluginState{Plugins: map[string]store.PluginPreferences{
+		"netcatty.ffmpeg-log":       {Enabled: false},
+		"netcatty.markdown-preview": {Removed: true},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := OpenWithDefaults(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.StopAll()
+	for _, p := range manager.List() {
+		if p.ID == builtin.MarkdownID || (p.ID == builtin.FFmpegID && p.Enabled) {
+			t.Fatalf("previous choice was lost for %s", p.ID)
+		}
+	}
+	if len(manager.List()) != 3 {
+		t.Fatal("unexpected bundled plugins after migration")
+	}
+}
 
 func TestDefaultPluginLifecycleAndPersistentChoices(t *testing.T) {
 	root := t.TempDir()
@@ -79,7 +104,7 @@ func TestDefaultPluginsExecuteRealWASMAndKeepUIOnlyGrants(t *testing.T) {
 		m.mu.Lock()
 		run := m.running[p.ID]
 		m.mu.Unlock()
-		if run == nil || run.engine == nil || !run.engine.plugin.FunctionExists("netcatty_call") {
+		if run == nil || run.engine == nil || !run.engine.plugin.FunctionExists("netdog_call") {
 			t.Fatal("default plugin did not instantiate a WASM module")
 		}
 		if grants := m.Grants(p.ID); len(grants) != 1 || grants[0] != domain.PluginPermissionUI {

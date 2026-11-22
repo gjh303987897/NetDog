@@ -15,7 +15,7 @@ func TestPluginStateAndIsolatedData(t *testing.T) {
 		t.Fatalf("initial state: %v %v", state, err)
 	}
 	state.Plugins["counter"] = PluginPreferences{Enabled: true, Grants: []string{"ui"}}
-	state.Plugins["netcatty.markdown-preview"] = PluginPreferences{Removed: true}
+	state.Plugins["netdog.markdown-preview"] = PluginPreferences{Removed: true}
 	if err := SavePluginState(root, state); err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestPluginStateAndIsolatedData(t *testing.T) {
 	if err != nil || !got.Plugins["counter"].Enabled || len(got.Plugins["counter"].Grants) != 1 {
 		t.Fatalf("restored: %v %v", got, err)
 	}
-	if !got.Plugins["netcatty.markdown-preview"].Removed {
+	if !got.Plugins["netdog.markdown-preview"].Removed {
 		t.Fatal("removed default marker was lost")
 	}
 	data := map[string]json.RawMessage{"count": json.RawMessage(`42`)}

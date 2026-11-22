@@ -4,14 +4,15 @@ import (
 	"net/url"
 	"strings"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
+	"netdog/internal/brand"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
 )
 
-// HandleDeepLink opens the resource named by a netcatty:// URL.
+// HandleDeepLink opens the resource named by a netdog:// URL.
 func (a *App) HandleDeepLink(raw string) {
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Scheme != "netcatty" {
+	if err != nil || (parsed.Scheme != brand.Slug && parsed.Scheme != "netcatty") {
 		a.notice = i18n.M("Invalid link: %s", raw)
 		a.refresh()
 		return

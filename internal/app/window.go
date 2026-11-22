@@ -7,8 +7,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/theme"
+	"netdog/internal/brand"
+	"netdog/internal/domain"
+	"netdog/internal/theme"
 )
 
 const integratedTitleBarHeight = 44
@@ -30,7 +31,7 @@ func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 		a.nativeGlass = nativeLiquidGlassAvailable()
 	}
 	opts := mygo.WindowOptions{
-		Title:          "Netcatty",
+		Title:          brand.Name,
 		Width:          1180,
 		Height:         760,
 		MinWidth:       860,
@@ -137,7 +138,7 @@ func (a *App) titleBarBrand(c *ui.Context) {
 	// controls and does not reserve an unnecessary block of title bar space.
 	ui.Row(c).Label(a.T("Application title")).Shrink(0).FillHeight().
 		AlignItems(ui.Center).Padding(0, 6).DragWindow().Children(func() {
-		ui.Text(c, "Netcatty").Bold().SingleLine()
+		ui.Text(c, brand.Name).Bold().SingleLine()
 	})
 }
 

@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"netcatty/internal/testutil/keytest"
+	"netdog/internal/testutil/keytest"
 )
 
 func TestSSHKeyFilesAndPassphrases(t *testing.T) {

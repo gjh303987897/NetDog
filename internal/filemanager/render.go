@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/text/width"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 // safeText keeps untrusted filenames and previews from emitting terminal

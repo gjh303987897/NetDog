@@ -5,8 +5,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/i18n"
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
 )
 
 const paneDividerSize = 1

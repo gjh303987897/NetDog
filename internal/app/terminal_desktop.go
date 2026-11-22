@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
-	externalTransport "netcatty/internal/transport/external"
+	"netdog/internal/domain"
+	externalTransport "netdog/internal/transport/external"
 )
 
 func desktopTerminalView(c *ui.Context, term desktopTerminal) ui.Element {
@@ -90,7 +90,7 @@ func (a *App) terminalOptions(id string) terminal.Options {
 		DarkTheme:  terminal.DarkTheme(),
 		Font:       terminal.Font{Size: a.Settings.TerminalFontSize},
 		Scrollback: a.Settings.ScrollbackLines * 200,
-		Env:        []string{"NETCATTY_SESSION=" + id},
+		Env:        []string{"NETDOG_SESSION=" + id},
 		OnNotify:   func(title, body string) { a.terminalPluginNotification(id, title, body) },
 	}
 }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestNestedSplitLimitKeepsSessionsAndOpensSameHostInNewTab(t *testing.T) {

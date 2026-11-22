@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 const objectLimit = 2000

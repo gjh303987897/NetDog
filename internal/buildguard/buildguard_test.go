@@ -11,8 +11,8 @@ import (
 )
 
 func TestBuildLockAndEnvironment(t *testing.T) {
-	t.Setenv("NETCATTY_BUILD_JOBS", "")
-	t.Setenv("NETCATTY_BUILD_TIMEOUT", "")
+	t.Setenv("NETDOG_BUILD_JOBS", "")
+	t.Setenv("NETDOG_BUILD_TIMEOUT", "")
 	limits, err := FromEnv()
 	if err != nil || limits.Jobs != 1 || limits.Timeout != 30*time.Minute {
 		t.Fatalf("unexpected limits: %+v, %v", limits, err)

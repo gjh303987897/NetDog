@@ -1,7 +1,7 @@
 package app
 
 import (
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 
 	"github.com/egoist/mygo/ui"
 )

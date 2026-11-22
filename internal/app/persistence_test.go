@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"netcatty/internal/domain"
-	"netcatty/internal/store"
+	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 func TestAttachStoreRestoresAndSaves(t *testing.T) {

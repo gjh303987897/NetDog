@@ -1,4 +1,4 @@
-//go:build cgo && (netcatty_duckdb || (((linux && !android) || (darwin && !ios)) && (amd64 || arm64)) || (windows && amd64))
+//go:build cgo && (netdog_duckdb || (((linux && !android) || (darwin && !ios)) && (amd64 || arm64)) || (windows && amd64))
 
 package database
 
@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"netcatty/internal/domain"
+	"netdog/internal/domain"
 )
 
 func TestDuckDBBrowseAndReadOnly(t *testing.T) {

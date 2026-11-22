@@ -10,10 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"netcatty/internal/store"
+	"netdog/internal/store"
 )
 
-const fileName = "netcatty-vault.json"
+const (
+	fileName       = "netdog-vault.json"
+	legacyFileName = "netcatty-vault.json"
+)
 
 // Client talks to the GitHub Gist API.
 type Client struct {
@@ -44,20 +47,30 @@ func (c *Client) Upload(ctx context.Context, state store.State) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	method, endpoint, name := http.MethodPost, c.url("/gists"), fileName
+	if c.GistID != "" {
+		method, endpoint = http.MethodPatch, c.url("/gists/"+c.GistID)
+		current, err := c.readGist(ctx)
+		if err != nil {
+			return "", err
+		}
+		if _, ok := current.Files[fileName]; !ok {
+			// Keep updating the file expected by older clients of this gist.
+			if _, ok := current.Files[legacyFileName]; ok {
+				name = legacyFileName
+			}
+		}
+	}
 	payload := map[string]any{
-		"description": "Netcatty vault sync",
+		"description": "NetDog vault sync",
 		"public":      false,
 		"files": map[string]any{
-			fileName: map[string]string{"content": string(data)},
+			name: map[string]string{"content": string(data)},
 		},
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
-	}
-	method, endpoint := http.MethodPost, c.url("/gists")
-	if c.GistID != "" {
-		method, endpoint = http.MethodPatch, c.url("/gists/"+c.GistID)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -87,24 +100,14 @@ func (c *Client) Download(ctx context.Context) (store.State, time.Time, error) {
 	if c.GistID == "" {
 		return store.State{}, time.Time{}, fmt.Errorf("gist ID is required")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url("/gists/"+c.GistID), nil)
+	out, err := c.readGist(ctx)
 	if err != nil {
-		return store.State{}, time.Time{}, err
-	}
-	c.headers(req)
-	resp, err := c.http().Do(req)
-	if err != nil {
-		return store.State{}, time.Time{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return store.State{}, time.Time{}, responseError(resp)
-	}
-	var out gist
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return store.State{}, time.Time{}, err
 	}
 	file, ok := out.Files[fileName]
+	if !ok {
+		file, ok = out.Files[legacyFileName]
+	}
 	if !ok {
 		return store.State{}, time.Time{}, fmt.Errorf("gist has no %s", fileName)
 	}
@@ -121,6 +124,27 @@ func (c *Client) Download(ctx context.Context) (store.State, time.Time, error) {
 		return store.State{}, time.Time{}, fmt.Errorf("decode synced vault: %w", err)
 	}
 	return state, out.UpdatedAt, nil
+}
+
+func (c *Client) readGist(ctx context.Context) (gist, error) {
+	var out gist
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url("/gists/"+c.GistID), nil)
+	if err != nil {
+		return out, err
+	}
+	c.headers(req)
+	resp, err := c.http().Do(req)
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return out, responseError(resp)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return out, err
+	}
+	return out, nil
 }
 
 func (c *Client) fetchRaw(ctx context.Context, rawURL string) (string, error) {
