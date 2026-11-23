@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"runtime"
@@ -113,6 +114,7 @@ type App struct {
 	sshConfigImport *sshConfigImport
 	editingHost     string
 	hostDraft       domain.Host
+	hostKey         *hostKeyEditor
 	hostTestStatus  i18n.Message
 	hostTestFailed  bool
 	hostTesting     bool
@@ -595,30 +597,29 @@ func (a *App) CloseAll() {
 
 // BeginNewHost opens an empty host editor.
 func (a *App) BeginNewHost() {
-	a.Section = SectionHosts
-	a.hostDraft = domain.Host{Protocol: domain.ProtocolSSH, Port: 22}
-	a.editingHost = ""
-	a.hostEditor = true
-	a.hostTestStatus = i18n.Message{}
-	a.hostTestFailed = false
-	a.Selected = ""
+	a.openHostEditor(domain.Host{Protocol: domain.ProtocolSSH, Port: 22})
 }
 
 // EditHost opens the editor for a saved host.
 func (a *App) EditHost(id string) {
 	for _, host := range a.Hosts {
-		if host.ID != id {
-			continue
+		if host.ID == id {
+			a.openHostEditor(host)
+			return
 		}
-		a.hostDraft = host
-		a.Section = SectionHosts
-		a.editingHost = id
-		a.hostEditor = true
-		a.hostTestStatus = i18n.Message{}
-		a.hostTestFailed = false
-		a.Selected = id
-		return
 	}
+}
+
+func (a *App) openHostEditor(draft domain.Host) {
+	a.Section = SectionHosts
+	a.hostDraft = draft
+	a.editingHost = draft.ID
+	a.Selected = draft.ID
+	a.hostEditor = true
+	a.hostKey = &hostKeyEditor{}
+	a.hostTestStatus = i18n.Message{}
+	a.hostTestFailed = false
+	a.hostTesting = false
 }
 
 // CancelHostEditor discards the current draft.
@@ -629,6 +630,7 @@ func (a *App) CancelHostEditor() {
 	a.hostEditor = false
 	a.editingHost = ""
 	a.hostDraft = domain.Host{}
+	a.hostKey = nil
 	a.hostTestStatus = i18n.Message{}
 	a.hostTestFailed = false
 	a.hostTesting = false
@@ -640,19 +642,26 @@ func (a *App) SaveHostEditor() error {
 		return fmt.Errorf("hostname is required")
 	}
 	host := domain.NormalizeHost(a.hostDraft)
+	// Older imports may contain opaque credentials. Keep an unchanged
+	// private key editable while requiring new key material to be usable.
+	if err := a.validateHostKey(host); err != nil && !(errors.Is(err, domain.ErrInvalidSSHPrivateKey) && a.hostKeyUnchanged(host)) {
+		return err
+	}
 	if host.ID == "" {
 		host.ID = fmt.Sprintf("host-%d-%d", time.Now().UnixMilli(), a.nextSession.Add(1))
 	}
 	if err := a.validateHostRoute(host); err != nil {
 		return err
 	}
+	previous, selection := a.Hosts, a.Selected
+	hosts := append([]domain.Host(nil), previous...)
 	if a.editingHost == "" {
-		a.Hosts = append(a.Hosts, host)
+		hosts = append(hosts, host)
 	} else {
 		found := false
-		for i := range a.Hosts {
-			if a.Hosts[i].ID == a.editingHost {
-				a.Hosts[i] = host
+		for i := range hosts {
+			if hosts[i].ID == a.editingHost {
+				hosts[i] = host
 				found = true
 				break
 			}
@@ -661,17 +670,25 @@ func (a *App) SaveHostEditor() error {
 			return fmt.Errorf("host no longer exists")
 		}
 	}
-	a.Selected = host.ID
-	a.hostEditor = false
-	a.editingHost = ""
-	a.hostTestStatus = i18n.Message{}
-	a.hostTestFailed = false
-	return a.persist()
+	a.Hosts, a.Selected = hosts, host.ID
+	if err := a.persist(); err != nil {
+		a.Hosts, a.Selected = previous, selection
+		return err
+	}
+	a.CancelHostEditor()
+	return nil
 }
 
 // TestHostDraft checks the host editor credentials without opening a terminal.
 func (a *App) TestHostDraft() {
-	host := a.resolveHostCredentials(domain.NormalizeHost(a.hostDraft))
+	draft := a.hostDraft
+	host := domain.NormalizeHost(draft)
+	if err := a.validateHostKey(host); err != nil {
+		a.hostTestStatus = i18n.M(err.Error())
+		a.hostTestFailed = true
+		return
+	}
+	host = a.resolveHostCredentials(host)
 	var route []domain.Host
 	if host.Protocol == domain.ProtocolSSH || host.JumpHostID != "" {
 		var err error
@@ -683,6 +700,7 @@ func (a *App) TestHostDraft() {
 		}
 	}
 	knownHosts, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
+	editor := a.hostKey
 	a.hostTesting = true
 	a.hostTestStatus = i18n.M("Connecting...")
 	a.hostTestFailed = false
@@ -691,7 +709,14 @@ func (a *App) TestHostDraft() {
 		defer cancel()
 		status, err := a.testHostConnection(ctx, host, knownHosts, verify, route...)
 		a.update(func() {
+			if a.hostKey != editor {
+				return
+			}
 			a.hostTesting = false
+			if !sameHostKey(a.hostDraft, draft) || a.hostDraft.Password != draft.Password {
+				a.hostTestStatus = i18n.Message{}
+				return
+			}
 			if err != nil {
 				a.hostTestStatus = i18n.M(err.Error())
 				a.hostTestFailed = true

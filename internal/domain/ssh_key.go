@@ -12,6 +12,7 @@ const MaxSSHKeyFileSize = 1 << 20
 
 var (
 	ErrInvalidSSHKey         = errors.New("Choose a valid OpenSSH or PEM private key, or an OpenSSH public key.")
+	ErrInvalidSSHPrivateKey  = errors.New("Choose a valid OpenSSH or PEM private key.")
 	ErrKeyPassphraseRequired = errors.New("This private key is encrypted. Enter its passphrase before saving.")
 	ErrKeyPassphraseInvalid  = errors.New("Could not decrypt the private key. Check its passphrase and file format.")
 )
@@ -62,6 +63,25 @@ func InspectSSHKeyFile(data []byte) (SSHKeyFile, error) {
 	return SSHKeyFile{}, ErrInvalidSSHKey
 }
 
+// ParseSSHPrivateKey unlocks an SSH private key and reports whether it is encrypted.
+// An empty passphrase can be used to detect encryption without trying to unlock the key.
+func ParseSSHPrivateKey(privateKey, passphrase string) (ssh.Signer, bool, error) {
+	data := []byte(privateKey)
+	signer, err := ssh.ParsePrivateKey(data)
+	var missing *ssh.PassphraseMissingError
+	if !errors.As(err, &missing) {
+		return signer, false, err
+	}
+	if passphrase == "" {
+		return nil, true, ErrKeyPassphraseRequired
+	}
+	signer, err = ssh.ParsePrivateKeyWithPassphrase(data, []byte(passphrase))
+	if err != nil {
+		return nil, true, ErrKeyPassphraseInvalid
+	}
+	return signer, true, nil
+}
+
 // PrepareSSHKey verifies credentials and derives the matching public key.
 // The returned private material remains in its original encrypted format.
 func PrepareSSHKey(key SSHKey) (SSHKey, error) {
@@ -76,21 +96,14 @@ func PrepareSSHKey(key SSHKey) (SSHKey, error) {
 		key.Passphrase = ""
 		return key, nil
 	}
-	signer, err := ssh.ParsePrivateKey([]byte(key.PrivateKey))
-	var missing *ssh.PassphraseMissingError
-	if errors.As(err, &missing) {
-		if key.Passphrase == "" {
-			return key, ErrKeyPassphraseRequired
+	signer, encrypted, err := ParseSSHPrivateKey(key.PrivateKey, key.Passphrase)
+	if err != nil {
+		if !encrypted {
+			err = ErrInvalidSSHKey
 		}
-		signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(key.PrivateKey), []byte(key.Passphrase))
-		if err != nil {
-			return key, ErrKeyPassphraseInvalid
-		}
-	} else if err != nil {
-		return key, ErrInvalidSSHKey
-	} else {
-		// A passphrase left over from an earlier imported key must not make
-		// the SSH transport try to decrypt an unencrypted replacement.
+		return key, err
+	}
+	if !encrypted {
 		key.Passphrase = ""
 	}
 	key.PublicKey = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))

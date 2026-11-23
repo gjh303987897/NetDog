@@ -218,13 +218,7 @@ func authMethods(ctx context.Context, host domain.Host) ([]ssh.AuthMethod, func(
 		methods = append(methods, ssh.Password(host.Password))
 	}
 	if host.PrivateKey != "" {
-		var signer ssh.Signer
-		var err error
-		if host.Passphrase != "" {
-			signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(host.PrivateKey), []byte(host.Passphrase))
-		} else {
-			signer, err = ssh.ParsePrivateKey([]byte(host.PrivateKey))
-		}
+		signer, _, err := domain.ParseSSHPrivateKey(host.PrivateKey, host.Passphrase)
 		if err != nil {
 			return nil, release, fmt.Errorf("private key: %w", err)
 		}

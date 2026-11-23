@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -27,37 +28,22 @@ func (a *App) chooseKeyFileWith(pick func() ([]string, error)) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		paths, err := pick()
-		var key domain.SSHKeyFile
-		if err == nil && len(paths) > 0 {
-			key, err = store.ReadSSHKeyFile(paths[0])
-			// The phone picker copies documents to the app cache. Remove the
-			// cached copy once parsed, even if the file was invalid.
-			if mobile {
-				_ = os.Remove(paths[0])
-			}
-		}
+		key, name, err := readChosenSSHKey(pick, mobile)
 		a.update(func() {
 			if !a.keyEditor || a.keyEditVersion != version {
 				return
 			}
 			a.keyImporting = false
 			if err != nil {
-				// Native dialog errors may include platform internals. Key
-				// parsing and file errors use stable, translated messages.
-				if len(paths) == 0 {
-					a.keyErr = "Could not open the key file picker."
-				} else {
-					a.keyErr = err.Error()
-				}
+				a.keyErr = err.Error()
 				return
 			}
-			if len(paths) == 0 || a.keyDraft != draft {
+			if name == "" || a.keyDraft != draft {
 				return
 			}
 			a.keyDraft.PublicKey, a.keyDraft.PrivateKey = key.PublicKey, key.PrivateKey
 			a.keyDraft.Passphrase = ""
-			a.keyFileName = filepath.Base(paths[0])
+			a.keyFileName = name
 			if a.keyDraft.Label == "" || (a.editingKey == "" && a.keyDraft.Label == a.T("New key")) {
 				a.keyDraft.Label = a.keyFileName
 			}
@@ -65,4 +51,21 @@ func (a *App) chooseKeyFileWith(pick func() ([]string, error)) <-chan struct{} {
 		})
 	}()
 	return done
+}
+
+func readChosenSSHKey(pick func() ([]string, error), mobile bool) (domain.SSHKeyFile, string, error) {
+	paths, err := pick()
+	if err != nil {
+		return domain.SSHKeyFile{}, "", errors.New("Could not open the key file picker.")
+	}
+	if len(paths) == 0 {
+		return domain.SSHKeyFile{}, "", nil
+	}
+	path := paths[0]
+	if mobile {
+		// The picker hands the app a temporary copy of the selected document.
+		defer os.Remove(path)
+	}
+	key, err := store.ReadSSHKeyFile(path)
+	return key, filepath.Base(path), err
 }

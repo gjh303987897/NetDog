@@ -829,6 +829,7 @@ func (a *App) hostRow(c *ui.Context, host domain.Host) {
 }
 
 func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
+	editor := a.hostKey
 	title := "Add host"
 	if a.editingHost != "" {
 		title = "Edit host"
@@ -840,16 +841,23 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 			if ui.Button(c, a.T("Cancel")).Clicked() {
 				a.CancelHostEditor()
 			}
-			if a.mobile == nil && ui.Button(c, a.T("Test connection")).Disabled(a.hostTesting || a.hostDraft.Hostname == "" || a.hostDraft.Protocol == domain.ProtocolLocal).Clicked() {
+			if a.mobile == nil && ui.Button(c, a.T("Test connection")).
+				Disabled(editor.importing || a.hostTesting || a.hostDraft.Hostname == "" || a.hostDraft.Protocol == domain.ProtocolLocal).Clicked() {
 				a.TestHostDraft()
 			}
-			if ui.PrimaryButton(c, a.T("Save")).Clicked() {
+			if ui.PrimaryButton(c, a.T("Save")).Disabled(editor.importing).Clicked() {
 				if err := a.SaveHostEditor(); err != nil {
-					a.saveErr = err
+					editor.err = err
 				}
 			}
 		})
+		if !a.hostEditor {
+			return
+		}
 		ui.Divider(c).Background(c.Theme().Border)
+		if editor.err != nil {
+			ui.Text(c, a.T(editor.err.Error())).Padding(6, 18).TextColor(c.Theme().Danger)
+		}
 		ui.Scroll(c).Grow(1).Padding(18).Children(func() {
 			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
 				a.field(c, "Label", &a.hostDraft.Label, "Production gateway")
@@ -933,57 +941,12 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 						})
 					})
 				}
-				ui.Column(c).Children(func() {
-					ui.Text(c, a.T("Keychain identity")).FontSize(12).TextColor(c.Theme().TextMuted)
-					options := []string{a.T("None")}
-					for _, key := range a.Keys {
-						options = append(options, key.DisplayName())
-					}
-					display := a.T("None")
-					for _, key := range a.Keys {
-						if key.ID == a.hostDraft.IdentityFileID {
-							display = key.DisplayName()
-							break
-						}
-					}
-					if display == a.T("None") {
-						a.hostDraft.IdentityFileID = ""
-					}
-					selected := display
-					ui.Select(c, &selected, options).Label(a.T("Keychain identity"))
-					if selected != display {
-						identity := ""
-						if selected != a.T("None") {
-							for _, key := range a.Keys {
-								if key.DisplayName() == selected {
-									identity = key.ID
-									break
-								}
-							}
-						}
-						a.hostDraft.IdentityFileID = identity
-					}
-					for _, key := range a.Keys {
-						if key.ID == a.hostDraft.IdentityFileID {
-							ui.Text(c, key.DisplayName()).FontSize(11).TextColor(c.Theme().TextMuted)
-						}
-					}
-				})
+				a.hostIdentitySelector(c)
 				ui.Column(c).Children(func() {
 					ui.Text(c, a.T("Password")).FontSize(12).TextColor(c.Theme().TextMuted)
 					ui.TextInput(c, &a.hostDraft.Password).Label(a.T("Password")).Password()
 				})
-				ui.Column(c).Children(func() {
-					ui.Text(c, a.T("Private key")).FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextArea(c, &a.hostDraft.PrivateKey).Label(a.T("Private key")).Lines(4, 10).Font("monospace")
-				})
-				ui.Column(c).Children(func() {
-					ui.Text(c, a.T("Key passphrase")).FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &a.hostDraft.Passphrase).Label(a.T("Key passphrase")).Password()
-				})
-				if a.saveErr != nil {
-					ui.Text(c, a.T(a.saveErr.Error())).TextColor(c.Theme().Danger)
-				}
+				a.hostPrivateKeyFields(c)
 				if a.mobile != nil && a.editingHost != "" && ui.Button(c, a.T("Delete host")).Clicked() {
 					a.mobile.deleteHost = a.editingHost
 				}
