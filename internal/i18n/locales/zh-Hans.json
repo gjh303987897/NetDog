@@ -271,7 +271,7 @@
   "Swap pane up": "与上方窗格交换位置",
   "Swap pane down": "与下方窗格交换位置",
   "Divider": "分隔线",
-  "Not enough space to split this tab.": "当前标签页空间不足，无法继续分屏。",
+  "This pane is too small to split.": "当前窗格空间不足，无法继续分屏。",
   "Not enough space to open the file manager.": "空间不足，无法打开文件管理器。",
   "Not enough space to open the system monitor.": "空间不足，无法打开资源监控器。",
   "Not enough space to swap these panes.": "空间不足，无法交换这两个窗格。",

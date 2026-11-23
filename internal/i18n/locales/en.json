@@ -271,7 +271,7 @@
   "Swap pane up": "Swap pane up",
   "Swap pane down": "Swap pane down",
   "Divider": "Divider",
-  "Not enough space to split this tab.": "Not enough space to split this tab.",
+  "This pane is too small to split.": "This pane is too small to split.",
   "Not enough space to open the file manager.": "Not enough space to open the file manager.",
   "Not enough space to open the system monitor.": "Not enough space to open the system monitor.",
   "Not enough space to swap these panes.": "Not enough space to swap these panes.",

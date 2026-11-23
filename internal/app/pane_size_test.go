@@ -10,47 +10,80 @@ import (
 	"netdog/internal/domain"
 )
 
-func TestNestedSplitLimitKeepsSessionsAndOpensSameHostInNewTab(t *testing.T) {
-	a := New()
-	a.Hosts = []domain.Host{{
-		ID: "remote", Label: "Remote", Hostname: "remote.example",
-		Protocol: domain.ProtocolSSH, JumpHostID: "missing-jump",
-	}}
-	a.Sessions = []domain.Session{{ID: "root", Title: "Original", HostID: "remote", Status: domain.SessionConnecting}}
-	a.Active = "root"
-	tt := ui.NewTester(a.View, 1450, 800)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	for _, title := range []string{"Second", "Third"} {
-		pressShortcut(tt, a.shortcuts()[domain.ShortcutSplitRight])
-		a.renameSession(a.Active, title)
-	}
-	tt.Frame()
-	root := a.splitTrees["root"]
-	before := slices.Clone(a.Sessions)
-	leaves := domain.PaneSessions(root)
-	active := a.Active
-	if len(leaves) != 3 || len(before) != 3 || active == "root" {
-		t.Fatalf("expected three panes in one tab, got %v", leaves)
-	}
-	for _, id := range leaves {
-		session, _ := a.session(id)
-		if got := paneRect(t, tt, session.Title); got.W+0.5 < a.paneMinimum(id).width {
-			t.Fatalf("pane %s is below minimum: %v", id, got)
-		}
-	}
-	pressShortcut(tt, a.shortcuts()[domain.ShortcutSplitRight])
-	if !tt.HasText("Not enough space to split this tab.") || a.Active != active ||
-		!slices.Equal(a.Sessions, before) || !slices.Equal(domain.PaneSessions(root), leaves) {
-		t.Fatal("rejected split changed the sessions or failed to show an explanation")
-	}
-	if err := tt.Click("Open in new tab"); err != nil {
-		t.Fatal(err)
-	}
-	tab, ok := a.session(a.Active)
-	if !ok || a.Active == active || len(a.Sessions) != 4 || tab.RootID != "" ||
-		tab.Local || tab.HostID != "remote" || tab.Error != domain.ErrJumpHostMissing.Error() ||
-		!slices.Equal(domain.PaneSessions(root), leaves) {
-		t.Fatalf("new tab did not reuse the SSH target and its jump route: %+v", tab)
+func TestNestedSplitUsesOnlyTargetPaneSpace(t *testing.T) {
+	for _, action := range []domain.ShortcutAction{domain.ShortcutSplitRight, domain.ShortcutSplitDown} {
+		t.Run(string(action), func(t *testing.T) {
+			a := New()
+			a.WindowOptions("windows")
+			a.Hosts = []domain.Host{{
+				ID: "remote", Label: "Remote", Hostname: "remote.example",
+				Protocol: domain.ProtocolSSH, JumpHostID: "missing-jump",
+			}}
+			a.Sessions = []domain.Session{{ID: "root", Title: "Original", HostID: "remote", Status: domain.SessionConnecting}}
+			a.Active = "root"
+			minimum := a.terminalMinimum()
+			// Four minimum-sized panes fit in the workspace, but splitting the
+			// last quarter again would require moving an existing divider.
+			tt := ui.NewTester(a.View, int(sidebarWidth+4.5*minimum.width+16), int(4.5*minimum.height+64))
+			tt.SetScale(1.25)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+
+			split := a.shortcuts()[action]
+			pressShortcut(tt, split)
+			a.renameSession(a.Active, "Second")
+			tt.Frame()
+			original := paneRect(t, tt, "Original")
+			pressShortcut(tt, split)
+			a.renameSession(a.Active, "Third")
+			tt.Frame()
+			if got := paneRect(t, tt, "Original"); !nearPaneRect(got, original) {
+				t.Fatalf("splitting the second pane moved or resized the original: %+v to %+v", original, got)
+			}
+			root := a.splitTrees["root"]
+			before := slices.Clone(a.Sessions)
+			leaves := domain.PaneSessions(root)
+			active := a.Active
+			if len(leaves) != 3 || len(before) != 3 || active == "root" {
+				t.Fatalf("expected three panes in one tab, got %v", leaves)
+			}
+			bounds := make(map[string]ui.Rect, len(before))
+			for _, session := range before {
+				r := paneRect(t, tt, session.Title)
+				minimum := a.paneMinimum(session.ID)
+				if r.W+0.5 < minimum.width || r.H+0.5 < minimum.height {
+					t.Fatalf("pane %s is below minimum: %v", session.Title, r)
+				}
+				bounds[session.Title] = r
+			}
+
+			checkBounds := func() {
+				t.Helper()
+				for title, previous := range bounds {
+					if got := paneRect(t, tt, title); !nearPaneRect(got, previous) {
+						t.Errorf("pane %s moved or resized: %+v to %+v", title, previous, got)
+					}
+				}
+			}
+			pressShortcut(tt, split)
+			checkBounds()
+			if !tt.HasText("This pane is too small to split.") || a.Active != active ||
+				!slices.Equal(a.Sessions, before) || !slices.Equal(domain.PaneSessions(root), leaves) {
+				t.Fatal("rejected split changed the sessions or failed to show an explanation")
+			}
+			if err := tt.Click("Open in new tab"); err != nil {
+				t.Fatal(err)
+			}
+			tab, ok := a.session(a.Active)
+			if !ok || a.Active == active || len(a.Sessions) != 4 || tab.RootID != "" ||
+				tab.Local || tab.HostID != "remote" || tab.Error != domain.ErrJumpHostMissing.Error() ||
+				!slices.Equal(domain.PaneSessions(root), leaves) {
+				t.Fatalf("new tab did not reuse the SSH target and its jump route: %+v", tab)
+			}
+			if err := tt.Click("Original"); err != nil {
+				t.Fatal(err)
+			}
+			checkBounds()
+		})
 	}
 }
 

@@ -318,7 +318,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 		root = &domain.Pane{SessionID: rootID}
 	}
 	if !a.splitFits(root, id, direction, a.terminalMinimum()) {
-		a.rejectPane(rootID, session.ID, "Not enough space to split this tab.")
+		a.rejectPane(rootID, session.ID, "This pane is too small to split.")
 		return
 	}
 	newID := a.newSessionID()

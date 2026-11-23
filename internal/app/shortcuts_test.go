@@ -433,7 +433,8 @@ func TestDirectionalSplitShortcutsAndRealPaneFocus(t *testing.T) {
 			a, conn := testFileManagerApp(t, t.TempDir())
 			a.WindowOptions(platform)
 			original := a.Active
-			tt := ui.NewTester(a.View, 1280, 900)
+			minimum := a.terminalMinimum()
+			tt := ui.NewTester(a.View, int(sidebarWidth+4*minimum.width+80), int(4*minimum.height+100))
 			for index, tc := range []struct {
 				split    domain.ShortcutAction
 				back     domain.ShortcutAction
@@ -518,7 +519,8 @@ func TestSplitMenuUsesFocusedChildAndSupportsAllDirections(t *testing.T) {
 	extensionTerminal(t, a, "root")
 	extensionTerminal(t, a, "child")
 	t.Cleanup(a.CloseAll)
-	tt := ui.NewTester(a.View, 1280, 900)
+	width := int(sidebarWidth + 4*a.terminalMinimum().width + 40)
+	tt := ui.NewTester(a.View, width, 900)
 	if err := tt.RightClick("Root terminal"); err != nil {
 		t.Fatal(err)
 	}

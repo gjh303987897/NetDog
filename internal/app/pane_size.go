@@ -153,6 +153,19 @@ func (l *paneLayout) positioned(size paneSize) *domain.Pane {
 	}}
 }
 
+func (l *paneLayout) leafSize(id string, size paneSize) (paneSize, bool) {
+	if l.first == nil {
+		return size, l.pane.Leaf() && l.pane.SessionID == id
+	}
+	direction := l.pane.Direction
+	room := max(0, size.along(direction)-paneDividerSize)
+	_, _, position := l.divider(room)
+	if first, ok := l.first.leafSize(id, size.withLength(direction, position)); ok {
+		return first, true
+	}
+	return l.second.leafSize(id, size.withLength(direction, room-position))
+}
+
 func (a *App) positionedPanes(root *domain.Pane) *domain.Pane {
 	if root == nil || a.paneViewport.scale <= 0 {
 		return root
@@ -161,7 +174,6 @@ func (a *App) positionedPanes(root *domain.Pane) *domain.Pane {
 }
 
 func (a *App) splitFits(root *domain.Pane, id string, direction domain.PaneDirection, added paneSize) bool {
-	size := a.paneViewport.size
 	if a.mobile != nil || a.paneViewport.scale <= 0 {
 		return true
 	}
@@ -169,14 +181,11 @@ func (a *App) splitFits(root *domain.Pane, id string, direction domain.PaneDirec
 	if direction == domain.PaneUp || direction == domain.PaneDown {
 		axis = domain.SplitHorizontal
 	}
-	layout := measurePane(root, func(leaf string) paneSize {
-		minimum := a.paneMinimum(leaf)
-		if leaf == id {
-			minimum = splitMinimum(axis, minimum, added)
-		}
-		return minimum
-	})
-	return size.fits(layout.minimum)
+	// Each existing divider already allocates space to its children. Fit
+	// both panes inside that allocation so the rest of the layout stays put.
+	layout := measurePane(root, a.paneMinimum)
+	available, found := layout.leafSize(id, a.paneViewport.size)
+	return found && available.fits(splitMinimum(axis, a.paneMinimum(id), added))
 }
 
 type paneLimitNotice struct {
