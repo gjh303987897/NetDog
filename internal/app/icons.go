@@ -1,6 +1,27 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"log"
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+
+	"netdog/public"
+)
+
+var workspaceIcon = sync.OnceValue(func() *ui.Bitmap {
+	icon, err := ui.DecodeBitmapScaled(public.AppIconPNG, 128)
+	if err != nil {
+		log.Printf("workspace icon: %v", err)
+	}
+	return icon
+})
+
+func workspaceBrandIcon(c *ui.Context) {
+	if icon := workspaceIcon(); icon != nil {
+		ui.Image(c, icon).Size(32, 32).Shrink(0).Role(ui.RoleNone)
+	}
+}
 
 var (
 	iconDatabase     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>`))

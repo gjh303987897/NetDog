@@ -4,12 +4,12 @@ The Go + MyGo application retains these assets:
 
 | File | Use |
 | --- | --- |
-| `icon.png` | Application icon configured by `mygo.json`, used by MyGo packaging and the READMEs |
+| `icon.png` | Application icon used by the native interface, MyGo packaging, and the READMEs |
 | `icon.svg` | Editable source for the application icon |
 | `tray-icon.png` | Tray icon embedded by `main.go` |
 | `tray-icon.svg` | Editable source for the tray icon |
 
-Native UI icons are defined as SVGs in `internal/app/icons.go`. Text rendering
+Navigation icons are defined as SVGs in `internal/app/icons.go`. Text rendering
 and terminal fonts are managed by MyGo and `plugins/terminal`; the old frontend's
 font files are not used.
 

@@ -683,9 +683,7 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
 
 func (a *App) sidebarContents(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Padding(16, 18, 12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(28, 28).Radius(8).Background(c.Theme().Accent).Children(func() {
-			ui.Text(c, "N").Bold().TextColor(c.Theme().AccentText).TextAlign(ui.Center)
-		})
+		workspaceBrandIcon(c)
 		ui.Column(c).Children(func() {
 			ui.Text(c, brand.Name).Bold()
 			ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted)

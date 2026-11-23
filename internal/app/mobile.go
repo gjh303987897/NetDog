@@ -207,6 +207,7 @@ func (a *App) showMobilePage(page mobilePage) {
 func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 	ui.Column(c).Grow(1).Basis(0).FillWidth().MinHeight(0).Padding(12).Gap(10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			workspaceBrandIcon(c)
 			ui.Text(c, brand.Name).FontSize(24).Bold().Grow(1)
 			a.mobileAddHost(c, background)
 		})

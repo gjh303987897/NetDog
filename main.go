@@ -18,13 +18,11 @@ import (
 	"netdog/internal/mcp"
 	"netdog/internal/plugins"
 	"netdog/internal/store"
+	"netdog/public"
 )
 
 //go:embed public/tray-icon.png
 var trayIcon []byte
-
-//go:embed public/icon.png
-var appIcon []byte
 
 func main() {
 	mygo.App.SetName(brand.Name)
@@ -64,7 +62,7 @@ func main() {
 		win := mygo.NewWindow(state.WindowOptions(runtime.GOOS))
 		state.Window = win
 		if runtime.GOOS == "linux" || runtime.GOOS == "windows" {
-			if err := win.SetIcon(appIcon); err != nil {
+			if err := win.SetIcon(public.AppIconPNG); err != nil {
 				log.Printf("window icon: %v", err)
 			}
 		}
