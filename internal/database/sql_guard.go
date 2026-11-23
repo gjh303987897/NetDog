@@ -22,7 +22,6 @@ func scanReadStatement(engine domain.DatabaseEngine, text string, boundary *int)
 	postgres := engine == domain.PostgreSQL
 	mysql := engine == domain.MySQL || engine == domain.MariaDB
 	tsql := engine == domain.SQLServer
-	duckdb := engine == domain.DuckDB
 	started, ended := false, false
 	depth, selected, setOperator := 0, false, false
 	for i := 0; i < len(text); {
@@ -42,7 +41,7 @@ func scanReadStatement(engine domain.DatabaseEngine, text string, boundary *int)
 			if mysql && (strings.HasPrefix(text[i:], "/*!") || strings.HasPrefix(strings.ToUpper(text[i:min(i+4, len(text))]), "/*M!")) {
 				return false
 			}
-			end := blockCommentEnd(text, i+2, postgres || tsql || duckdb)
+			end := blockCommentEnd(text, i+2, postgres || tsql)
 			if end < 0 {
 				return false
 			}
@@ -77,9 +76,6 @@ func scanReadStatement(engine domain.DatabaseEngine, text string, boundary *int)
 			case "INTO", "INSERT", "UPDATE", "DELETE", "REPLACE", "MERGE", "CALL", "SET", "LOCK", "UNLOCK":
 				return false
 			}
-			if duckdb && token == "NEXTVAL" {
-				return false
-			}
 			if tsql {
 				switch token {
 				case "ALTER", "BACKUP", "BEGIN", "BULK", "COMMIT", "CREATE", "DBCC",
@@ -106,7 +102,7 @@ func scanReadStatement(engine domain.DatabaseEngine, text string, boundary *int)
 					return false
 				}
 			}
-			if (postgres || duckdb) && token == "E" && end < len(text) && text[end] == '\'' {
+			if postgres && token == "E" && end < len(text) && text[end] == '\'' {
 				end = quotedEnd(text, end, '\'', true, false, false)
 				if end < 0 {
 					return false
@@ -118,7 +114,7 @@ func scanReadStatement(engine domain.DatabaseEngine, text string, boundary *int)
 		if !started {
 			return false
 		}
-		if (postgres || duckdb) && text[i] == '$' {
+		if postgres && text[i] == '$' {
 			end := identifierEnd(text, i+1, false)
 			if end < len(text) && text[end] == '$' {
 				tag := text[i : end+1]

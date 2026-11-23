@@ -135,7 +135,6 @@ func TestReadQueryStatementBoundary(t *testing.T) {
 		{domain.SQLServer, `WITH t AS (SELECT 1 AS [na]]me]) SELECT * FROM t UNION ALL SELECT 2`, true},
 		{domain.SQLServer, `SELECT 1 SELECT 2`, false},
 		{domain.SQLServer, `BEGIN TRANSACTION`, false},
-		{domain.DuckDB, `SELECT [1, 2] AS arr`, true},
 	} {
 		if got := readStatement(tc.engine, tc.statement); got != tc.allowed {
 			t.Errorf("%s %q: got %v, want %v", tc.engine, tc.statement, got, tc.allowed)

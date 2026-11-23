@@ -231,7 +231,7 @@ func (a *App) connectDatabase(config domain.DatabaseConnection, temporaryFile st
 	}()
 }
 
-func (a *App) chooseDatabaseFile(engine domain.DatabaseEngine) {
+func (a *App) chooseSQLiteFile() {
 	workspace := &a.database
 	if workspace.picking {
 		return
@@ -241,11 +241,7 @@ func (a *App) chooseDatabaseFile(engine domain.DatabaseEngine) {
 	version := workspace.pickerVersion
 	draft := workspace.draft
 	editable := workspace.editFiles
-	title := "Open SQLite file"
-	if engine == domain.DuckDB {
-		title = "Open DuckDB file"
-	}
-	parent, title, mobile := a.Window, a.T(title), a.mobile != nil
+	parent, title, mobile := a.Window, a.T("Open SQLite file"), a.mobile != nil
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title})
 		a.update(func() {
@@ -276,7 +272,7 @@ func (a *App) chooseDatabaseFile(engine domain.DatabaseEngine) {
 			if mobile {
 				temporary = paths[0]
 			}
-			a.connectDatabase(domain.DatabaseConnection{Engine: engine, File: paths[0], AllowEdits: editable}, temporary)
+			a.connectDatabase(domain.DatabaseConnection{Engine: domain.SQLite, File: paths[0], AllowEdits: editable}, temporary)
 		})
 	}()
 }
@@ -376,20 +372,16 @@ func (a *App) refreshDatabaseObjects(session *databaseSession) {
 	})
 }
 
-func databaseFileEngine(name string) domain.DatabaseEngine {
+func isSQLiteDatabaseFile(name string) bool {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".db", ".sqlite", ".sqlite3", ".db3":
-		return domain.SQLite
-	case ".duckdb", ".ddb":
-		if database.DuckDBAvailable {
-			return domain.DuckDB
-		}
+		return true
 	}
-	return ""
+	return false
 }
 
-func (a *App) openLocalDatabaseFile(path string, engine domain.DatabaseEngine) {
+func (a *App) openLocalSQLiteFile(path string) {
 	a.Section = SectionDatabase
 	a.database.draft = nil
-	a.connectDatabase(domain.DatabaseConnection{Engine: engine, File: path, AllowEdits: a.database.editFiles}, "")
+	a.connectDatabase(domain.DatabaseConnection{Engine: domain.SQLite, File: path, AllowEdits: a.database.editFiles}, "")
 }

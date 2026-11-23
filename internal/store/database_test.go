@@ -19,7 +19,8 @@ func TestDatabaseConnectionsEncryptedAndDeviceLocal(t *testing.T) {
 	profiles := []domain.DatabaseConnection{
 		{ID: "db", Engine: domain.MariaDB, Host: "private-db.example", Password: "database-password", JumpHostID: "jump", TLS: true, AllowEdits: true},
 		{ID: "mongo", Engine: domain.MongoDB, Database: "inventory", AuthDatabase: "admin", Username: "reader", Password: "mongo-password"},
-		{ID: "duck", Engine: domain.DuckDB, File: "/files/demo.duckdb"},
+		// Retired connection profiles still round-trip through encrypted storage.
+		{ID: "duck", Engine: "DuckDB", File: "/files/demo.duckdb", AllowEdits: true},
 	}
 	if err := s.SaveDatabaseConnections(profiles); err != nil {
 		t.Fatal(err)

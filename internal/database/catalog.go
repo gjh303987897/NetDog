@@ -57,9 +57,6 @@ func (c *Client) SearchObjects(ctx context.Context, search string) (objects []Ob
   AND pg_catalog.has_schema_privilege(n.oid,'USAGE') AND pg_catalog.has_table_privilege(c.oid,'SELECT')`
 	case domain.SQLite:
 		statement = `SELECT 'main', name, upper(type) FROM main.sqlite_schema WHERE type IN ('table','view') AND name NOT GLOB 'sqlite_*'`
-	case domain.DuckDB:
-		statement = `SELECT table_schema, table_name, table_type FROM information_schema.tables
- WHERE table_catalog = current_database() AND table_type IN ('BASE TABLE','VIEW')`
 	case domain.Oracle:
 		statement = `SELECT owner, table_name, 'BASE TABLE' FROM all_tables WHERE owner NOT IN ('SYS','SYSTEM')
  UNION ALL SELECT owner, view_name, 'VIEW' FROM all_views WHERE owner NOT IN ('SYS','SYSTEM')`
@@ -116,15 +113,6 @@ func (c *Client) Columns(ctx context.Context, object Object) (columns []Column, 
 	case domain.SQLite:
 		statement = `PRAGMA main.table_xinfo('` + strings.ReplaceAll(object.Name, "'", "''") + `')`
 		args = nil
-	case domain.DuckDB:
-		statement = `SELECT c.column_name, c.data_type, c.is_nullable = 'YES',
- EXISTS (SELECT 1 FROM information_schema.table_constraints t JOIN information_schema.key_column_usage k
- ON k.constraint_catalog=t.constraint_catalog AND k.constraint_schema=t.constraint_schema AND k.constraint_name=t.constraint_name
- AND k.table_catalog=t.table_catalog AND k.table_schema=t.table_schema AND k.table_name=t.table_name
- WHERE t.constraint_type='PRIMARY KEY' AND c.table_catalog=k.table_catalog AND c.table_schema=k.table_schema
- AND c.table_name=k.table_name AND c.column_name=k.column_name),
- COALESCE(c.is_generated='ALWAYS', false)
- FROM information_schema.columns c WHERE c.table_catalog=current_database() AND c.table_schema=? AND c.table_name=? ORDER BY c.ordinal_position`
 	case domain.Oracle:
 		statement = `SELECT c.column_name, c.data_type, CASE WHEN c.nullable='Y' THEN 1 ELSE 0 END,
  CASE WHEN EXISTS (SELECT 1 FROM all_constraints p JOIN all_cons_columns k
@@ -207,8 +195,6 @@ func (c *Client) Page(ctx context.Context, object Object, columns []Column, offs
 			bind = "$1"
 		case domain.MySQL, domain.MariaDB:
 			cast = "CHAR"
-		case domain.DuckDB:
-			cast = "VARCHAR"
 		case domain.Oracle:
 			cast, bind = "VARCHAR2(4000)", ":1"
 		case domain.SQLServer:

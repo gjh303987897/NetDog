@@ -79,12 +79,9 @@ func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 					workspace.notice = i18n.Message{}
 				}
 				if ui.Button(c, a.T("Open SQLite file")).Grow(1).MinWidth(0).Height(44).Disabled(workspace.picking).Clicked() {
-					a.chooseDatabaseFile(domain.SQLite)
+					a.chooseSQLiteFile()
 				}
 			})
-			if database.DuckDBAvailable && ui.Button(c, a.T("Open DuckDB file")).Height(44).Disabled(workspace.picking).Clicked() {
-				a.chooseDatabaseFile(domain.DuckDB)
-			}
 			label := "Allow editing when opening database files"
 			if mobile {
 				label = "Edit a copy of the SQLite file"
@@ -101,10 +98,14 @@ func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 				ui.Column(c.Key(config.ID)).FillWidth().Padding(12).Gap(6).Radius(8).Background(c.Theme().Surface).Children(func() {
 					ui.Text(c, config.Name).Bold().SingleLine()
 					location := config.Address() + " / " + config.Database
-					if config.Engine.FileBased() {
+					if config.File != "" {
 						location = config.File
 					}
 					ui.Text(c, string(config.Engine)+" · "+location).SingleLine().TextColor(c.Theme().TextMuted)
+					supported := config.Engine.Supported()
+					if !supported {
+						ui.Text(c, a.T("This database engine is no longer supported.")).TextColor(c.Theme().TextMuted).FontSize(12)
+					}
 					ui.Row(c).Gap(6).Children(func() {
 						if workspace.deleteID == config.ID {
 							if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
@@ -118,16 +119,14 @@ func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 							}
 							return
 						}
-						unavailable := config.Engine == domain.DuckDB && !database.DuckDBAvailable
-						if unavailable {
-							ui.Text(c, a.T("DuckDB is unavailable in this build.")).TextColor(c.Theme().TextMuted).FontSize(12)
-						}
-						if ui.PrimaryButton(c, a.T("Connect")).Height(44).Disabled(workspace.picking || unavailable).Clicked() {
-							a.connectDatabase(config, "")
-						}
-						if ui.Button(c, a.T("Edit")).Height(44).Disabled(workspace.picking).Clicked() {
-							workspace.draft = &config
-							workspace.notice = i18n.Message{}
+						if supported {
+							if ui.PrimaryButton(c, a.T("Connect")).Height(44).Disabled(workspace.picking).Clicked() {
+								a.connectDatabase(config, "")
+							}
+							if ui.Button(c, a.T("Edit")).Height(44).Disabled(workspace.picking).Clicked() {
+								workspace.draft = &config
+								workspace.notice = i18n.Message{}
+							}
 						}
 						if ui.Button(c, a.T("Delete")).Height(44).Clicked() {
 							workspace.deleteID = config.ID
@@ -157,31 +156,18 @@ func (a *App) databaseEditor(c *ui.Context, mobile bool) {
 			if !mobile || draft.Engine == domain.SQLite {
 				engines = append(engines, domain.SQLite)
 			}
-			engines = append(engines, domain.DuckDB)
-			duckDBUnavailable := mobile || !database.DuckDBAvailable
-			engineLabel := func(engine domain.DatabaseEngine) string {
-				if engine == domain.DuckDB && duckDBUnavailable {
-					return a.T("DuckDB (not supported)")
-				}
-				return string(engine)
-			}
 			ui.Text(c, a.T("Database engine")).FontSize(12)
-			ui.PopoverMenuButton(c, engineLabel(draft.Engine), func(menu *ui.Menu) {
+			ui.PopoverMenuButton(c, string(draft.Engine), func(menu *ui.Menu) {
 				for _, engine := range engines {
-					unavailable := engine == domain.DuckDB && duckDBUnavailable
-					if menu.Item(engineLabel(engine)).Radio(engine == draft.Engine).Disabled(unavailable).Chosen() && engine != draft.Engine {
+					if menu.Item(string(engine)).Radio(engine == draft.Engine).Chosen() && engine != draft.Engine {
 						*draft = domain.DatabaseConnection{ID: draft.ID, Name: draft.Name, Engine: engine, TLS: true}
 					}
 				}
 			}).Label(a.T("Database engine")).Height(44).FillWidth().Justify(ui.SpaceBetween)
 			field(&draft.Name, "Name", "", false)
-			if draft.Engine.FileBased() {
-				label := "Choose SQLite file"
-				if draft.Engine == domain.DuckDB {
-					label = "Choose DuckDB database file."
-				}
-				if !mobile && ui.Button(c, a.T(label)).Height(44).Disabled(workspace.picking).Clicked() {
-					a.chooseDatabaseFile(draft.Engine)
+			if draft.Engine == domain.SQLite {
+				if !mobile && ui.Button(c, a.T("Choose SQLite file")).Height(44).Disabled(workspace.picking).Clicked() {
+					a.chooseSQLiteFile()
 				}
 				ui.Text(c, draft.File).FontSize(12).SingleLine()
 			} else {
@@ -206,7 +192,7 @@ func (a *App) databaseEditor(c *ui.Context, mobile bool) {
 			if draft.Engine.SQL() {
 				ui.Checkbox(c, &draft.AllowEdits, a.T("Allow editing table data"))
 			}
-			if !draft.Engine.FileBased() {
+			if draft.Engine != domain.SQLite {
 				label := "Use a database account with read-only permissions."
 				if draft.AllowEdits {
 					label = "The database account needs UPDATE permission for the tables you edit."

@@ -21,7 +21,6 @@ func main() {
 	flag.StringVar(&opts.AppImageRuntimeDir, "appimage-runtime-dir", "", "optional directory containing runtime-x86_64 and runtime-aarch64 for offline AppImage packaging")
 	flag.StringVar(&opts.Flatpak, "flatpak", "flatpak", "path to the host's flatpak executable")
 	flag.StringVar(&opts.RuntimeVersion, "flatpak-runtime-version", "25.08", "org.freedesktop.Platform runtime branch")
-	flag.BoolVar(&opts.DuckDB, "duckdb", false, "include DuckDB using cgo and the target C toolchain")
 	flag.BoolVar(&opts.DryRun, "dry-run", false, "print the build plan without building or writing files")
 	flag.Parse()
 	if flag.NArg() != 0 {

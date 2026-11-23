@@ -9,21 +9,20 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netdog/internal/database"
 	"netdog/internal/domain"
 	"netdog/internal/store"
 )
 
-func TestDatabaseEnginePickerDuckDBAvailability(t *testing.T) {
+func TestDatabaseEnginePickerRemovesDuckDB(t *testing.T) {
 	for _, layout := range []struct {
-		name        string
-		width       int
-		language    string
-		unavailable string
+		name     string
+		width    int
+		language string
 	}{
-		{"desktop", 1120, domain.LanguageEnglish, "DuckDB (not supported)"},
-		{"android", 340, domain.LanguageEnglish, "DuckDB (not supported)"},
-		{"ios", 380, domain.LanguageChinese, "DuckDB（暂不支持）"},
+		{"desktop", 1120, domain.LanguageEnglish},
+		{"android", 340, domain.LanguageEnglish},
+		{"ios", 380, domain.LanguageChinese},
+		{"ipad", 1024, domain.LanguageChinese},
 	} {
 		t.Run(layout.name, func(t *testing.T) {
 			a := New()
@@ -40,30 +39,56 @@ func TestDatabaseEnginePickerDuckDBAvailability(t *testing.T) {
 			}
 
 			click("PostgreSQL")
-			if !mobile && database.DuckDBAvailable {
-				click("DuckDB")
-				if a.database.draft.Engine != domain.DuckDB {
-					t.Fatal("the supported DuckDB option did not select the engine")
-				}
-				return
-			}
-
-			row, ok := tt.Find(layout.unavailable)
-			if !ok {
-				t.Fatal("the unavailable DuckDB option is missing")
-			}
-			tt.ClickAt(row.X+row.W/2, row.Y+row.H/2)
-			if a.database.draft.Engine != domain.PostgreSQL {
-				t.Fatal("clicking the disabled DuckDB option changed the engine")
-			}
-			if !tt.HasText(layout.unavailable) {
-				click("PostgreSQL")
+			if tt.HasText("DuckDB") {
+				t.Fatal("the retired database engine is still in the picker")
 			}
 			click("Redis")
 			if a.database.draft.Engine != domain.Redis {
 				t.Fatal("the available Redis option did not select the engine")
 			}
 		})
+	}
+}
+
+func TestDatabaseRetiredConnectionCanBeRemovedWithoutDeletingItsFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "archive.duckdb")
+	const contents = "legacy database file"
+	if err := os.WriteFile(file, []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a := New()
+	t.Cleanup(a.CloseAll)
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.AttachStore(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDatabaseConnections([]domain.DatabaseConnection{{ID: "legacy", Name: "Archive", Engine: "DuckDB", File: file}}); err != nil {
+		t.Fatal(err)
+	}
+	a.Settings.Language = domain.LanguageChinese
+	a.ApplyLanguage()
+	tt := ui.NewTester(func(c *ui.Context) { a.databaseView(c, true) }, 380, 740)
+	if !tt.HasText("DuckDB · "+file) || !tt.HasText("此数据库引擎已停止支持。") {
+		t.Fatal("the retired connection is missing its file path or support status")
+	}
+	for _, action := range []string{"Connect", "Edit"} {
+		if _, ok := tt.Find(a.T(action)); ok {
+			t.Fatalf("the retired connection still offers %s", action)
+		}
+	}
+	for _, action := range []string{"Delete", "Confirm deletion"} {
+		if err := tt.Click(a.T(action)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if saved, err := s.LoadDatabaseConnections(); err != nil || len(saved) != 0 {
+		t.Fatalf("the connection profile was not removed: %v, %v", saved, err)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != contents {
+		t.Fatalf("deleting the profile affected the database file: %v", err)
 	}
 }
 

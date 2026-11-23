@@ -64,8 +64,6 @@ func Open(ctx context.Context, config domain.DatabaseConnection, dial Dial) (*Cl
 	switch config.Engine {
 	case domain.SQLite:
 		db, err = openSQLite(config.File, config.AllowEdits)
-	case domain.DuckDB:
-		db, err = openDuckDB(config.File, config.AllowEdits)
 	case domain.Oracle:
 		db, err = openOracle(config, dial)
 	case domain.SQLServer:

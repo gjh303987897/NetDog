@@ -14,7 +14,6 @@ const (
 	MySQL      DatabaseEngine = "MySQL"
 	MariaDB    DatabaseEngine = "MariaDB"
 	SQLite     DatabaseEngine = "SQLite"
-	DuckDB     DatabaseEngine = "DuckDB"
 	Oracle     DatabaseEngine = "Oracle"
 	SQLServer  DatabaseEngine = "SQL Server"
 	MongoDB    DatabaseEngine = "MongoDB"
@@ -56,20 +55,19 @@ func (engine DatabaseEngine) DefaultPort() string {
 	}
 }
 
-func (engine DatabaseEngine) FileBased() bool { return engine == SQLite || engine == DuckDB }
+func (engine DatabaseEngine) Supported() bool { return engine == SQLite || engine.DefaultPort() != "" }
 
-func (engine DatabaseEngine) SQL() bool { return engine != MongoDB && engine != Redis }
+func (engine DatabaseEngine) SQL() bool {
+	return engine.Supported() && engine != MongoDB && engine != Redis
+}
 
 func (c DatabaseConnection) Address() string { return net.JoinHostPort(c.Host, c.Port) }
 
 func (c DatabaseConnection) Normalize() (DatabaseConnection, error) {
 	c.Name, c.Host, c.Port = strings.TrimSpace(c.Name), strings.TrimSpace(c.Host), strings.TrimSpace(c.Port)
 	c.Database, c.Username = strings.TrimSpace(c.Database), strings.TrimSpace(c.Username)
-	if c.Engine.FileBased() {
+	if c.Engine == SQLite {
 		if strings.TrimSpace(c.File) == "" || strings.ContainsRune(c.File, 0) {
-			if c.Engine == DuckDB {
-				return c, errors.New("Choose a DuckDB database file.")
-			}
 			return c, errors.New("Choose a SQLite database file.")
 		}
 		return DatabaseConnection{ID: c.ID, Name: c.Name, Engine: c.Engine, File: c.File, AllowEdits: c.AllowEdits}, nil

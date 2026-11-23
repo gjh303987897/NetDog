@@ -15,7 +15,11 @@ func TestDatabaseConnectionNormalization(t *testing.T) {
 		t.Fatalf("SQLite profile retained server settings: %+v, %v", c, err)
 	}
 	for _, invalid := range []DatabaseConnection{
-		{Engine: "unknown"}, {Engine: SQLite}, {Engine: MySQL, Host: "socket/path", Database: "db", Username: "a"}, {Engine: MariaDB, Host: "db", Port: "65536", Database: "db", Username: "a"},
+		{Engine: "unknown"},
+		{Engine: "DuckDB", File: "existing.duckdb", AllowEdits: true},
+		{Engine: SQLite},
+		{Engine: MySQL, Host: "socket/path", Database: "db", Username: "a"},
+		{Engine: MariaDB, Host: "db", Port: "65536", Database: "db", Username: "a"},
 	} {
 		if _, err := invalid.Normalize(); err == nil {
 			t.Fatalf("invalid profile accepted: %+v", invalid)
@@ -34,20 +38,15 @@ func TestDatabaseNewEngineProfiles(t *testing.T) {
 		{DatabaseConnection{Engine: MongoDB, Host: "mongo", Database: "demo", AuthDatabase: " admin "}, "27017", "demo", "admin"},
 		{DatabaseConnection{Engine: Redis, Host: "redis", Password: "pass"}, "6379", "0", ""},
 		{DatabaseConnection{Engine: Redis, Host: "redis", Database: "02", Username: "reader"}, "6379", "2", ""},
-		{DatabaseConnection{Engine: DuckDB, File: "demo.duckdb", Host: "ignored", Password: "discard"}, "", "", ""},
 	} {
 		config, err := tc.config.Normalize()
 		if err != nil || config.Engine != tc.config.Engine || config.Port != tc.port || config.Database != tc.db || config.AuthDatabase != tc.authDatabase || config.File != tc.config.File {
 			t.Errorf("normalize %s: got %+v, %v", tc.config.Engine, config, err)
 		}
-		if tc.config.Engine.FileBased() && (config.Host != "" || config.Password != "") {
-			t.Errorf("file profile retained server settings: %+v", config)
-		}
 	}
 	for _, config := range []DatabaseConnection{
 		{Engine: Redis, Host: "redis", Database: "-1"},
 		{Engine: MongoDB, Host: "mongo", Database: "demo", Password: "missing username"},
-		{Engine: DuckDB},
 	} {
 		if _, err := config.Normalize(); err == nil {
 			t.Errorf("accepted invalid %s profile", config.Engine)

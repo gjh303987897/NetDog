@@ -57,12 +57,11 @@ func (c *Client) Query(ctx context.Context, statement string) (Result, error) {
 func (c *Client) read(ctx context.Context, fn func(context.Context, func(string, ...any) (*sql.Rows, error)) error) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	writableDuckDB := c.config.Engine == domain.DuckDB && c.config.AllowEdits
-	if c.config.Engine.FileBased() && !writableDuckDB {
+	if c.config.Engine == domain.SQLite {
 		return fn(ctx, func(s string, args ...any) (*sql.Rows, error) { return c.db.QueryContext(ctx, s, args...) })
 	}
 	oracle := c.config.Engine == domain.Oracle
-	nativeReadOnly := !oracle && c.config.Engine != domain.SQLServer && !writableDuckDB
+	nativeReadOnly := !oracle && c.config.Engine != domain.SQLServer
 	tx, err := c.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: nativeReadOnly})
 	if err != nil {
 		return err
