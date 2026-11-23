@@ -44,12 +44,22 @@ Host skip-this
 			if err := a.AttachStore(s); err != nil {
 				t.Fatal(err)
 			}
-			width := 1024
-			if platform != "linux" {
+			width, height := 390, 780
+			if platform == "linux" {
+				opts := a.WindowOptions(platform)
+				width, height = opts.MinWidth, opts.MinHeight
+			} else {
 				a.MobileWindowOptions(platform)
-				width = 390
 			}
-			tt := ui.NewTester(a.View, width, 780)
+			tt := ui.NewTester(a.View, width, height)
+			if platform == "linux" {
+				if _, ok := tt.Find("Import SSH config"); ok {
+					t.Fatal("import button is still in the desktop sidebar")
+				}
+				if err := tt.Click("Known Hosts"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if err := tt.Click("Import SSH config"); err != nil {
 				t.Fatal(err)
 			}

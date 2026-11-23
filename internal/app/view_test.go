@@ -191,12 +191,27 @@ func TestManagementNavigationWithOpenSessions(t *testing.T) {
 
 func TestHostEditorAddAndDelete(t *testing.T) {
 	app := New()
-	tt := ui.NewTester(app.View, 1000, 680)
-	if err := tt.Click("Add host"); err != nil {
+	app.Settings.Language = domain.LanguageChinese
+	opts := app.WindowOptions("linux")
+	tt := ui.NewTester(app.View, opts.MinWidth, opts.MinHeight)
+	if _, ok := tt.Find("添加主机"); ok {
+		t.Fatal("add host button is still in the sidebar")
+	}
+	if err := tt.Click("已知主机"); err != nil {
 		t.Fatal(err)
 	}
-	if !app.hostEditor {
-		t.Fatal("host editor did not open")
+	if _, ok := tt.Find("添加主机密钥"); ok {
+		t.Fatal("add host key button is still on the known hosts page")
+	}
+	app.sftpOpen = true
+	if err := tt.Click("新建主机"); err != nil {
+		t.Fatal(err)
+	}
+	if app.Section != SectionHosts || !app.hostEditor || !tt.HasText(app.T("Hostname")) {
+		t.Fatal("host editor did not open from known hosts")
+	}
+	if !app.sftpOpen || len(app.Known) != 0 {
+		t.Fatal("new host action changed the SFTP session or known hosts")
 	}
 	app.hostDraft.Label = "Test Host"
 	app.hostDraft.Hostname = "test.example.net"

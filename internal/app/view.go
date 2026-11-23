@@ -71,10 +71,10 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 				switch {
 				case a.Section != SectionHosts:
 					a.sectionPage(c, colors)
-				case a.sftpOpen:
-					a.sftpView(c, colors)
 				case a.hostEditor:
 					a.hostEditorView(c, colors)
+				case a.sftpOpen:
+					a.sftpView(c, colors)
 				case len(a.Sessions) == 0:
 					a.emptyWorkSurface(c, colors)
 				default:
@@ -169,14 +169,17 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 	}
 }
 
-func (a *App) pageHeader(c *ui.Context, title, subtitle, addLabel string, add func()) {
+func (a *App) pageHeader(c *ui.Context, title, subtitle, actionLabel string, onAction func(), secondary ...func()) {
 	ui.Row(c).Padding(14, 18).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).Children(func() {
 			ui.Text(c, a.T(title)).FontSize(22).Bold()
 			ui.Text(c, a.T(subtitle)).FontSize(12).TextColor(c.Theme().TextMuted)
 		})
-		if ui.PrimaryButton(c, a.T(addLabel)).Clicked() {
-			add()
+		for _, draw := range secondary {
+			draw()
+		}
+		if ui.PrimaryButton(c, a.T(actionLabel)).Clicked() {
+			onAction()
 		}
 	})
 	ui.Divider(c).Background(c.Theme().Border)
@@ -323,7 +326,9 @@ func (a *App) snippetsPage(c *ui.Context, colors theme.Palette) {
 
 func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		a.pageHeader(c, "Known Hosts", "Trusted host key fingerprints.", "Add host key", a.AddKnownHost)
+		a.pageHeader(c, "Known Hosts", "Trusted host key fingerprints.", "New host", a.BeginNewHost, func() {
+			a.sshConfigImportButton(c, false)
+		})
 		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
 				for _, known := range a.Known {
@@ -689,20 +694,9 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette) {
 
 	ui.Row(c).Padding(0, 12, 12, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).OnChange(func() {
+		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).Grow(1).OnChange(func() {
 			a.Selected = ""
 		})
-		add := ui.ButtonBase(c).Label(a.T("Add host")).Tooltip(a.T("Add host")).Size(28, 28).Radius(6)
-		if a.glassAppearance() {
-			add.Radius(14)
-			a.navigationFeedback(c, add, false)
-		}
-		if add.Children(func() {
-			icon := ui.Icon(c, iconPlus).FontSize(13)
-			a.pressIconFeedback(c, add, icon)
-		}).Clicked() {
-			a.BeginNewHost()
-		}
 	})
 
 	if a.glassAppearance() {
@@ -771,12 +765,11 @@ func (a *App) hostList(c *ui.Context) {
 		list.FillHeight()
 	}
 	list.Children(func() {
-		a.sshConfigImportButton(c, false)
 		if len(hosts) == 0 {
 			ui.Column(c).Fill().Center().Padding(24).Children(func() {
 				if len(a.Hosts) == 0 {
 					ui.Text(c, a.T("No saved hosts")).Bold()
-					ui.Text(c, a.T("Add a host to get started.")).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("Add or import from Known Hosts.")).FontSize(12).TextColor(c.Theme().TextMuted)
 				} else {
 					ui.Text(c, a.T("No hosts found")).Bold()
 					ui.Text(c, a.T("Try another name or group.")).FontSize(12).TextColor(c.Theme().TextMuted)

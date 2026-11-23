@@ -922,13 +922,6 @@ func (a *App) RunSnippet(id string) bool {
 	return false
 }
 
-// AddKnownHost adds a trusted-host placeholder.
-func (a *App) AddKnownHost() {
-	id := fmt.Sprintf("known-%d", time.Now().UnixMilli())
-	a.Known = append(a.Known, domain.KnownHost{ID: id, Hostname: "example.net", Port: 22})
-	_ = a.persist()
-}
-
 func (a *App) DeleteKnownHost(id string) {
 	for i := range a.Known {
 		if a.Known[i].ID == id {

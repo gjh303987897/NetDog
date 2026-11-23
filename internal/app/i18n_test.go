@@ -99,7 +99,10 @@ func TestChineseViewsPreserveUserAndPluginText(t *testing.T) {
 	if !tt.HasText("Settings") || !tt.HasText("主机") || !tt.HasText("打开主机以开始使用") {
 		t.Fatal("host UI is not translated or user host name was translated")
 	}
-	if err := tt.Click("添加主机"); err != nil {
+	if err := tt.Click("已知主机"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("新建主机"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("主机地址") || !tt.HasText("用户名") || !tt.HasText("测试连接") {

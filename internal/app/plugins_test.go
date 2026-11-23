@@ -290,11 +290,14 @@ func TestPluginPageNavigationPreservesSessions(t *testing.T) {
 	if err := tt.Click("Plugins"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Add host"); err != nil {
+	if err := tt.Click("Known Hosts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("New host"); err != nil {
 		t.Fatal(err)
 	}
 	if app.Section != SectionHosts || !app.hostEditor || tt.HasText("Install package") {
-		t.Fatal("new host editor did not open from plugin page")
+		t.Fatal("new host editor did not open after leaving plugins")
 	}
 }
 

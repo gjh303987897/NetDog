@@ -114,11 +114,11 @@ func (a *App) confirmSSHConfig(dialog *sshConfigImport) {
 }
 
 func (a *App) sshConfigImportButton(c *ui.Context, mobile bool) {
-	height := float32(30)
+	button := ui.Button(c, a.T("Import SSH config"))
 	if mobile {
-		height = 44
+		button.FillWidth().Height(44)
 	}
-	if ui.Button(c, a.T("Import SSH config")).FillWidth().Height(height).Clicked() {
+	if button.Clicked() {
 		a.sshConfigImport = &sshConfigImport{}
 	}
 }
