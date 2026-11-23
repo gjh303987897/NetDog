@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestDatabaseConnectionNormalization(t *testing.T) {
 	c, err := (DatabaseConnection{Engine: PostgreSQL, Host: " [2001:db8::1] ", Username: " demo ", Database: " inventory ", Password: " literal password "}).Normalize()
@@ -49,5 +52,25 @@ func TestDatabaseNewEngineProfiles(t *testing.T) {
 		if _, err := config.Normalize(); err == nil {
 			t.Errorf("accepted invalid %s profile", config.Engine)
 		}
+	}
+}
+
+func TestDatabaseEditPreferenceNormalization(t *testing.T) {
+	var legacy DatabaseConnection
+	if err := json.Unmarshal([]byte(`{"engine":"SQLite","file":"existing.sqlite"}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	config, err := legacy.Normalize()
+	if err != nil || config.AllowEdits {
+		t.Fatalf("existing profile is not read-only: %+v, %v", config, err)
+	}
+	legacy.AllowEdits = true
+	config, err = legacy.Normalize()
+	if err != nil || !config.AllowEdits {
+		t.Fatalf("editing preference not retained for SQLite: %+v, %v", config, err)
+	}
+	config, err = (DatabaseConnection{Engine: Redis, Host: "cache", AllowEdits: true}).Normalize()
+	if err != nil || config.AllowEdits {
+		t.Fatalf("SQL row editing enabled for Redis: %+v, %v", config, err)
 	}
 }

@@ -28,23 +28,33 @@ func (a *App) databaseView(c *ui.Context, mobile bool) {
 			if mobile && session == nil && workspace.draft == nil && ui.Button(c, a.T("Back")).Height(44).Clicked() {
 				a.Section = SectionHosts
 			}
-			title := a.T("Databases")
+			title := a.T("Databases (Beta)")
 			if session != nil {
 				title = session.config.Name
 			}
 			ui.Text(c, title).Bold().FontSize(20).SingleLine().Grow(1).MinWidth(0)
 			if session != nil {
-				if session.operation != nil && ui.Button(c, a.T("Cancel request")).Height(40).Clicked() {
+				if session.operation != nil && !session.savingRow && ui.Button(c, a.T("Cancel request")).Height(40).Clicked() {
 					session.operation()
 				}
-				if ui.Button(c, a.T("Disconnect")).Height(40).Clicked() {
-					a.disconnectDatabase()
+				if ui.Button(c, a.T("Disconnect")).Height(40).Disabled(session.savingRow || session.exporting).Clicked() {
+					if session.copyChanged {
+						session.discardCopy = true
+					} else {
+						a.disconnectDatabase()
+					}
 				}
 			}
 		})
 		ui.Divider(c)
 		if !workspace.notice.Empty() {
 			ui.Text(c, workspace.notice.Text(a.Locale())).TextColor(c.Theme().Danger).Padding(8, 12)
+		}
+		if session != nil && session.client != nil && session.temporaryFile != "" && session.config.AllowEdits {
+			a.databaseCopyActions(c, session)
+			if workspace.session != session {
+				return
+			}
 		}
 		switch {
 		case session != nil && session.client == nil:
@@ -54,12 +64,12 @@ func (a *App) databaseView(c *ui.Context, mobile bool) {
 		case workspace.draft != nil:
 			a.databaseEditor(c, mobile)
 		default:
-			a.databaseConnectionsView(c)
+			a.databaseConnectionsView(c, mobile)
 		}
 	})
 }
 
-func (a *App) databaseConnectionsView(c *ui.Context) {
+func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 	workspace := &a.database
 	ui.Scroll(c).Fill().MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(12).Children(func() {
@@ -75,6 +85,11 @@ func (a *App) databaseConnectionsView(c *ui.Context) {
 			if database.DuckDBAvailable && ui.Button(c, a.T("Open DuckDB file")).Height(44).Disabled(workspace.picking).Clicked() {
 				a.chooseDatabaseFile(domain.DuckDB)
 			}
+			label := "Allow editing when opening database files"
+			if mobile {
+				label = "Edit a copy of the SQLite file"
+			}
+			ui.Checkbox(c, &workspace.editFiles, a.T(label)).Disabled(workspace.picking)
 			if workspace.loadError != nil {
 				ui.Text(c, a.T("Could not load database connections: %s", workspace.loadError)).TextColor(c.Theme().Danger)
 				return
@@ -187,7 +202,16 @@ func (a *App) databaseEditor(c *ui.Context, mobile bool) {
 				}
 				ui.Checkbox(c, &draft.TLS, a.T("Use TLS and verify the server"))
 				a.databaseJumpHost(c, draft)
-				ui.Text(c, a.T("Use a database account with read-only permissions.")).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
+			if draft.Engine.SQL() {
+				ui.Checkbox(c, &draft.AllowEdits, a.T("Allow editing table data"))
+			}
+			if !draft.Engine.FileBased() {
+				label := "Use a database account with read-only permissions."
+				if draft.AllowEdits {
+					label = "The database account needs UPDATE permission for the tables you edit."
+				}
+				ui.Text(c, a.T(label)).FontSize(12).TextColor(c.Theme().TextMuted)
 			}
 			ui.Row(c).Gap(8).Children(func() {
 				if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
@@ -231,7 +255,7 @@ func (a *App) databaseJumpHost(c *ui.Context, config *domain.DatabaseConnection)
 }
 
 func (a *App) databaseSessionView(c *ui.Context, session *databaseSession, wide bool) {
-	busy := session.operation != nil
+	busy := session.operation != nil || session.rowEdit != nil
 	engine := session.config.Engine
 	listLabel, prompt, _, _ := databaseObjectLabels(engine)
 	ui.Row(c).Gap(8).FillWidth().Padding(6, 12).AlignItems(ui.Center).Children(func() {
@@ -244,11 +268,19 @@ func (a *App) databaseSessionView(c *ui.Context, session *databaseSession, wide 
 			session.setResult(session.queryResult)
 		}
 		if wide {
-			ui.Text(c, a.T("Read only")).Grow(1).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+			label := "Read only"
+			if session.config.AllowEdits {
+				label = "Row editing enabled"
+			}
+			ui.Text(c, a.T(label)).Grow(1).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
 		}
 	})
-	if busy {
+	if session.operation != nil {
 		ui.Text(c, a.T("Waiting for database…")).Padding(4, 12).FontSize(12).TextColor(c.Theme().TextMuted)
+	}
+	if session.rowEdit != nil {
+		a.databaseRowEditor(c, session)
+		return
 	}
 	if !session.notice.Empty() {
 		text := ui.Text(c, session.notice.Text(a.Locale())).Padding(4, 12).FontSize(12)
@@ -450,17 +482,7 @@ func (a *App) databaseResult(c *ui.Context, session *databaseSession) {
 		return
 	}
 	if len(result.Rows) > 0 {
-		ui.Row(c).Gap(6).Padding(4, 12).FillWidth().Children(func() {
-			if ui.Button(c, a.T("Row details")).Height(40).MinWidth(0).Disabled(session.row < 0 || session.row >= len(result.Rows)).Clicked() {
-				session.details = true
-			}
-			if session.config.Engine.SQL() && ui.Button(c, a.T("Chart")).Height(40).MinWidth(0).Clicked() {
-				session.chart = true
-			}
-			if ui.Button(c, a.T("Export CSV")).Height(40).MinWidth(0).Disabled(session.exporting).Clicked() {
-				a.exportDatabaseCSV(session)
-			}
-		})
+		a.databaseResultActions(c, session)
 	}
 	if result.Truncated || session.console && result.More {
 		ui.Text(c, a.T("Some result data reached the display limit.")).Padding(4, 12).FontSize(12).TextColor(c.Theme().TextMuted)
@@ -486,6 +508,32 @@ func (a *App) databaseResult(c *ui.Context, session *databaseSession) {
 	if grid.Submitted() && session.row >= 0 && session.row < len(result.Rows) {
 		session.details = true
 	}
+}
+
+func (a *App) databaseResultActions(c *ui.Context, session *databaseSession) {
+	if session.config.AllowEdits && !session.console {
+		row, editable := session.result.EditableRow(session.row)
+		ui.Row(c).Gap(6).Padding(4, 12).FillWidth().AlignItems(ui.Center).Children(func() {
+			if ui.PrimaryButton(c, a.T("Edit row")).Height(40).Disabled(!editable || session.operation != nil || session.exporting).Clicked() {
+				a.editDatabaseRow(session, row)
+			}
+			if session.row >= 0 && !editable {
+				ui.Text(c, a.T("Editing requires a table row with a supported primary key and editable fields.")).
+					FontSize(12).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
+			}
+		})
+	}
+	ui.Row(c).Gap(6).Padding(4, 12).FillWidth().Children(func() {
+		if ui.Button(c, a.T("Row details")).Height(40).MinWidth(0).Disabled(session.row < 0 || session.row >= len(session.result.Rows)).Clicked() {
+			session.details = true
+		}
+		if session.config.Engine.SQL() && ui.Button(c, a.T("Chart")).Height(40).MinWidth(0).Clicked() {
+			session.chart = true
+		}
+		if ui.Button(c, a.T("Export CSV")).Height(40).MinWidth(0).Disabled(session.exporting).Clicked() {
+			a.exportDatabaseCSV(session)
+		}
+	})
 }
 
 func (a *App) databaseRowDetails(c *ui.Context, session *databaseSession) {

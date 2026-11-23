@@ -715,7 +715,7 @@ func (a *App) sidebarNavigation(c *ui.Context) {
 			ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts"))
 			ui.SidebarItem(c, string(SectionPersistentSSH), iconTerminal, a.T("Persistent sessions"))
 			ui.SidebarItem(c, string(SectionStorage), iconFolderClosed, a.T("Storage"))
-			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases"))
+			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases (Beta)"))
 			ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
 			ui.SidebarItem(c, string(SectionSnippets), iconSnippets, a.T("Snippets"))
 			ui.SidebarItem(c, string(SectionPorts), iconPorts, a.T("Port Forwarding"))
@@ -1370,7 +1370,7 @@ func sectionTitle(section Section) string {
 	case SectionStorage:
 		return "Storage"
 	case SectionDatabase:
-		return "Databases"
+		return "Databases (Beta)"
 	case SectionPersistentSSH:
 		return "Persistent sessions"
 	case SectionSettings:

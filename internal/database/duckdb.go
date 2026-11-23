@@ -15,7 +15,7 @@ import (
 
 const DuckDBAvailable = true
 
-func openDuckDB(path string) (*sql.DB, error) {
+func openDuckDB(path string, editable bool) (*sql.DB, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -42,6 +42,9 @@ func openDuckDB(path string) (*sql.DB, error) {
 		"threads":                      {"2"},
 		"memory_limit":                 {"128MB"},
 		"max_temp_directory_size":      {"0B"},
+	}
+	if editable {
+		options.Set("access_mode", "READ_WRITE")
 	}
 	return sql.Open("duckdb", filepath.ToSlash(absolute)+"?"+options.Encode())
 }

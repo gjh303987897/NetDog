@@ -77,6 +77,9 @@ func scanReadStatement(engine domain.DatabaseEngine, text string, boundary *int)
 			case "INTO", "INSERT", "UPDATE", "DELETE", "REPLACE", "MERGE", "CALL", "SET", "LOCK", "UNLOCK":
 				return false
 			}
+			if duckdb && token == "NEXTVAL" {
+				return false
+			}
 			if tsql {
 				switch token {
 				case "ALTER", "BACKUP", "BEGIN", "BULK", "COMMIT", "CREATE", "DBCC",

@@ -40,6 +40,7 @@ type Result struct {
 	More      bool
 	ValueType string
 	TTLMillis int64
+	edits     *rowEdits
 }
 
 func (c *Client) Query(ctx context.Context, statement string) (Result, error) {
@@ -56,11 +57,12 @@ func (c *Client) Query(ctx context.Context, statement string) (Result, error) {
 func (c *Client) read(ctx context.Context, fn func(context.Context, func(string, ...any) (*sql.Rows, error)) error) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if c.config.Engine.FileBased() {
+	writableDuckDB := c.config.Engine == domain.DuckDB && c.config.AllowEdits
+	if c.config.Engine.FileBased() && !writableDuckDB {
 		return fn(ctx, func(s string, args ...any) (*sql.Rows, error) { return c.db.QueryContext(ctx, s, args...) })
 	}
 	oracle := c.config.Engine == domain.Oracle
-	nativeReadOnly := !oracle && c.config.Engine != domain.SQLServer
+	nativeReadOnly := !oracle && c.config.Engine != domain.SQLServer && !writableDuckDB
 	tx, err := c.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: nativeReadOnly})
 	if err != nil {
 		return err
@@ -75,6 +77,11 @@ func (c *Client) read(ctx context.Context, fn func(context.Context, func(string,
 }
 
 func (c *Client) query(ctx context.Context, limit int, statement string, args ...any) (result Result, err error) {
+	return c.queryRows(ctx, limit, nil, statement, args...)
+}
+
+func (c *Client) queryRows(ctx context.Context, limit int, edits *rowEdits, statement string, args ...any) (result Result, err error) {
+	result.edits = edits
 	err = c.read(ctx, func(_ context.Context, query func(string, ...any) (*sql.Rows, error)) error {
 		rows, err := query(statement, args...)
 		if err != nil {
@@ -121,6 +128,9 @@ func (c *Client) query(ctx context.Context, limit int, statement string, args ..
 				break
 			}
 			result.Rows = append(result.Rows, row)
+			if edits != nil {
+				edits.capture(types, values, row)
+			}
 		}
 		// Return Close errors as well as iteration errors. Some drivers drain the
 		// result on Close, which can be interrupted by the same query deadline.

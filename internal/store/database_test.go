@@ -17,7 +17,7 @@ func TestDatabaseConnectionsEncryptedAndDeviceLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 	profiles := []domain.DatabaseConnection{
-		{ID: "db", Engine: domain.MariaDB, Host: "private-db.example", Password: "database-password", JumpHostID: "jump", TLS: true},
+		{ID: "db", Engine: domain.MariaDB, Host: "private-db.example", Password: "database-password", JumpHostID: "jump", TLS: true, AllowEdits: true},
 		{ID: "mongo", Engine: domain.MongoDB, Database: "inventory", AuthDatabase: "admin", Username: "reader", Password: "mongo-password"},
 		{ID: "duck", Engine: domain.DuckDB, File: "/files/demo.duckdb"},
 	}

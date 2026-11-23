@@ -2,6 +2,7 @@ package app
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -79,11 +80,19 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 	if err := raw.Close(); err != nil {
 		t.Fatal(err)
 	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, layout := range []struct {
 		name  string
 		width int
 	}{{"desktop", 1120}, {"android", 340}, {"ios", 380}, {"ipad", 1024}} {
 		t.Run(layout.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "editable.db")
+			if err := os.WriteFile(path, contents, 0600); err != nil {
+				t.Fatal(err)
+			}
 			a := New()
 			if layout.name != "desktop" {
 				platform := layout.name
@@ -101,7 +110,7 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 			if err := a.AttachStore(s); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.SaveDatabaseConnections([]domain.DatabaseConnection{{ID: "fixture", Name: "Example", Engine: domain.SQLite, File: path}}); err != nil {
+			if err := s.SaveDatabaseConnections([]domain.DatabaseConnection{{ID: "fixture", Name: "Example", Engine: domain.SQLite, File: path, AllowEdits: true}}); err != nil {
 				t.Fatal(err)
 			}
 			defer a.CloseAll()
@@ -130,7 +139,7 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 					time.Sleep(5 * time.Millisecond)
 				}
 			}
-			click("Databases")
+			click("Databases (Beta)")
 			click("Connect")
 			wait(func() bool { return a.database.session != nil && a.database.session.client != nil })
 			click("main.records")
@@ -153,6 +162,25 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 				t.Fatal("numeric chart did not open")
 			}
 			click("Back to results")
+			click("Tables and views")
+			click("main.records")
+			wait(func() bool { return a.database.session.browse && a.database.session.operation == nil })
+			cell, ok := tt.Find("Sample row")
+			if !ok {
+				t.Fatal("the record cell is missing")
+			}
+			tt.ClickAt(cell.X+cell.W/2, cell.Y+cell.H/2)
+			tt.Frame()
+			click("Edit row")
+			click("Set NULL")
+			click("Save changes")
+			wait(func() bool {
+				session := a.database.session
+				return session.operation == nil && session.rowEdit == nil && len(session.result.Rows) == 1 && session.result.Rows[0][1].Null
+			})
+			if !tt.HasText("Row saved.") {
+				t.Fatal("the row editor did not confirm the save")
+			}
 			click("Disconnect")
 			if !tt.HasText("Example") {
 				t.Fatal("the connection list did not return")

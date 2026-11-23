@@ -27,6 +27,7 @@ type databaseWorkspace struct {
 	draft         *domain.DatabaseConnection
 	deleteID      string
 	picking       bool
+	editFiles     bool
 	pickerVersion uint64
 	notice        i18n.Message
 	session       *databaseSession
@@ -40,6 +41,9 @@ type databaseSession struct {
 	client        *database.Client
 	tunnel        *ssh.Client
 	temporaryFile string
+	copyChanged   bool
+	discardCopy   bool
+	savingRow     bool
 
 	objects                   []database.Object
 	moreObjects               bool
@@ -52,6 +56,7 @@ type databaseSession struct {
 	result                    database.Result
 	browseResult, queryResult database.Result
 	browse                    bool
+	rowEdit                   *databaseRowDraft
 	exporting                 bool
 	grid                      ui.ListState
 	row                       int
@@ -235,6 +240,7 @@ func (a *App) chooseDatabaseFile(engine domain.DatabaseEngine) {
 	workspace.pickerVersion++
 	version := workspace.pickerVersion
 	draft := workspace.draft
+	editable := workspace.editFiles
 	title := "Open SQLite file"
 	if engine == domain.DuckDB {
 		title = "Open DuckDB file"
@@ -270,7 +276,7 @@ func (a *App) chooseDatabaseFile(engine domain.DatabaseEngine) {
 			if mobile {
 				temporary = paths[0]
 			}
-			a.connectDatabase(domain.DatabaseConnection{Engine: engine, File: paths[0]}, temporary)
+			a.connectDatabase(domain.DatabaseConnection{Engine: engine, File: paths[0], AllowEdits: editable}, temporary)
 		})
 	}()
 }
@@ -289,6 +295,7 @@ func (a *App) runDatabaseOperation(session *databaseSession, work func(context.C
 				return
 			}
 			session.operation = nil
+			session.savingRow = false
 			switch {
 			case ctx.Err() != nil:
 				session.notice = i18n.M("Stopped waiting for the database.")
@@ -384,5 +391,5 @@ func databaseFileEngine(name string) domain.DatabaseEngine {
 func (a *App) openLocalDatabaseFile(path string, engine domain.DatabaseEngine) {
 	a.Section = SectionDatabase
 	a.database.draft = nil
-	a.connectDatabase(domain.DatabaseConnection{Engine: engine, File: path}, "")
+	a.connectDatabase(domain.DatabaseConnection{Engine: engine, File: path, AllowEdits: a.database.editFiles}, "")
 }

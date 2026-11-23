@@ -63,9 +63,9 @@ func Open(ctx context.Context, config domain.DatabaseConnection, dial Dial) (*Cl
 	var db *sql.DB
 	switch config.Engine {
 	case domain.SQLite:
-		db, err = openSQLite(config.File)
+		db, err = openSQLite(config.File, config.AllowEdits)
 	case domain.DuckDB:
-		db, err = openDuckDB(config.File)
+		db, err = openDuckDB(config.File, config.AllowEdits)
 	case domain.Oracle:
 		db, err = openOracle(config, dial)
 	case domain.SQLServer:
@@ -77,6 +77,7 @@ func Open(ctx context.Context, config domain.DatabaseConnection, dial Dial) (*Cl
 		params.User, params.Passwd, params.DBName = config.Username, config.Password, config.Database
 		params.Net, params.Addr, params.Timeout = "tcp", config.Address(), timeout
 		params.DialFunc = dial
+		params.ClientFoundRows = config.AllowEdits
 		if config.TLS {
 			params.TLS = tlsConfig(config.Host)
 		}
@@ -129,6 +130,9 @@ func openPostgres(config domain.DatabaseConnection, dial Dial) (*sql.DB, error) 
 	params.Host, params.Port, params.User, params.Password, params.Database = config.Host, uint16(port), config.Username, config.Password, config.Database
 	params.Fallbacks = nil
 	params.RuntimeParams = map[string]string{"application_name": "NetDog", "standard_conforming_strings": "on", "default_transaction_read_only": "on", "statement_timeout": "15000"}
+	if config.AllowEdits {
+		params.RuntimeParams["default_transaction_read_only"] = "off"
+	}
 	params.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
 	params.ConnectTimeout = timeout
 	params.MaxProtocolMessageBodyLen = 8 << 20
@@ -143,7 +147,7 @@ func openPostgres(config domain.DatabaseConnection, dial Dial) (*sql.DB, error) 
 	return stdlib.OpenDB(*params), nil
 }
 
-func openSQLite(path string) (*sql.DB, error) {
+func openSQLite(path string, editable bool) (*sql.DB, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -155,8 +159,20 @@ func openSQLite(path string) (*sql.DB, error) {
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("SQLite requires a regular file")
 	}
+	query := "mode=ro&_pragma=query_only(1)&_pragma=trusted_schema(0)"
+	if editable {
+		query = "mode=rw&_pragma=foreign_keys(1)&_pragma=trusted_schema(0)"
+	}
+	return sqliteDriver.Open(sqliteURI(absolute, query), func(conn *sqlite.Conn) error {
+		conn.Limit(sqlite.LIMIT_LENGTH, 8<<20)
+		conn.Limit(sqlite.LIMIT_ATTACHED, 0)
+		return conn.SetAuthorizer(sqliteReadOnly)
+	})
+}
+
+func sqliteURI(absolute, query string) string {
 	absolute = filepath.ToSlash(absolute)
-	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: "mode=ro&_pragma=query_only(1)&_pragma=trusted_schema(0)"}
+	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: query}
 	if runtime.GOOS == "windows" {
 		if strings.HasPrefix(absolute, "//") {
 			// SQLite URI parsing strips an empty authority. Keep the UNC path intact.
@@ -165,23 +181,19 @@ func openSQLite(path string) (*sql.DB, error) {
 			uri.Path = "/" + absolute
 		}
 	}
-	return sqliteDriver.Open(uri.String(), func(conn *sqlite.Conn) error {
-		conn.Limit(sqlite.LIMIT_LENGTH, 8<<20)
-		conn.Limit(sqlite.LIMIT_ATTACHED, 0)
-		return conn.SetAuthorizer(sqliteReadOnly)
-	})
+	return uri.String()
 }
 
 func sqliteReadOnly(action sqlite.AuthorizerActionCode, first, second, _, _ string) sqlite.AuthorizerReturnCode {
 	switch action {
-	case sqlite.AUTH_SELECT, sqlite.AUTH_READ, sqlite.AUTH_RECURSIVE:
+	case sqlite.AUTH_SELECT, sqlite.AUTH_READ, sqlite.AUTH_RECURSIVE, sqlite.AUTH_TRANSACTION:
 		return sqlite.AUTH_OK
 	case sqlite.AUTH_FUNCTION:
 		if !strings.EqualFold(second, "load_extension") {
 			return sqlite.AUTH_OK
 		}
 	case sqlite.AUTH_PRAGMA:
-		if first == "table_xinfo" || first == "query_only" && second == "" {
+		if first == "table_xinfo" || first == "table_list" || first == "query_only" && second == "" {
 			return sqlite.AUTH_OK
 		}
 	}

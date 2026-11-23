@@ -71,3 +71,57 @@ func TestDuckDBBrowseAndReadOnly(t *testing.T) {
 		t.Fatal("opening the workspace changed the DuckDB file", err)
 	}
 }
+
+func TestDuckDBEditRowPersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "editable.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE records (id INTEGER PRIMARY KEY, label VARCHAR, price DECIMAL(20, 2));
+ INSERT INTO records VALUES (1, 'original', 5.00), (2, 'other', 6.00);`)
+	closeErr := db.Close()
+	if err != nil || closeErr != nil {
+		t.Fatalf("create fixture: %v, %v", err, closeErr)
+	}
+	config := domain.DatabaseConnection{Engine: domain.DuckDB, File: path, AllowEdits: true}
+	client, err := Open(t.Context(), config, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	object := Object{Schema: "main", Name: "records"}
+	cols, err := client.Columns(t.Context(), object)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := client.Page(t.Context(), object, cols, 0, Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, ok := page.EditableRow(0)
+	if !ok || len(row.Fields()) != 2 {
+		t.Fatalf("editable fields: %+v", row.Fields())
+	}
+	edits := []CellEdit{
+		{Index: 1, Value: EditValue{Text: "revised"}},
+		{Index: 2, Value: EditValue{Text: "123456789012345678.12"}},
+	}
+	if err := client.UpdateRow(t.Context(), row, edits); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	config.AllowEdits = false
+	reader, err := Open(t.Context(), config, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	result, err := reader.Query(t.Context(), `SELECT label, CAST(price AS VARCHAR) FROM records ORDER BY id`)
+	if err != nil || len(result.Rows) != 2 || result.Rows[0][0].Text != "revised" ||
+		result.Rows[0][1].Text != edits[1].Value.Text || result.Rows[1][0].Text != "other" {
+		t.Fatalf("persisted rows: %+v, %v", result.Rows, err)
+	}
+}

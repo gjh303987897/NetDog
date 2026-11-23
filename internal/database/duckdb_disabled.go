@@ -9,6 +9,6 @@ import (
 
 const DuckDBAvailable = false
 
-func openDuckDB(string) (*sql.DB, error) {
+func openDuckDB(string, bool) (*sql.DB, error) {
 	return nil, errors.New("DuckDB is unavailable in this build.")
 }

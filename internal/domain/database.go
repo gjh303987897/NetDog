@@ -34,6 +34,7 @@ type DatabaseConnection struct {
 	TLS          bool           `json:"tls,omitempty"`
 	JumpHostID   string         `json:"jumpHostId,omitempty"`
 	File         string         `json:"file,omitempty"`
+	AllowEdits   bool           `json:"allowEdits,omitempty"`
 }
 
 func (engine DatabaseEngine) DefaultPort() string {
@@ -71,7 +72,7 @@ func (c DatabaseConnection) Normalize() (DatabaseConnection, error) {
 			}
 			return c, errors.New("Choose a SQLite database file.")
 		}
-		return DatabaseConnection{ID: c.ID, Name: c.Name, Engine: c.Engine, File: c.File}, nil
+		return DatabaseConnection{ID: c.ID, Name: c.Name, Engine: c.Engine, File: c.File, AllowEdits: c.AllowEdits}, nil
 	}
 	if c.Engine.DefaultPort() == "" {
 		return c, errors.New("Choose a database engine.")
@@ -96,6 +97,9 @@ func (c DatabaseConnection) Normalize() (DatabaseConnection, error) {
 	}
 	if c.Engine != MongoDB {
 		c.AuthDatabase = ""
+	}
+	if !c.Engine.SQL() {
+		c.AllowEdits = false
 	}
 	switch c.Engine {
 	case Redis:

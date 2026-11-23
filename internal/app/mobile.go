@@ -217,7 +217,7 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 		if ui.Button(c, a.T("Storage")).Height(44).FillWidth().Clicked() {
 			a.Section = SectionStorage
 		}
-		if ui.Button(c, a.T("Databases")).Height(44).FillWidth().Clicked() {
+		if ui.Button(c, a.T("Databases (Beta)")).Height(44).FillWidth().Clicked() {
 			a.Section = SectionDatabase
 		}
 		if ui.Button(c, a.T("Persistent sessions")).Height(44).FillWidth().Clicked() {
