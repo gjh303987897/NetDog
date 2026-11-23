@@ -699,24 +699,16 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette) {
 		})
 	})
 
-	if a.glassAppearance() {
-		// A floating pane clips at its rounded edge. Scroll navigation and
-		// hosts together so neither becomes unreachable in short windows
-		// or locales whose rows need more height.
-		ui.Scroll(c.Key("sidebar-navigation")).Label(a.T("Workspace navigation")).
-			Grow(1).FillWidth().Children(func() { a.sidebarNavigation(c, colors) })
-	} else {
-		a.sidebarNavigation(c, colors)
-	}
+	a.sidebarNavigation(c)
+	ui.Divider(c).Margin(4, 12, 0, 12).Background(colors.SidebarLine)
+	a.savedHosts(c, colors)
 }
 
-func (a *App) sidebarNavigation(c *ui.Context, colors theme.Palette) {
+func (a *App) sidebarNavigation(c *ui.Context) {
 	selected := string(a.Section)
-	navigation := ui.Sidebar(c, &selected, func() {
+	navigation := ui.Sidebar(c.Key("sidebar-navigation"), &selected, func() {
 		ui.SidebarSection(c, a.T("Vault"), nil, func() {
-			ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts")).Children(func() {
-				ui.Badge(c, fmt.Sprint(len(a.Hosts)))
-			})
+			ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts"))
 			ui.SidebarItem(c, string(SectionPersistentSSH), iconTerminal, a.T("Persistent sessions"))
 			ui.SidebarItem(c, string(SectionStorage), iconFolderClosed, a.T("Storage"))
 			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases"))
@@ -729,7 +721,7 @@ func (a *App) sidebarNavigation(c *ui.Context, colors theme.Palette) {
 			ui.SidebarItem(c, string(SectionPlugins), iconPlug, a.T("Plugins"))
 			ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
 		})
-	})
+	}).Label(a.T("Workspace navigation")).FillWidth().Shrink(1).MinHeight(0)
 	if a.glassAppearance() {
 		navigation.Background(ui.Transparent)
 	}
@@ -738,65 +730,82 @@ func (a *App) sidebarNavigation(c *ui.Context, colors theme.Palette) {
 		a.Section = Section(selected)
 		_ = a.persist()
 	}
-
-	if a.glassAppearance() {
-		ui.Divider(c).Margin(4, 16).Background(colors.SidebarLine)
-	} else {
-		ui.Divider(c).Background(colors.SidebarLine)
-	}
-	hostSlot := ui.Column(c)
-	if !a.glassAppearance() {
-		hostSlot.Grow(1)
-	}
-	hostSlot.Children(func() {
-		a.hostList(c)
-	})
 }
 
-func (a *App) hostList(c *ui.Context) {
-	if a.Section != SectionHosts {
-		ui.Box(c).Grow(1)
-		return
-	}
-
+func (a *App) savedHosts(c *ui.Context, colors theme.Palette) {
 	hosts := a.VisibleHosts()
-	list := ui.Column(c).FillWidth().Padding(8).Gap(2)
-	if !a.glassAppearance() {
-		list.FillHeight()
-	}
-	list.Children(func() {
-		if len(hosts) == 0 {
-			ui.Column(c).Fill().Center().Padding(24).Children(func() {
-				if len(a.Hosts) == 0 {
-					ui.Text(c, a.T("No saved hosts")).Bold()
-					ui.Text(c, a.T("Add or import from Known Hosts.")).FontSize(12).TextColor(c.Theme().TextMuted)
-				} else {
-					ui.Text(c, a.T("No hosts found")).Bold()
-					ui.Text(c, a.T("Try another name or group.")).FontSize(12).TextColor(c.Theme().TextMuted)
+	// Reserve room for the heading and at least one row in short windows.
+	// The navigation tree and the host list then scroll independently.
+	ui.Column(c.Key("saved-hosts")).Grow(1).Basis(0).MinHeight(120).FillWidth().Children(func() {
+		ui.Row(c).Padding(8, 14, 6, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, a.T("Saved hosts")).Grow(1).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted).SingleLine()
+			if len(a.Hosts) > 0 {
+				ui.Badge(c, strconv.Itoa(len(hosts)))
+			}
+		})
+		ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).FillWidth().
+			Padding(0, 12, 8, 12).Children(func() {
+			ui.Column(c).FillWidth().Gap(5).Children(func() {
+				if len(hosts) == 0 {
+					a.emptySavedHosts(c)
+				}
+				for _, host := range hosts {
+					a.hostRow(c, colors, host)
 				}
 			})
-			return
-		}
-		for _, host := range hosts {
-			a.hostRow(c, host)
-		}
+		})
 	})
 }
 
-func (a *App) hostRow(c *ui.Context, host domain.Host) {
-	selected := a.Selected == host.ID
-	row := ui.ButtonBase(c.Key(host.ID)).Label(host.Label).Padding(10, 9).Radius(7).FocusRingOffset(-2)
-	if selected || row.Hovered() {
-		row.Background(c.Theme().SurfaceHover)
+func (a *App) emptySavedHosts(c *ui.Context) {
+	title, detail := "No hosts found", "Try another name or group."
+	if len(a.Hosts) == 0 {
+		title, detail = "No saved hosts", "Add or import from Known Hosts."
 	}
-	row.Children(func() {
-		ui.Row(c).Fill().Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(30, 30).Radius(8).Background(c.Theme().Surface).Children(func() {
-				ui.Icon(c, iconTerminal).FontSize(15).TextColor(c.Theme().TextMuted)
+	t := c.Theme()
+	ui.Row(c).FillWidth().Padding(8).Gap(9).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, iconHosts).FontSize(18).Shrink(0).TextColor(t.TextMuted)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(c, a.T(title)).FontSize(13).FontWeight(600)
+			ui.Text(c, a.T(detail)).FontSize(11).TextColor(t.TextMuted)
+		})
+	})
+}
+
+func (a *App) hostRow(c *ui.Context, colors theme.Palette, host domain.Host) {
+	t := c.Theme()
+	selected := a.Selected == host.ID
+	address := host.Address()
+	row := ui.ButtonBase(c.Key(host.ID)).Label(host.Label).Tooltip(address).
+		FillWidth().MinHeight(48).Padding(7, 8).Justify(ui.Start).Radius(9).FocusRingOffset(-2)
+	surface, border := colors.PanelRaised, colors.SidebarLine
+	prefs := c.Preferences()
+	if prefs.HighContrast {
+		border = t.Border
+	} else if a.glassAppearance() && !prefs.ReduceTransparency {
+		surface, border = t.Text.Alpha(0.05), t.Text.Alpha(0.10)
+	}
+	switch {
+	case row.Pressed():
+		surface = t.SurfacePressed
+	case selected || row.Hovered():
+		surface = t.SurfaceHover
+	}
+	if selected {
+		border = t.Accent
+	}
+	icon := iconHosts
+	if host.Protocol == domain.ProtocolLocal {
+		icon = iconTerminal
+	}
+	row.Background(surface).Border(1, border).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(9).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(30, 30).Shrink(0).Radius(7).Center().Background(t.Accent.Alpha(0.12)).Children(func() {
+				ui.Icon(c, icon).FontSize(16).TextColor(t.Accent)
 			})
-			ui.Column(c).Grow(1).Children(func() {
-				ui.Text(c, host.Label).SingleLine()
-				ui.Text(c, host.Address()).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Text(c, host.Label).FontSize(13).FontWeight(600).SingleLine()
+				ui.Text(c, address).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 	})

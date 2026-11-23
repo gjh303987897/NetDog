@@ -14,6 +14,79 @@ import (
 	"netdog/internal/store"
 )
 
+func TestSavedHostsAndNavigationScrollIndependently(t *testing.T) {
+	for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
+		t.Run(string(style), func(t *testing.T) {
+			a := newTestApp()
+			a.Settings.UIStyle = style
+			a.Settings.Language = domain.LanguageChinese
+			a.WindowOptions("darwin")
+			tt := ui.NewTesterWith(a.View, 860, 560, ui.TesterOptions{
+				Preferences: ui.Preferences{ReduceMotion: true},
+			})
+			nav, navOK := tt.Find(a.T("Workspace navigation"))
+			list, listOK := tt.Find(a.T("Saved host list"))
+			if !navOK || !listOK || list.Y < nav.Y+nav.H || list.Y+list.H > 560 {
+				t.Fatalf("sidebar has no separate host viewport: navigation=%+v hosts=%+v", nav, list)
+			}
+			first, last := a.Hosts[0], a.Hosts[len(a.Hosts)-1]
+			firstRow, ok := tt.Find(first.Label)
+			if !ok || firstRow.Y < list.Y || firstRow.Y+firstRow.H > list.Y+list.H {
+				t.Fatalf("first host is clipped: row=%+v hosts=%+v", firstRow, list)
+			}
+			search, _ := tt.Find(a.T("Search hosts"))
+			tt.Wheel(nav.X+nav.W/2, nav.Y+nav.H/2, 0, 10000)
+			tt.Advance(time.Second)
+			if err := tt.Click(a.T("Settings")); err != nil {
+				t.Fatal(err)
+			}
+			if after, ok := tt.Find(first.Label); a.Section != SectionSettings || !ok || after != firstRow {
+				t.Fatal("saved hosts shifted or disappeared when opening Settings")
+			}
+			tt.Wheel(list.X+list.W/2, list.Y+list.H/2, 0, 10000)
+			tt.Advance(time.Second)
+			row, ok := tt.Find(last.Label)
+			if !ok || row.Y < list.Y || row.Y+row.H > list.Y+list.H {
+				t.Fatalf("last host is clipped after scrolling: row=%+v hosts=%+v", row, list)
+			}
+			if after, _ := tt.Find(a.T("Search hosts")); after != search {
+				t.Fatal("search scrolled away with the list")
+			}
+			if err := tt.RightClick(last.Label); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.ChooseMenuItem(a.T("Edit")); err != nil {
+				t.Fatal(err)
+			}
+			if !a.hostEditor || a.editingHost != last.ID {
+				t.Fatal("last host cannot be edited from Settings")
+			}
+		})
+	}
+}
+
+func TestSavedHostsCanOpenFromSettings(t *testing.T) {
+	a := newTestApp()
+	a.Section = SectionSettings
+	t.Cleanup(a.CloseAll)
+	tt := ui.NewTester(a.View, 1000, 720)
+	if err := tt.Click(a.T("Search hosts")); err != nil {
+		t.Fatal(err)
+	}
+	local := a.Hosts[len(a.Hosts)-1]
+	tt.Type(local.Label)
+	if _, ok := tt.Find(a.Hosts[0].Label); ok {
+		t.Fatal("search did not filter the saved hosts on Settings")
+	}
+	if err := tt.Click(local.Label); err != nil {
+		t.Fatal(err)
+	}
+	session, ok := a.session(a.Active)
+	if !ok || session.HostID != local.ID || a.Section != SectionHosts || a.Selected != local.ID {
+		t.Fatal("clicking a saved host did not open its terminal")
+	}
+}
+
 func TestSidebarToggleExpandsWorkspaceAndPreservesContext(t *testing.T) {
 	for _, platform := range []string{"darwin", "windows", "linux"} {
 		for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {

@@ -623,6 +623,8 @@
   "SSH workspace": "SSH workspace",
   "Sampling failed": "Sampling failed",
   "Save": "Save",
+  "Saved host list": "Saved host list",
+  "Saved hosts": "Saved hosts",
   "Saved local SSH tunnels.": "Saved local SSH tunnels.",
   "Search hosts": "Search hosts",
   "Search plugins": "Search plugins",

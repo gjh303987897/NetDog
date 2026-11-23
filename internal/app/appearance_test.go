@@ -307,41 +307,6 @@ func TestGlassSelectionRecedesWithoutLosingTabInteraction(t *testing.T) {
 	}
 }
 
-func TestGlassSidebarKeepsHostsReachableInNarrowWindow(t *testing.T) {
-	app := newTestApp()
-	app.Settings.UIStyle = domain.UIStyleGlass
-	app.Settings.Language = domain.LanguageChinese
-	app.WindowOptions("darwin")
-	tt := ui.NewTesterWith(app.View, 860, 560, ui.TesterOptions{
-		Preferences: ui.Preferences{ReduceMotion: true},
-	})
-	nav, ok := tt.Find(app.T("Workspace navigation"))
-	if !ok || nav.H < 100 {
-		t.Fatalf("navigation is not scrollable: %+v", nav)
-	}
-	search, _ := tt.Find(app.T("Search hosts"))
-	hosts := app.VisibleHosts()
-	last := hosts[len(hosts)-1]
-	tt.Wheel(nav.X+nav.W/2, nav.Y+nav.H/2, 0, 10000)
-	tt.Advance(time.Second)
-	row, ok := tt.Find(last.Label)
-	if !ok || row.Y < nav.Y || row.Y+row.H > nav.Y+nav.H {
-		t.Fatalf("last host is clipped after scrolling: row=%+v navigation=%+v", row, nav)
-	}
-	if after, _ := tt.Find(app.T("Search hosts")); after != search {
-		t.Fatal("search scrolled away with navigation")
-	}
-	if err := tt.RightClick(last.Label); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.ChooseMenuItem(app.T("Edit")); err != nil {
-		t.Fatal(err)
-	}
-	if !app.hostEditor || app.editingHost != last.ID {
-		t.Fatal("last host is not interactive after scrolling")
-	}
-}
-
 func TestWriteMacAppearanceSnapshots(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

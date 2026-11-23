@@ -623,6 +623,8 @@
   "SSH workspace": "SSH 工作区",
   "Sampling failed": "采样失败",
   "Save": "保存",
+  "Saved host list": "已保存的主机列表",
+  "Saved hosts": "已保存主机",
   "Saved local SSH tunnels.": "已保存的本地 SSH 隧道。",
   "Search hosts": "搜索主机",
   "Search plugins": "搜索插件",
