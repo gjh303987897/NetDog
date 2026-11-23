@@ -49,37 +49,42 @@ func TestColorSchemeSwitchInSettings(t *testing.T) {
 	prefs := ui.Preferences{Accent: ui.Hex("#215ed3"), TextScale: 1.1}
 	tt := ui.NewTesterWith(app.View, 1000, 680, ui.TesterOptions{Preferences: prefs})
 	before, beforeColors := app.theme, app.colors
-	if err := tt.Click("选择配色方案"); err != nil {
-		t.Fatal(err)
-	}
-	for _, label := range []string{"默认配色", "石墨灰", "森林绿", "暮光紫", "琥珀"} {
-		if !tt.HasText(label) {
-			t.Errorf("missing color scheme %q", label)
+	assertSelection := func(selected string) {
+		t.Helper()
+		for _, label := range []string{"默认配色", "石墨灰", "森林绿", "暮光紫", "琥珀", "海洋蓝", "湖水青", "玫瑰粉", "陶土橙", "橄榄绿"} {
+			if card, ok := tt.AccessByRole(ui.RoleRadio, label); !ok || card.Checked != (label == selected) {
+				t.Errorf("color scheme %q: found=%v checked=%v, want checked=%v", label, ok, card.Checked, label == selected)
+			}
 		}
 	}
-	if err := tt.Click("森林绿"); err != nil {
+	assertSelection("默认配色")
+	if err := tt.Click("海洋蓝"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	forest := app.theme
-	if app.Settings.ColorScheme != domain.ColorSchemeForest || app.colors == beforeColors ||
-		forest.Accent == before.Accent || forest.FontSize != before.FontSize ||
+	ocean := app.theme
+	if app.Settings.ColorScheme != domain.ColorSchemeOcean || app.colors == beforeColors ||
+		ocean.Accent == before.Accent || ocean.FontSize != before.FontSize ||
 		app.terminals["live"] != term || app.Active != "live" {
 		t.Fatal("the palette switch did not update the UI and preserve the current session and text scale")
 	}
+	assertSelection("海洋蓝")
 	tt.Frame()
-	if app.theme != forest {
+	if app.theme != ocean {
 		t.Fatal("an unchanged color scheme rebuilt the theme")
 	}
 	if updated := app.WindowOptions("darwin"); updated.BackgroundColor == opts.BackgroundColor {
 		t.Fatal("the saved palette had no effect on the native glass backing")
 	}
-	if state, found, err := s.Load(); err != nil || !found || state.Settings.ColorScheme != domain.ColorSchemeForest {
+	if state, found, err := s.Load(); err != nil || !found || state.Settings.ColorScheme != domain.ColorSchemeOcean {
 		t.Fatalf("the chosen color scheme was not saved: found=%v error=%v", found, err)
 	}
-	if err := tt.Click("选择配色方案"); err != nil {
-		t.Fatal(err)
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if app.Settings.ColorScheme != domain.ColorSchemeTeal {
+		t.Fatal("arrow key did not choose the next color scheme")
 	}
+	assertSelection("湖水青")
 	if err := tt.Click("默认配色"); err != nil {
 		t.Fatal(err)
 	}
@@ -106,20 +111,28 @@ func TestColorSchemeSwitchOnMobile(t *testing.T) {
 			if err := tt.Click("Settings"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click("Choose color scheme"); err != nil {
-				t.Fatal(err)
+			first, _ := tt.Find("Default")
+			second, _ := tt.Find("Graphite")
+			third, _ := tt.Find("Forest")
+			if first.W == 0 || second.Y != first.Y || second.X <= first.X ||
+				(tc.width == 360 && third.Y <= first.Y) || (tc.width == 1024 && third.Y != first.Y) {
+				t.Fatalf("color cards did not adapt to the available width: %v %v %v", first, second, third)
 			}
-			if err := tt.Click("Twilight"); err != nil {
+			if err := tt.Click("Rose Pink"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
 			light := a.theme
-			if a.Settings.ColorScheme != domain.ColorSchemeViolet || light.Accent == theme.For(false).Accent {
+			if a.Settings.ColorScheme != domain.ColorSchemeRose || light.Accent == theme.For(false).Accent {
 				t.Fatal("settings did not apply the selected palette")
 			}
 			tt.SetDark(true)
-			if !a.theme.Dark || a.theme.Accent == light.Accent || a.Settings.ColorScheme != domain.ColorSchemeViolet {
+			if !a.theme.Dark || a.theme.Accent == light.Accent || a.Settings.ColorScheme != domain.ColorSchemeRose {
 				t.Fatal("system appearance change did not choose the dark variant")
+			}
+			tt.Scroll(float32(tc.width-45), 380, 0, 10000)
+			if err := tt.Click("Add key"); err != nil {
+				t.Fatalf("settings below the palette cards are unreachable: %v", err)
 			}
 		})
 	}

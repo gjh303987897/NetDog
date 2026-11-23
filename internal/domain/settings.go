@@ -15,16 +15,22 @@ const (
 type ColorScheme string
 
 const (
-	ColorSchemeDefault  ColorScheme = "default"
-	ColorSchemeGraphite ColorScheme = "graphite"
-	ColorSchemeForest   ColorScheme = "forest"
-	ColorSchemeViolet   ColorScheme = "violet"
-	ColorSchemeAmber    ColorScheme = "amber"
+	ColorSchemeDefault    ColorScheme = "default"
+	ColorSchemeGraphite   ColorScheme = "graphite"
+	ColorSchemeForest     ColorScheme = "forest"
+	ColorSchemeViolet     ColorScheme = "violet"
+	ColorSchemeAmber      ColorScheme = "amber"
+	ColorSchemeOcean      ColorScheme = "ocean"
+	ColorSchemeTeal       ColorScheme = "teal"
+	ColorSchemeRose       ColorScheme = "rose"
+	ColorSchemeTerracotta ColorScheme = "terracotta"
+	ColorSchemeOlive      ColorScheme = "olive"
 )
 
 func NormalizeColorScheme(scheme ColorScheme) ColorScheme {
 	switch scheme {
-	case ColorSchemeGraphite, ColorSchemeForest, ColorSchemeViolet, ColorSchemeAmber:
+	case ColorSchemeGraphite, ColorSchemeForest, ColorSchemeViolet, ColorSchemeAmber,
+		ColorSchemeOcean, ColorSchemeTeal, ColorSchemeRose, ColorSchemeTerracotta, ColorSchemeOlive:
 		return scheme
 	default:
 		return ColorSchemeDefault

@@ -27,6 +27,26 @@ var schemes = map[domain.ColorScheme]struct{ light, dark schemeColors }{
 		light: schemeColors{ui.Hex("#d4b083"), ui.Hex("#855319"), ui.Hex("#774714"), ui.Hex("#663c11")},
 		dark:  schemeColors{ui.Hex("#5a4126"), ui.Hex("#edb773"), ui.Hex("#ffca8e"), ui.Hex("#dca45e")},
 	},
+	domain.ColorSchemeOcean: {
+		light: schemeColors{ui.Hex("#8fb4e4"), ui.Hex("#2957a4"), ui.Hex("#20498e"), ui.Hex("#193d7a")},
+		dark:  schemeColors{ui.Hex("#264773"), ui.Hex("#8bb5ff"), ui.Hex("#a8c7ff"), ui.Hex("#78a2eb")},
+	},
+	domain.ColorSchemeTeal: {
+		light: schemeColors{ui.Hex("#7cc9ce"), ui.Hex("#086c74"), ui.Hex("#075e65"), ui.Hex("#065159")},
+		dark:  schemeColors{ui.Hex("#205354"), ui.Hex("#68d8d7"), ui.Hex("#85e5e3"), ui.Hex("#55c6c6")},
+	},
+	domain.ColorSchemeRose: {
+		light: schemeColors{ui.Hex("#e3a6bf"), ui.Hex("#9c3469"), ui.Hex("#892b5c"), ui.Hex("#75234e")},
+		dark:  schemeColors{ui.Hex("#60364a"), ui.Hex("#f0a0c2"), ui.Hex("#ffb7d5"), ui.Hex("#df8cad")},
+	},
+	domain.ColorSchemeTerracotta: {
+		light: schemeColors{ui.Hex("#dfa38d"), ui.Hex("#a3422b"), ui.Hex("#913725"), ui.Hex("#7b2e1e")},
+		dark:  schemeColors{ui.Hex("#673b30"), ui.Hex("#ffa184"), ui.Hex("#ffb59b"), ui.Hex("#ea8e72")},
+	},
+	domain.ColorSchemeOlive: {
+		light: schemeColors{ui.Hex("#bac28b"), ui.Hex("#596821"), ui.Hex("#4c591b"), ui.Hex("#414b15")},
+		dark:  schemeColors{ui.Hex("#414c28"), ui.Hex("#bacd7a"), ui.Hex("#cddd91"), ui.Hex("#a9bb69")},
+	},
 }
 
 // ForScheme returns the widget theme and the structural surfaces for an appearance.

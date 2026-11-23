@@ -36,6 +36,11 @@ func TestSettingsScrollAndSave(t *testing.T) {
 				app.Active = "existing"
 			}
 			tt := ui.NewTester(app.View, tc.width, tc.height)
+			nav, ok := tt.Find("Workspace navigation")
+			if !ok {
+				t.Fatal("workspace navigation is missing")
+			}
+			tt.Scroll(nav.X+nav.W/2, nav.Y+nav.H/2, 0, 10000)
 			if err := tt.Click("Settings"); err != nil {
 				t.Fatal(err)
 			}
@@ -67,6 +72,13 @@ func TestSettingsScrollAndSave(t *testing.T) {
 			back, ok := tt.Find(intro)
 			if !ok || back.Y != top.Y {
 				t.Fatalf("scrolling up did not return to the top: %+v, expected %+v", back, top)
+			}
+			verify, ok := tt.Find("Verify SSH host keys")
+			if !ok {
+				t.Fatal("SSH host key setting is missing")
+			}
+			if verify.Y+verify.H >= float32(tc.height) {
+				scroll(verify.Y - float32(tc.height)/2)
 			}
 			before := app.Settings.VerifyHostKeys
 			if err := tt.Click("Verify SSH host keys"); err != nil {

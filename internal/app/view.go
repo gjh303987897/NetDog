@@ -516,37 +516,43 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			ui.Text(c, a.T("Application behavior is stored in the native vault file.")).TextColor(c.Theme().TextMuted)
 			ui.Divider(c).Background(c.Theme().Border)
 
-			ui.Text(c, a.T("Language")).FontSize(13).Bold()
-			language := domain.NormalizeLanguage(a.Settings.Language)
-			if a.selectValue(c.Key("language-select"), &language,
-				[]string{domain.LanguageSystem, domain.LanguageEnglish, domain.LanguageChinese},
-				[]string{"Follow system", "English", "简体中文"}, "Interface language").Changed() {
-				_ = a.SetLanguage(language)
-			}
-			ui.Text(c, a.T("Language changes take effect immediately.")).FontSize(11).TextColor(c.Theme().TextMuted)
-
-			ui.Row(c).FillWidth().Gap(16).AlignItems(ui.End).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, a.T("Appearance")).FontSize(13).Bold()
-					themeMode := string(a.Settings.ThemeMode)
-					if a.selectValue(c, &themeMode, []string{"system", "light", "dark"},
-						[]string{"System", "Light", "Dark"}, "Theme").FillWidth().MinWidth(0).Changed() {
-						a.Settings.ThemeMode = domain.ThemeMode(themeMode)
-						a.ApplyAppearance()
-						_ = a.persist()
-					}
-				})
-				a.colorSchemeSetting(c.Key("color-scheme"))
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				ui.Text(c, a.T("Language")).FontSize(13).Bold()
+				language := domain.NormalizeLanguage(a.Settings.Language)
+				if a.selectValue(c.Key("language-select"), &language,
+					[]string{domain.LanguageSystem, domain.LanguageEnglish, domain.LanguageChinese},
+					[]string{"Follow system", "English", "简体中文"}, "Interface language").Changed() {
+					_ = a.SetLanguage(language)
+				}
+				ui.Text(c, a.T("Language changes take effect immediately.")).FontSize(11).TextColor(c.Theme().TextMuted)
 			})
-			ui.Text(c, a.T("Interface style")).FontSize(13).Bold()
-			style := string(domain.NormalizeUIStyle(a.Settings.UIStyle))
-			if a.selectValue(c.Key("ui-style"), &style,
-				[]string{"auto", "classic", "glass"},
-				[]string{"Automatic", "Classic", "Liquid Glass"}, "UI style").Changed() {
-				_ = a.SetUIStyle(domain.UIStyle(style))
-			}
-			ui.Text(c, a.T("Automatic uses Liquid Glass on supported macOS versions and Classic elsewhere.")).
-				FontSize(11).TextColor(c.Theme().TextMuted)
+
+			ui.Column(c).FillWidth().Gap(10).Children(func() {
+				ui.Row(c).FillWidth().Gap(16).AlignItems(ui.End).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+						ui.Text(c, a.T("Appearance")).FontSize(13).Bold()
+						themeMode := string(a.Settings.ThemeMode)
+						if a.selectValue(c, &themeMode, []string{"system", "light", "dark"},
+							[]string{"System", "Light", "Dark"}, "Theme").FillWidth().MinWidth(0).Changed() {
+							a.Settings.ThemeMode = domain.ThemeMode(themeMode)
+							a.ApplyAppearance()
+							_ = a.persist()
+						}
+					})
+					ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+						ui.Text(c, a.T("Interface style")).FontSize(13).Bold()
+						style := string(domain.NormalizeUIStyle(a.Settings.UIStyle))
+						if a.selectValue(c.Key("ui-style"), &style,
+							[]string{"auto", "classic", "glass"},
+							[]string{"Automatic", "Classic", "Liquid Glass"}, "UI style").FillWidth().MinWidth(0).Changed() {
+							_ = a.SetUIStyle(domain.UIStyle(style))
+						}
+					})
+				})
+				ui.Text(c, a.T("Automatic uses Liquid Glass on supported macOS versions and Classic elsewhere.")).
+					FontSize(11).TextColor(c.Theme().TextMuted)
+			})
+			a.colorSchemeSetting(c.Key("color-scheme"))
 
 			ui.Text(c, a.T("Connection")).FontSize(13).Bold()
 			a.settingSwitch(c, "Verify SSH host keys", &a.Settings.VerifyHostKeys)

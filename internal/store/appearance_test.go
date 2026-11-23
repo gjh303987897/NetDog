@@ -21,9 +21,15 @@ func TestUIStyleRoundTripAndLegacyDefault(t *testing.T) {
 	if err != nil || !found || state.Settings.UIStyle != domain.UIStyleAuto || state.Settings.ColorScheme != domain.ColorSchemeDefault {
 		t.Fatalf("legacy appearance defaults: found=%v err=%v settings=%+v", found, err, state.Settings)
 	}
-	state.Settings.ColorScheme = domain.ColorSchemeViolet
-	for _, style := range []domain.UIStyle{domain.UIStyleGlass, domain.UIStyleClassic, domain.UIStyleAuto} {
-		state.Settings.UIStyle = style
+	for _, tc := range []struct {
+		style  domain.UIStyle
+		scheme domain.ColorScheme
+	}{
+		{domain.UIStyleGlass, domain.ColorSchemeViolet},
+		{domain.UIStyleClassic, domain.ColorSchemeTerracotta},
+		{domain.UIStyleAuto, domain.ColorSchemeOlive},
+	} {
+		state.Settings.UIStyle, state.Settings.ColorScheme = tc.style, tc.scheme
 		if err := s.Save(state); err != nil {
 			t.Fatal(err)
 		}
@@ -33,7 +39,7 @@ func TestUIStyleRoundTripAndLegacyDefault(t *testing.T) {
 			t.Fatal(err)
 		}
 		loaded, found, err := reopened.Load()
-		if err != nil || !found || loaded.Settings.UIStyle != style || loaded.Settings.ColorScheme != domain.ColorSchemeViolet {
+		if err != nil || !found || loaded.Settings.UIStyle != tc.style || loaded.Settings.ColorScheme != tc.scheme {
 			t.Fatalf("appearance round trip: found=%v err=%v settings=%+v", found, err, loaded.Settings)
 		}
 		if loaded.Settings.ThemeMode != domain.ThemeDark || loaded.Settings.TerminalFontSize != 17 ||

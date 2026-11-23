@@ -51,7 +51,11 @@ func TestDefaultSettings(t *testing.T) {
 }
 
 func TestColorSchemeNormalization(t *testing.T) {
-	for _, scheme := range []ColorScheme{ColorSchemeDefault, ColorSchemeGraphite, ColorSchemeForest, ColorSchemeViolet, ColorSchemeAmber, "", "unknown"} {
+	for _, scheme := range []ColorScheme{
+		ColorSchemeDefault, ColorSchemeGraphite, ColorSchemeForest, ColorSchemeViolet, ColorSchemeAmber,
+		ColorSchemeOcean, ColorSchemeTeal, ColorSchemeRose, ColorSchemeTerracotta, ColorSchemeOlive,
+		"", "unknown",
+	} {
 		want := scheme
 		if want == "" || want == "unknown" {
 			want = ColorSchemeDefault
