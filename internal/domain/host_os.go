@@ -12,6 +12,7 @@ const (
 	HostOSFreeBSD  HostOS = "freebsd"
 	HostOSLinux    HostOS = "linux"
 	HostOSDebian   HostOS = "debian"
+	HostOSProxmox  HostOS = "proxmox"
 	HostOSUbuntu   HostOS = "ubuntu"
 	HostOSFedora   HostOS = "fedora"
 	HostOSArch     HostOS = "arch"
@@ -35,7 +36,7 @@ func ParseHostOS(value string) HostOS {
 	}
 	switch os := HostOS(value); os {
 	case HostOSUnknown, HostOSWindows, HostOSMacOS, HostOSFreeBSD,
-		HostOSLinux, HostOSDebian, HostOSUbuntu, HostOSFedora,
+		HostOSLinux, HostOSDebian, HostOSProxmox, HostOSUbuntu, HostOSFedora,
 		HostOSArch, HostOSAlpine, HostOSRedHat, HostOSOpenSUSE:
 		return os
 	default:

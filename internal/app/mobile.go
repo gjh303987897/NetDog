@@ -101,6 +101,8 @@ func (a *App) mobileView(c *ui.Context) {
 		switch {
 		case a.Section == SectionDatabase:
 			a.databaseView(c, true)
+		case a.Section == SectionProxmox:
+			a.proxmoxView(c, true)
 		case a.Section == SectionStorage:
 			a.storageView(c, true)
 		case a.Section == SectionPersistentSSH:
@@ -218,9 +220,14 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 		if ui.Button(c, a.T("Storage")).Height(44).FillWidth().Clicked() {
 			a.Section = SectionStorage
 		}
-		if ui.Button(c, a.T("Databases (Beta)")).Height(44).FillWidth().Clicked() {
-			a.Section = SectionDatabase
-		}
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
+			if ui.Button(c, a.T("Databases (Beta)")).Height(44).Grow(1).MinWidth(0).Clicked() {
+				a.Section = SectionDatabase
+			}
+			if ui.Button(c, a.T("Proxmox VE")).Height(44).Grow(1).MinWidth(0).Clicked() {
+				a.Section = SectionProxmox
+			}
+		})
 		if ui.Button(c, a.T("Persistent sessions")).Height(44).FillWidth().Clicked() {
 			a.Section = SectionPersistentSSH
 		}
@@ -263,6 +270,12 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 							}
 							if m.Item(a.T("Find persistent sessions")).Chosen() {
 								a.findRemotePersistentSSH(host)
+							}
+							if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
+								a.openProxmoxHost(host)
+							}
+							if m.Item(a.T("Redetect host system")).Chosen() {
+								a.redetectHostOS(host)
 							}
 							if m.Item(a.T("Edit")).Chosen() {
 								a.EditHost(host.ID)

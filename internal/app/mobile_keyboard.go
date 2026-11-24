@@ -22,7 +22,7 @@ func (a *App) mobileKeyboardShortcuts(c *ui.Context) {
 		}
 	}
 	session, ok := a.session(a.Active)
-	if !ok || a.mobile.page != mobileSessions {
+	if !ok || a.mobile.page != mobileSessions || a.Section == SectionProxmox {
 		return
 	}
 	// The iPad uses the same Command bindings and device-local overrides as

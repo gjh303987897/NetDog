@@ -28,6 +28,11 @@ func (b *commandOutput) Write(p []byte) (int, error) {
 // transport, including its jump route. It returns stdout on success and
 // prefers stderr on command failure. Canceling never closes the PTY/client.
 func (c *Conn) ExecLimited(ctx context.Context, command string, limit int) ([]byte, error) {
+	return ExecClientLimited(ctx, c.client, command, limit)
+}
+
+// ExecClientLimited also supports authenticated SSH connections without a PTY.
+func ExecClientLimited(ctx context.Context, client *ssh.Client, command string, limit int) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -40,7 +45,7 @@ func (c *Conn) ExecLimited(ctx context.Context, command string, limit int) ([]by
 	}
 	ready := make(chan opened)
 	go func() {
-		s, err := c.client.NewSession()
+		s, err := client.NewSession()
 		select {
 		case ready <- opened{s, err}:
 		case <-ctx.Done():

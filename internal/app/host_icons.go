@@ -27,6 +27,8 @@ var hostIconPresets = []hostIconPreset{
 		path: ui.MustParsePath("M7 12C5.5 13.5 4 16 4 18l3-.5M17 12c1.5 1.5 3 4 3 6l-3-.5M7 12V9a5 5 0 0 1 10 0v3c1 1.3 1.4 3 1.4 4.3a6.4 4.2 0 0 1-12.8 0C5.6 15 6 13.3 7 12z M10 11l2 2 2-2-2-1z M10 8h.1M14 8h.1M8.5 20.2l-2.5 1M15.5 20.2l2.5 1"), stroke: 1.65},
 	{os: domain.HostOSDebian, label: "Debian",
 		path: ui.MustParsePath("M14 21C8 20 4 15.5 4.5 10.5 5 5.5 9.5 2.5 14 3.5c4.3.9 5.9 4.4 4.6 8-1 2.8-4.1 4.2-6.5 2.9-2-1.1-2-3.8-.4-5 1-.7 2.5-.4 3.2.5"), stroke: 2},
+	{os: domain.HostOSProxmox, label: "Proxmox VE",
+		path: ui.MustParsePath("M3 5h4l5 5 5-5h4l-7 7 7 7h-4l-5-5-5 5H3l7-7z")},
 	{os: domain.HostOSUbuntu, label: "Ubuntu",
 		path: ui.MustParsePath("M4.9 8.7A7.8 7.8 0 0 1 11 4.3m5.8 1.3A7.8 7.8 0 0 1 19.6 14m-4 4.9a7.8 7.8 0 0 1-9.2-1.8 M4.6 12.1a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 1 0 0-3.4 M14.1 3.1a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 1 0 0-3.4 M18.6 16.1a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 1 0 0-3.4"), stroke: 1.8},
 	{os: domain.HostOSFedora, label: "Fedora",

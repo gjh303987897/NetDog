@@ -25,6 +25,7 @@ type sshSession struct {
 	tmuxUsed        bool
 	attachOnly      bool
 	cleaningTmux    bool
+	openFiles       bool
 }
 
 type sshDial struct {
@@ -185,6 +186,12 @@ func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.C
 	a.probeSavedHostOS(conn, route)
 	a.activateTransfers(a.transferRoute(route))
 	a.setSessionStatus(id, domain.SessionConnected)
+	if s.openFiles {
+		s.openFiles = false
+		if a.Section == SectionHosts && a.Active == id {
+			a.openFileManager(id)
+		}
+	}
 	s.message = i18n.Message{}
 	s.tmuxUnavailable = conn.TmuxUnavailable()
 	s.tmuxUsed = s.tmuxUsed || (s.tmux != "" && !s.tmuxUnavailable)

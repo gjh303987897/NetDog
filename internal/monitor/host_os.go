@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"strings"
+	"time"
 
 	"netdog/internal/domain"
 )
@@ -18,7 +19,19 @@ func DetectHostOS(ctx context.Context, exec Executor) domain.HostOS {
 		return domain.ParseHostOS(platform)
 	}
 
-	out, err := exec(ctx, "cat /etc/os-release 2>/dev/null || cat /usr/lib/os-release")
+	// PVE is Debian-based, so os-release alone doesn't identify the node.
+	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+	out, probeErr := exec(probe, "pveversion 2>/dev/null")
+	cancel()
+	if probeErr == nil {
+		for _, line := range strings.Split(string(out), "\n") {
+			if version, ok := strings.CutPrefix(strings.TrimSpace(line), "pve-manager/"); ok &&
+				len(version) != 0 && version[0] >= '0' && version[0] <= '9' {
+				return domain.HostOSProxmox
+			}
+		}
+	}
+	out, err = exec(ctx, "cat /etc/os-release 2>/dev/null || cat /usr/lib/os-release")
 	if err == nil {
 		for _, line := range strings.Split(string(out), "\n") {
 			key, value, _ := strings.Cut(line, "=")

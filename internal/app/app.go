@@ -41,6 +41,7 @@ const (
 	SectionSettings      Section = "settings"
 	SectionStorage       Section = "storage"
 	SectionDatabase      Section = "database"
+	SectionProxmox       Section = "proxmox"
 	SectionPersistentSSH Section = "persistent-ssh"
 )
 
@@ -48,6 +49,7 @@ const (
 type App struct {
 	storage  storageWorkspace
 	database databaseWorkspace
+	proxmox  proxmoxWorkspace
 	Window   *mygo.Window
 	mobile   *mobileWorkspace
 
@@ -101,7 +103,7 @@ type App struct {
 	terminals       map[string]desktopTerminal
 	sessionConns    map[string]*sshTransport.Conn
 	sshSessions     map[string]*sshSession
-	hostOSProbes    map[string]*sshTransport.Conn
+	hostOSProbes    map[string]*hostOSProbe
 	sshClose        *sshCloseDialog
 	persistentSSH   persistentSSHWorkspace
 	themeDark       bool
@@ -193,7 +195,7 @@ func New() *App {
 		terminals:          make(map[string]desktopTerminal),
 		sessionConns:       make(map[string]*sshTransport.Conn),
 		sshSessions:        make(map[string]*sshSession),
-		hostOSProbes:       make(map[string]*sshTransport.Conn),
+		hostOSProbes:       make(map[string]*hostOSProbe),
 		splitTrees:         make(map[string]*domain.Pane),
 		openingPanes:       make(map[string]time.Time),
 		portRuns:           make(map[string]*portRuntime),
@@ -229,7 +231,7 @@ func (a *App) openHost(host domain.Host, persistent bool) {
 	a.openHostWithTmux(host, persistent, "")
 }
 
-func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) {
+func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) string {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
 	host = a.resolveHostCredentials(domain.NormalizeHost(host))
@@ -253,6 +255,7 @@ func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) {
 	a.Section = SectionHosts
 	a.startHostSession(id, host)
 	a.persist()
+	return id
 }
 
 // newSessionID also checks restored tabs, whose IDs predate this process.
@@ -556,6 +559,8 @@ func (a *App) CloseAll() {
 	a.StopBridge()
 	a.disconnectStorage()
 	a.disconnectDatabase()
+	a.disconnectProxmox()
+	a.proxmox.draft, a.proxmox.picking = nil, false
 	a.stopPersistentSSH()
 	if a.sshClose != nil {
 		if a.sshClose.cancel != nil {
@@ -565,6 +570,9 @@ func (a *App) CloseAll() {
 	}
 	for id := range a.sshSessions {
 		a.closeSSHSession(id)
+	}
+	for _, probe := range a.hostOSProbes {
+		probe.cancel()
 	}
 	clear(a.hostOSProbes)
 	a.database.pickerVersion++

@@ -155,6 +155,8 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 		a.storageView(c, false)
 	case SectionDatabase:
 		a.databaseView(c, false)
+	case SectionProxmox:
+		a.proxmoxView(c, false)
 	case SectionPersistentSSH:
 		a.persistentSSHView(c, false)
 	case SectionSettings:
@@ -705,10 +707,18 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 		ui.Row(c).Shrink(0).Padding(16, 18, 2, 16).Gap(10).AlignItems(ui.Center).
 			Children(func() {
 				workspaceBrandIcon(c)
-				ui.Column(c).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 					ui.Text(c, brand.Name).Bold()
-					ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 				})
+				button := ui.Button(c.Key("proxmox"), a.T("Proxmox VE")).Height(30).FontSize(11).Shrink(0)
+				if a.Section == SectionProxmox {
+					button.Background(c.Theme().SurfacePressed)
+				}
+				if button.Clicked() {
+					a.Section = SectionProxmox
+					_ = a.persist()
+				}
 			})
 	})
 
@@ -873,6 +883,12 @@ func (a *App) hostRow(c *ui.Context, colors theme.Palette, host domain.Host) {
 		}
 		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Find persistent sessions")).Chosen() {
 			a.findRemotePersistentSSH(host)
+		}
+		if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
+			a.openProxmoxHost(host)
+		}
+		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Redetect host system")).Chosen() {
+			a.redetectHostOS(host)
 		}
 		if m.Item(a.T("Edit")).Chosen() {
 			a.EditHost(host.ID)
@@ -1405,6 +1421,8 @@ func sectionTitle(section Section) string {
 		return "Storage"
 	case SectionDatabase:
 		return "Databases (Beta)"
+	case SectionProxmox:
+		return "Proxmox VE"
 	case SectionPersistentSSH:
 		return "Persistent sessions"
 	case SectionSettings:
@@ -1418,7 +1436,7 @@ func sectionTitle(section Section) string {
 
 func parseSection(value string) Section {
 	switch Section(value) {
-	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionStorage, SectionDatabase, SectionPersistentSSH:
+	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionStorage, SectionDatabase, SectionProxmox, SectionPersistentSSH:
 		return Section(value)
 	default:
 		return SectionHosts

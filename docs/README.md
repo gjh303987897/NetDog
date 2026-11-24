@@ -22,6 +22,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [Built-in graphical and terminal file manager with native previews](features/file-manager.md)
 - [WebDAV, SMB, and S3 storage connections](features/storage-connections.md)
 - [Database workspace](features/databases.md)
+- [Proxmox VE inventory, task logs and guest SSH connections](features/proxmox.md)
 - [Custom keyboard shortcuts, directional splits, pane navigation and animated swaps](features/keyboard-shortcuts.md)
 - [Terminal log highlights, command results and suggestions](features/terminal-hints.md)
 - [Importing SSH key files and encrypted private keys](features/ssh-key-files.md)
