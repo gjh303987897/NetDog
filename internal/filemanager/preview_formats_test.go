@@ -139,7 +139,7 @@ func TestLogTailHeadAndRotatedFileNames(t *testing.T) {
 	}
 	name := filepath.Join(t.TempDir(), "server.log")
 	writeFixture(t, name, source)
-	p, err := Local().loadPreviewMode(context.Background(), name, false, domain.FileSortName, true)
+	p, err := Local().LoadPreview(context.Background(), name, false, domain.FileSortName, true)
 	if err != nil || p.Tail || !p.Truncated || !strings.HasPrefix(p.Text, "START\n") || strings.Contains(p.Text, "LATEST") {
 		t.Fatal("log beginning mode did not read a bounded prefix")
 	}

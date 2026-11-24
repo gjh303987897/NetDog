@@ -131,22 +131,24 @@ type App struct {
 	portDraft       domain.PortForward
 	portErr         string
 	knownHostsPath  string
-	sftpOpen        bool
-	sftpClient      *sftptransport.Client
-	sftpPath        string
-	sftpEntries     []sftptransport.Entry
-	sftpSelected    string
-	sftpSelectedDir bool
-	sftpPreview     string
-	sftpError       string
-	sftpNotice      string
-	sftpLoading     bool
-	transferMu      sync.Mutex
-	transfers       []domain.Transfer
-	transferQueue   transferQueue
 
+	sftpOpen          bool
+	sftpClient        *sftptransport.Client
+	sftpPath          string
+	sftpEntries       []sftptransport.Entry
+	sftpSelected      string
+	sftpPreview       *filemanager.Preview
+	sftpPreviewPanel  filePreviewPanel
+	sftpPreviewCancel context.CancelFunc
+	sftpError         string
+	sftpNotice        string
+	sftpLoading       bool
 	sftpTransferRoute transferRoute
 	sftpGeneration    uint64
+
+	transferMu    sync.Mutex
+	transfers     []domain.Transfer
+	transferQueue transferQueue
 
 	syncMu        sync.Mutex
 	syncStatus    i18n.Message
@@ -1067,7 +1069,6 @@ func (a *App) OpenSFTP(hostID string) {
 	}
 	a.sftpLoading = true
 	a.sftpError = ""
-	a.sftpPreview = ""
 	generation := a.sftpGeneration
 	transfer := a.transferRoute(route)
 	a.sftpTransferRoute = transfer
@@ -1116,6 +1117,7 @@ func (a *App) OpenSFTP(hostID string) {
 // CloseSFTP closes the file browser and its transport.
 func (a *App) CloseSFTP() {
 	a.sftpGeneration++
+	a.clearSFTPPreview()
 	a.sftpTransferRoute = transferRoute{}
 	if a.sftpClient != nil {
 		_ = a.sftpClient.Close()
@@ -1125,8 +1127,6 @@ func (a *App) CloseSFTP() {
 	a.sftpPath = ""
 	a.sftpEntries = nil
 	a.sftpSelected = ""
-	a.sftpSelectedDir = false
-	a.sftpPreview = ""
 	a.sftpError = ""
 	a.sftpNotice = ""
 	a.sftpLoading = false
@@ -1142,33 +1142,32 @@ func (a *App) SFTPUp() {
 
 // SFTPOpen opens a directory or previews a file.
 func (a *App) SFTPOpen(entry sftptransport.Entry) {
+	if a.sftpClient == nil || a.sftpLoading {
+		return
+	}
 	if entry.Dir {
-		a.sftpSelected = ""
-		a.sftpSelectedDir = false
 		a.loadSFTP(entry.Path)
 		return
 	}
-	data, err := a.sftpClient.Read(entry.Path, 1<<20)
-	if err != nil {
-		a.sftpError = err.Error()
-		return
-	}
 	a.sftpSelected = entry.Path
-	a.sftpSelectedDir = false
-	a.sftpPreview = string(data)
 	a.sftpError = ""
+	a.loadSFTPFilePreview(false)
 }
 
 func (a *App) loadSFTP(dir string) {
 	if a.sftpClient == nil {
 		return
 	}
+	a.clearSFTPPreview()
+	a.sftpSelected = ""
 	a.sftpLoading = true
+	a.sftpGeneration++
+	generation := a.sftpGeneration
 	client := a.sftpClient
 	go func() {
 		entries, err := client.List(dir)
 		a.update(func() {
-			if a.sftpClient != client {
+			if a.sftpGeneration != generation {
 				return
 			}
 			a.sftpLoading = false
@@ -1180,9 +1179,6 @@ func (a *App) loadSFTP(dir string) {
 			a.sftpEntries = entries
 			a.sftpError = ""
 			a.sftpNotice = ""
-			a.sftpSelected = ""
-			a.sftpSelectedDir = false
-			a.sftpPreview = ""
 		})
 	}()
 }
@@ -1238,13 +1234,12 @@ func (a *App) SFTPUploadFolder() {
 	}()
 }
 
-// SFTPDownload asks for a destination and queues the selected entry.
-func (a *App) SFTPDownload() {
-	if a.sftpClient == nil || a.sftpSelected == "" {
+// downloadSFTP asks for a destination and queues the entry.
+func (a *App) downloadSFTP(remote string, directory bool) {
+	if a.sftpClient == nil || remote == "" {
 		return
 	}
-	remote := a.sftpSelected
-	client, route, directory := a.sftpClient, a.sftpTransferRoute, a.sftpSelectedDir
+	client, route := a.sftpClient, a.sftpTransferRoute
 	go func() {
 		if directory {
 			target, err := mygo.Dialog.Open(mygo.OpenDialogOptions{

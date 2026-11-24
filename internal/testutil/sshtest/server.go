@@ -42,15 +42,20 @@ func Start(t testing.TB, id string, routes map[string]string) *Server {
 // StartWithExec supplies deterministic command replies without launching any
 // external command. The handler is installed before the server starts.
 func StartWithExec(t testing.TB, id string, routes map[string]string, execute func(context.Context, string) (string, uint32)) *Server {
-	return start(t, id, routes, execute, nil)
+	return start(t, id, routes, execute, nil, sftp.InMemHandler())
 }
 
 // StartWithTerminal supplies separate handlers for command probes and interactive PTYs.
 func StartWithTerminal(t testing.TB, id string, execute func(context.Context, string) (string, uint32), terminal func(string, ssh.Channel) uint32) *Server {
-	return start(t, id, nil, execute, terminal)
+	return start(t, id, nil, execute, terminal, sftp.InMemHandler())
 }
 
-func start(t testing.TB, id string, routes map[string]string, execute func(context.Context, string) (string, uint32), terminal func(string, ssh.Channel) uint32) *Server {
+// StartWithSFTP runs a loopback server with custom SFTP handlers.
+func StartWithSFTP(t testing.TB, id string, files sftp.Handlers) *Server {
+	return start(t, id, nil, nil, nil, files)
+}
+
+func start(t testing.TB, id string, routes map[string]string, execute func(context.Context, string) (string, uint32), terminal func(string, ssh.Channel) uint32, files sftp.Handlers) *Server {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -70,7 +75,7 @@ func start(t testing.TB, id string, routes map[string]string, execute func(conte
 			Port:     listener.Addr().(*net.TCPAddr).Port,
 			Username: id + "-user", Password: id + "-password",
 		}),
-		Forwarded: make(chan string, 32), Key: signer.PublicKey(), files: sftp.InMemHandler(),
+		Forwarded: make(chan string, 32), Key: signer.PublicKey(), files: files,
 		exec: execute, terminal: terminal,
 	}
 	config := &ssh.ServerConfig{PasswordCallback: func(c ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {

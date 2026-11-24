@@ -1240,8 +1240,8 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 			})
 			return
 		}
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			ui.Scroll(c).Width(420).Padding(10).Children(func() {
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			ui.Scroll(c).Width(420).MaxWidthPercent(50).MinHeight(0).Padding(10).Children(func() {
 				ui.Column(c).WidthPercent(100).AlignItems(ui.Start).Justify(ui.Start).Gap(1).Children(func() {
 					if len(a.sftpEntries) == 0 {
 						ui.Column(c).FillWidth().Padding(32).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -1272,14 +1272,10 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 						row.ContextMenu(func(m *ui.Menu) {
 							if entry.Dir {
 								if m.Item(a.T("Download folder")).Chosen() {
-									a.sftpSelected = entry.Path
-									a.sftpSelectedDir = true
-									a.SFTPDownload()
+									a.downloadSFTP(entry.Path, true)
 								}
 							} else if m.Item(a.T("Download")).Chosen() {
-								a.sftpSelected = entry.Path
-								a.sftpSelectedDir = false
-								a.SFTPDownload()
+								a.downloadSFTP(entry.Path, false)
 							}
 						})
 						if row.Clicked() {
@@ -1289,23 +1285,7 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 				})
 			})
 			ui.Divider(c).Background(c.Theme().Border)
-			ui.Scroll(c).Grow(1).Padding(14).Children(func() {
-				if a.sftpSelected == "" {
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, a.T("No file selected")).Bold()
-						ui.Text(c, a.T("Choose a file to preview it here.")).FontSize(12).TextColor(c.Theme().TextMuted)
-					})
-					return
-				}
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, path.Base(a.sftpSelected)).FontSize(12).Bold().SingleLine().Grow(1)
-					if ui.Button(c, a.T("Download")).Clicked() {
-						a.SFTPDownload()
-					}
-				})
-				ui.Divider(c).Background(c.Theme().Border)
-				ui.Text(c, a.sftpPreview).Font("monospace").FontSize(12).Selectable()
-			})
+			a.sftpPreviewView(c)
 		})
 		if len(a.Transfers()) > 0 || a.transferSaveError() != "" {
 			ui.Divider(c).Background(c.Theme().Border)

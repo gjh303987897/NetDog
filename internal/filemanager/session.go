@@ -575,9 +575,9 @@ func (s *Session) previewLoop() {
 			var content *Preview
 			var err error
 			if source := request.pdfPage.source; source != nil {
-				content, err = renderPDFPreview(request.ctx, source, request.pdfPage.page)
+				content, err = RenderPDFPreview(request.ctx, source, request.pdfPage.page)
 			} else {
-				content, err = request.fs.loadPreviewMode(request.ctx, request.path, request.hidden, request.order, request.logHead)
+				content, err = request.fs.LoadPreview(request.ctx, request.path, request.hidden, request.order, request.logHead)
 			}
 			if request.ctx.Err() != nil && s.ctx.Err() != nil {
 				return

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
+	"netdog/internal/filemanager"
 	"netdog/internal/plugins"
 	"netdog/internal/transport/sftp"
 )
@@ -120,7 +121,8 @@ func TestWriteSnapshots(t *testing.T) {
 				{Name: "README.md", Path: "/srv/app/README.md", Size: 1200},
 			}
 			app.sftpSelected = "/srv/app/README.md"
-			app.sftpPreview = "# Deploy notes\n\nRestart the service after editing.\n"
+			app.sftpPreview = &filemanager.Preview{Kind: filemanager.PreviewMarkdown,
+				Path: app.sftpSelected, Name: "README.md", Text: "# Deploy notes\n\nRestart the service after editing.\n"}
 		}
 		if tc.editor {
 			app.BeginNewHost()

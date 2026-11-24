@@ -139,8 +139,7 @@ var (
 	})}
 )
 
-func (a *App) filePreviewControls(c *ui.Context, pane *fileManagerPane, p *filemanager.Preview) {
-	st := &pane.previewUI
+func (a *App) filePreviewControls(c *ui.Context, st *filePreviewState, p *filemanager.Preview, setLogTail func(bool)) {
 	if len(p.JSON) > 0 {
 		ui.Segmented(c.Key("json-preview-mode"), &st.mode, a.T("Tree"), a.T("Formatted"), a.T("Original text")).
 			FillWidth().MinWidth(0).Label(a.T("JSON preview mode"))
@@ -160,7 +159,7 @@ func (a *App) filePreviewControls(c *ui.Context, pane *fileManagerPane, p *filem
 		}
 		if ui.Segmented(c.Key("log-preview-position"), &mode, a.T("Beginning"), a.T("End")).
 			FillWidth().Label(a.T("Log preview position")).Changed() {
-			pane.session.SetLogPreviewTail(mode == 1)
+			setLogTail(mode == 1)
 		}
 	}
 	if st.code != nil && (p.Kind == filemanager.PreviewLog ||

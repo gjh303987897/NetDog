@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"netdog/internal/domain"
 	"netdog/internal/filemanager"
@@ -77,6 +76,7 @@ func (a *App) saveStorageDraft() {
 
 func (a *App) disconnectStorage() {
 	if pane := a.storage.pane; pane != nil {
+		pane.resetPreview()
 		_ = pane.session.Close()
 		a.storage.pane = nil
 	}
@@ -85,7 +85,7 @@ func (a *App) disconnectStorage() {
 func (a *App) connectStorage(connection domain.StorageConnection) {
 	a.disconnectStorage()
 	a.storage.page, a.storage.path = 0, ""
-	pane := &fileManagerPane{locale: a.Locale(), markdown: markdown.Options{WrapCode: true}}
+	pane := &fileManagerPane{locale: a.Locale()}
 	parent, title := a.Window, a.T("Upload files")
 	pane.session = filemanager.New(filemanager.Options{
 		Title: connection.Label, Translate: a.T, NativePreview: true, NativeList: true, ShowHidden: true,

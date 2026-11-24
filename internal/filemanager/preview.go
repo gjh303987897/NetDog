@@ -121,10 +121,12 @@ func previewUTF8(data []byte, truncated bool) (string, error) {
 }
 
 func (f *FS) loadPreview(ctx context.Context, name string, hidden bool, order domain.FileSort) (*Preview, error) {
-	return f.loadPreviewMode(ctx, name, hidden, order, false)
+	return f.LoadPreview(ctx, name, hidden, order, false)
 }
 
-func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, order domain.FileSort, logHead bool) (*Preview, error) {
+// LoadPreview reads and decodes bounded content for a file or directory.
+// Call it off the UI thread.
+func (f *FS) LoadPreview(ctx context.Context, name string, hidden bool, order domain.FileSort, logHead bool) (*Preview, error) {
 	p := &Preview{Path: name, Name: f.Base(name), Kind: PreviewUnavailable}
 	if err := ctx.Err(); err != nil {
 		return p, err
@@ -166,7 +168,7 @@ func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, orde
 			if ctx.Err() != nil {
 				return p, ctx.Err()
 			}
-			p.Kind, p.Message = PreviewUnavailable, "No text preview. Press Enter to open with the default application."
+			p.Kind, p.Message = PreviewUnavailable, "No text preview for this file."
 			return p, nil
 		}
 		p.Text, p.Truncated = text, truncated
@@ -226,7 +228,7 @@ func (f *FS) loadPreviewMode(ctx context.Context, name string, hidden bool, orde
 			if ctx.Err() != nil {
 				return p, ctx.Err()
 			}
-			p.Message = "No text preview. Press Enter to open with the default application."
+			p.Message = "No text preview for this file."
 			return p, nil
 		}
 		p.Kind, p.Text, p.Truncated = PreviewText, text, truncated

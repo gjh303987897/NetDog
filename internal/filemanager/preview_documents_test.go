@@ -3,43 +3,17 @@ package filemanager
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"image"
 	"image/color"
 	"testing"
 
 	"github.com/gen2brain/h265/heic"
+
+	"netdog/internal/testutil/pdftest"
 )
 
-// A small PDF with different page sizes and fills, including its cross-reference table.
-func pdfFixture() []byte {
-	var pdf bytes.Buffer
-	pdf.WriteString("%PDF-1.4\n")
-	objects := []string{
-		"<< /Type /Catalog /Pages 2 0 R >>",
-		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] /Contents 5 0 R >>",
-		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 6 0 R >>",
-	}
-	for _, content := range []string{"1 0 0 rg 0 0 100 200 re f\n", "0 0 1 rg 0 0 200 100 re f\n"} {
-		objects = append(objects, fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(content), content))
-	}
-	offsets := make([]int, len(objects))
-	for i, object := range objects {
-		offsets[i] = pdf.Len()
-		fmt.Fprintf(&pdf, "%d 0 obj\n%s\nendobj\n", i+1, object)
-	}
-	xref := pdf.Len()
-	fmt.Fprintf(&pdf, "xref\n0 %d\n0000000000 65535 f \n", len(objects)+1)
-	for _, offset := range offsets {
-		fmt.Fprintf(&pdf, "%010d 00000 n \n", offset)
-	}
-	fmt.Fprintf(&pdf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, xref)
-	return pdf.Bytes()
-}
-
 func TestPDFPreviewRendersBoundedPage(t *testing.T) {
-	bitmap, pageCount, err := renderPDFPage(t.Context(), pdfFixture(), 1)
+	bitmap, pageCount, err := renderPDFPage(t.Context(), pdftest.Document(0), 1)
 	if err != nil || bitmap == nil || pageCount != 2 {
 		t.Fatalf("interpreter render: %v, pages %d", err, pageCount)
 	}
@@ -54,7 +28,7 @@ func TestPDFPreviewRendersBoundedPage(t *testing.T) {
 
 func TestPDFPreviewPageChangeReusesSFTPBytes(t *testing.T) {
 	fs, raw := remoteFixture(t)
-	if err := raw.Write("/report.PDF", pdfFixture()); err != nil {
+	if err := raw.Write("/report.PDF", pdftest.Document(0)); err != nil {
 		t.Fatal(err)
 	}
 	s := New(Options{

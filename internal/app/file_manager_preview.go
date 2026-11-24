@@ -10,11 +10,36 @@ import (
 	"netdog/internal/filemanager"
 )
 
+type filePreviewPanel struct {
+	preview       *filemanager.Preview
+	previewBitmap *ui.Bitmap
+	previewPDF    applepreview.DocumentView
+	markdown      markdown.Options
+	previewUI     filePreviewState
+}
+
+type filePreviewActions struct {
+	refresh, cancel, download func()
+	showPage                  func(*filemanager.Preview, int)
+	setLogTail                func(bool)
+}
+
 func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
-	preview := pane.session.CurrentPreview()
+	// The file-manager body owns the viewport. Intrinsic table column widths
+	// scroll inside it instead of widening the terminal workspace.
+	surface := ui.Column(c.Key("file-manager-preview")).Absolute().Left(0).Right(0).Top(0).Bottom(0)
+	a.filePreviewView(c, surface, &pane.filePreviewPanel, pane.session.CurrentPreview(), filePreviewActions{
+		refresh:    pane.session.Refresh,
+		showPage:   pane.session.ShowPDFPage,
+		setLogTail: pane.session.SetLogPreviewTail,
+	})
+}
+
+func (a *App) filePreviewView(c *ui.Context, surface ui.Element, pane *filePreviewPanel, preview *filemanager.Preview, actions filePreviewActions) {
 	if preview != pane.preview {
 		pane.closePreviewPDF()
 		pane.preview, pane.previewBitmap = preview, nil
+		pane.markdown.WrapCode = true
 		pane.previewUI.load(preview)
 		if preview != nil && preview.Image != nil {
 			pane.previewBitmap = ui.NewBitmap(preview.Image)
@@ -30,19 +55,19 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 				}
 			}
 			if pane.previewPDF == nil {
-				pane.session.ShowPDFPage(preview, 0)
+				actions.showPage(preview, 0)
 			}
 		}
 	}
-	// The file-manager body owns the viewport. Intrinsic table column widths
-	// scroll inside it instead of widening the terminal workspace.
-	ui.Column(c.Key("file-manager-preview")).Absolute().Left(0).Right(0).Top(0).Bottom(0).MinWidth(0).MinHeight(0).Clip().
-		Label(a.T("File preview")).Role(ui.RoleGroup).Background(c.Theme().Surface).Children(func() {
+	surface.MinWidth(0).MinHeight(0).Clip().Label(a.T("File preview")).Role(ui.RoleGroup).Background(c.Theme().Surface).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(4).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("Preview")).Grow(1).FontSize(11).TextColor(c.Theme().TextMuted)
 				if ui.Button(c, "↻").Label(a.T("Refresh preview")).Tooltip(a.T("Refresh preview")).Clicked() {
-					pane.session.Refresh()
+					actions.refresh()
+				}
+				if actions.download != nil && ui.Button(c, a.T("Download")).Clicked() {
+					actions.download()
 				}
 			})
 			if preview != nil {
@@ -56,10 +81,10 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 						FontSize(11).TextColor(c.Theme().TextMuted)
 				}
 				if preview.Kind == filemanager.PreviewPDF && preview.PDFPageCount > 0 {
-					a.filePreviewPDFControls(c, pane, preview)
+					a.filePreviewPDFControls(c, preview, actions.showPage)
 				}
 				if preview.Kind != filemanager.PreviewLoading {
-					a.filePreviewControls(c, pane, preview)
+					a.filePreviewControls(c, &pane.previewUI, preview, actions.setLogTail)
 				}
 			}
 		})
@@ -76,6 +101,9 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 			ui.Column(c).Grow(1).FillWidth().Padding(16).Center().Gap(12).Children(func() {
 				ui.Spinner(c).Label(a.T("Loading preview…"))
 				ui.Text(c, a.T("Loading preview…")).FontSize(12).TextColor(c.Theme().TextMuted)
+				if actions.cancel != nil && ui.Button(c, a.T("Cancel")).Clicked() {
+					actions.cancel()
+				}
 			})
 		case preview.Kind == filemanager.PreviewImage && pane.previewBitmap != nil:
 			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Padding(12).Children(func() {
@@ -91,7 +119,7 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 			ui.NativeView(c, pane.previewPDF).Grow(1).FillWidth().MinHeight(0).MinWidth(0)
 		case preview.Kind == filemanager.PreviewUnavailable || preview.Kind == filemanager.PreviewPDF:
 			ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
-				ui.Text(c, a.T(preview.Message)).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(c, a.T(preview.Message)).FillWidth().TextAlign(ui.Center).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 		case preview.Kind == filemanager.PreviewJSON || preview.Kind == filemanager.PreviewJSONLines:
 			a.filePreviewJSON(c, preview, &pane.previewUI)
@@ -136,22 +164,27 @@ func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
 	})
 }
 
-func (pane *fileManagerPane) closePreviewPDF() {
+func (pane *filePreviewPanel) closePreviewPDF() {
 	if pane.previewPDF != nil {
 		_ = pane.previewPDF.Close()
 		pane.previewPDF = nil
 	}
 }
 
-func (a *App) filePreviewPDFControls(c *ui.Context, pane *fileManagerPane, preview *filemanager.Preview) {
+func (pane *filePreviewPanel) resetPreview() {
+	pane.closePreviewPDF()
+	*pane = filePreviewPanel{}
+}
+
+func (a *App) filePreviewPDFControls(c *ui.Context, preview *filemanager.Preview, showPage func(*filemanager.Preview, int)) {
 	ui.Row(c.Key("file-preview-pdf-pages")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		previous, next := a.T("Previous page"), a.T("Next page")
 		if ui.Button(c, "‹").Label(previous).Tooltip(previous).Disabled(preview.PDFPage <= 0).Clicked() {
-			pane.session.ShowPDFPage(preview, preview.PDFPage-1)
+			showPage(preview, preview.PDFPage-1)
 		}
 		ui.Text(c, a.T("Page %d of %d", preview.PDFPage+1, preview.PDFPageCount)).FontSize(12)
 		if ui.Button(c, "›").Label(next).Tooltip(next).Disabled(preview.PDFPage+1 >= preview.PDFPageCount).Clicked() {
-			pane.session.ShowPDFPage(preview, preview.PDFPage+1)
+			showPage(preview, preview.PDFPage+1)
 		}
 	})
 }

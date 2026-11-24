@@ -7,6 +7,7 @@ import (
 	"image/draw"
 	"io"
 	"runtime"
+	"time"
 
 	pdferrors "github.com/klippa-app/go-pdfium/errors"
 	"github.com/klippa-app/go-pdfium/requests"
@@ -42,16 +43,24 @@ func (f *FS) pdfPreview(ctx context.Context, p *Preview, size int64) (*Preview, 
 		p.Message = tooLarge
 		return p, nil
 	}
+	if int64(len(data)) < size {
+		return p, io.ErrUnexpectedEOF
+	}
 	p.Kind, p.PDF = PreviewPDF, data
 	if runtime.GOOS == "ios" {
 		return p, nil // The view prefers PDFKit and can request a bitmap fallback.
 	}
-	return renderPDFPreview(ctx, p, 0)
+	return RenderPDFPreview(ctx, p, 0)
 }
 
-func renderPDFPreview(ctx context.Context, source *Preview, page int) (*Preview, error) {
+// RenderPDFPreview renders a zero-based page from previously loaded PDF bytes.
+func RenderPDFPreview(ctx context.Context, source *Preview, page int) (*Preview, error) {
+	// Bound the rendering cost independently of the time allowed to read a
+	// remote file.
+	renderCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	p := &Preview{Kind: PreviewPDF, Path: source.Path, Name: source.Name, PDF: source.PDF, PDFPage: page, PDFPageCount: source.PDFPageCount}
-	bitmap, count, err := renderPDFPage(ctx, source.PDF, page)
+	bitmap, count, err := renderPDFPage(renderCtx, source.PDF, page)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -61,6 +70,8 @@ func renderPDFPreview(ctx context.Context, source *Preview, page int) (*Preview,
 		p.Image = bitmap
 	case errors.Is(err, pdferrors.ErrPassword):
 		p.Message = pdfLocked
+	case renderCtx.Err() != nil:
+		p.Message = pdfPageError
 	case p.PDFPageCount > 0:
 		p.Message = pdfPageError
 	default:
