@@ -19,7 +19,7 @@ func (f *FS) heifPreview(ctx context.Context, p *Preview, size int64, format str
 		p.Message = imagePreviewTooLarge
 		return p, nil
 	}
-	data, truncated, err := f.readPreview(ctx, p.Path, ImagePreviewLimit)
+	data, truncated, err := f.readPreview(ctx, p.Path, ImagePreviewLimit, nil)
 	if err != nil {
 		return p, err
 	}

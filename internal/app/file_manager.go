@@ -13,7 +13,6 @@ import (
 	"netdog/internal/filemanager"
 	"netdog/internal/mobileterm"
 	"netdog/internal/theme"
-	sftptransport "netdog/internal/transport/sftp"
 )
 
 type fileManagerPane struct {
@@ -58,7 +57,6 @@ func (a *App) openFileManager(id string) {
 	if !mobile {
 		directory = a.terminals[id].Dir()
 	}
-	known, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
 	// Capture the connected route, including its final target and credentials,
 	// instead of looking up a potentially edited vault host.
 	var route []domain.Host
@@ -86,20 +84,11 @@ func (a *App) openFileManager(id string) {
 	}
 	graphical := a.Settings.ResolvedFileManagerMode(mobile) == domain.FileManagerGraphical
 	a.fileManagers[id] = pane
-	pane.session = filemanager.New(filemanager.Options{
+	options := filemanager.Options{
 		Title: session.Title, Directory: directory, CacheDir: cache, Translate: a.T,
 		NativePreview: true, Graphical: graphical, PreviewDisabled: true, OnChange: a.refresh,
-		Connect: func(ctx context.Context) (*filemanager.FS, error) {
-			if session.Local {
-				return filemanager.Local(), nil
-			}
-			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			defer cancel()
-			client, err := sftptransport.DialRouteWithApproval(ctx, route, known, verify, a.approveHostKey)
-			if err != nil {
-				return nil, err
-			}
-			return filemanager.Remote(client), nil
+		Connect: func(context.Context) (*filemanager.FS, error) {
+			return filemanager.Local(), nil
 		},
 		Open: mygo.Shell.OpenPath,
 		Upload: func(ctx context.Context, fs *filemanager.FS, directory string) error {
@@ -141,7 +130,12 @@ func (a *App) openFileManager(id string) {
 				}
 			})
 		},
-	})
+	}
+	if !session.Local {
+		options.Connect = a.sftpFileConnector(transfer)
+		options.ConnectPreview = options.Connect
+	}
+	pane.session = filemanager.New(options)
 	if !graphical {
 		a.prepareFileManagerTerminal(id, pane)
 	}

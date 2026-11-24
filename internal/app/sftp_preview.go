@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -12,7 +11,15 @@ import (
 	"netdog/internal/filemanager"
 )
 
-const sftpPreviewTimeout = 3 * time.Minute
+func (a *App) sftpFileConnector(route transferRoute) func(context.Context) (*filemanager.FS, error) {
+	return func(ctx context.Context) (*filemanager.FS, error) {
+		client, err := route.dial(ctx, a.approveHostKey)
+		if err != nil {
+			return nil, err
+		}
+		return filemanager.Remote(client), nil
+	}
+}
 
 func (a *App) stopSFTPPreviewLoad() {
 	if a.sftpPreviewCancel != nil {
@@ -29,35 +36,27 @@ func (a *App) clearSFTPPreview() {
 
 func (a *App) loadSFTPFilePreview(logHead bool) {
 	name, route := a.sftpSelected, a.sftpTransferRoute
-	a.startSFTPPreview(name, func(ctx context.Context) (*filemanager.Preview, error) {
-		// Use the browser's authenticated route on a separate connection so a
-		// canceled or stalled read can be interrupted without closing the browser.
-		client, err := route.dial(ctx, a.approveHostKey)
-		if err != nil {
-			return nil, err
-		}
-		defer client.Close()
-		stop := context.AfterFunc(ctx, func() { _ = client.Close() })
-		defer stop()
-		return filemanager.Remote(client).LoadPreview(ctx, name, true, domain.FileSortName, logHead)
+	progress := filemanager.NewPreviewProgress(a.refresh)
+	a.startSFTPPreview(name, progress, func(ctx context.Context) (*filemanager.Preview, error) {
+		return filemanager.LoadRemotePreview(ctx, a.sftpFileConnector(route), name, true, domain.FileSortName, logHead, progress)
 	})
 }
 
 func (a *App) showSFTPPDFPage(source *filemanager.Preview, page int) {
 	if source == a.sftpPreview {
-		a.startSFTPPreview(source.Path, func(ctx context.Context) (*filemanager.Preview, error) {
+		a.startSFTPPreview(source.Path, nil, func(ctx context.Context) (*filemanager.Preview, error) {
 			return filemanager.RenderPDFPreview(ctx, source, page)
 		})
 	}
 }
 
-func (a *App) startSFTPPreview(name string, load func(context.Context) (*filemanager.Preview, error)) {
+func (a *App) startSFTPPreview(name string, progress *filemanager.PreviewProgress, load func(context.Context) (*filemanager.Preview, error)) {
 	if a.sftpClient == nil || name == "" {
 		return
 	}
 	a.stopSFTPPreviewLoad()
-	ctx, cancel := context.WithTimeout(context.Background(), sftpPreviewTimeout)
-	loading := &filemanager.Preview{Kind: filemanager.PreviewLoading, Path: name, Name: path.Base(name)}
+	ctx, cancel := context.WithCancel(context.Background())
+	loading := &filemanager.Preview{Kind: filemanager.PreviewLoading, Path: name, Name: path.Base(name), Progress: progress}
 	a.sftpPreview, a.sftpPreviewCancel = loading, cancel
 	go func() {
 		defer cancel()

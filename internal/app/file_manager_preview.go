@@ -46,7 +46,7 @@ func (a *App) filePreviewView(c *ui.Context, surface ui.Element, pane *filePrevi
 		}
 		if preview != nil && preview.Kind == filemanager.PreviewPDF && preview.PDFPageCount == 0 && preview.Message == "" {
 			if view, err := applepreview.NewDocumentView(); err == nil {
-				err = view.Load(preview.PDF, a.T("Loading preview…"), a.T("This PDF could not be opened."),
+				err = view.Load(preview.PDF, a.T("Rendering PDF…"), a.T("This PDF could not be opened."),
 					a.T("This PDF is locked. Download it to open it with a password."))
 				if err == nil {
 					pane.previewPDF = view
@@ -99,8 +99,7 @@ func (a *App) filePreviewView(c *ui.Context, surface ui.Element, pane *filePrevi
 			})
 		case preview.Kind == filemanager.PreviewLoading || (preview.Kind == filemanager.PreviewPDF && pane.previewPDF == nil && pane.previewBitmap == nil && preview.Message == ""):
 			ui.Column(c).Grow(1).FillWidth().Padding(16).Center().Gap(12).Children(func() {
-				ui.Spinner(c).Label(a.T("Loading preview…"))
-				ui.Text(c, a.T("Loading preview…")).FontSize(12).TextColor(c.Theme().TextMuted)
+				a.filePreviewLoading(c, preview)
 				if actions.cancel != nil && ui.Button(c, a.T("Cancel")).Clicked() {
 					actions.cancel()
 				}
@@ -162,6 +161,27 @@ func (a *App) filePreviewView(c *ui.Context, surface ui.Element, pane *filePrevi
 			ui.Text(c, a.T(message)).FillWidth().Padding(10).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
 	})
+}
+
+func (a *App) filePreviewLoading(c *ui.Context, preview *filemanager.Preview) {
+	progress := preview.Progress.Snapshot()
+	if progress.Total > 0 {
+		label := a.T("Reading remote PDF…")
+		fraction := float64(progress.Read) / float64(progress.Total)
+		ui.Column(c).FillWidth().MaxWidth(320).Gap(8).Children(func() {
+			ui.Text(c, label).FillWidth().TextAlign(ui.Center).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Progress(c, fraction).Label(label).FillWidth()
+			ui.Text(c, a.T("%s / %s · %d%%", formatBytes(progress.Read), formatBytes(progress.Total), progress.Read*100/progress.Total)).
+				FillWidth().TextAlign(ui.Center).FontSize(12).TextColor(c.Theme().TextMuted)
+		})
+		return
+	}
+	label := a.T("Loading preview…")
+	if progress.Rendering || preview.Kind == filemanager.PreviewPDF {
+		label = a.T("Rendering PDF…")
+	}
+	ui.Spinner(c).Label(label)
+	ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted)
 }
 
 func (pane *filePreviewPanel) closePreviewPDF() {

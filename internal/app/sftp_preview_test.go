@@ -20,17 +20,21 @@ import (
 
 type previewTestReader struct {
 	io.ReaderAt
-	started chan<- struct{}
-	release <-chan struct{}
-	ctx     context.Context
+	started    chan<- struct{}
+	release    <-chan struct{}
+	ctx        context.Context
+	pauseAfter int64
 }
 
 func (r previewTestReader) ReadAt(p []byte, off int64) (int, error) {
+	if off < r.pauseAfter {
+		return r.ReaderAt.ReadAt(p, off)
+	}
 	select {
 	case r.started <- struct{}{}:
 	default:
 	}
-	timer := time.NewTimer(15 * time.Second)
+	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	select {
 	case <-r.release:
@@ -44,14 +48,17 @@ func (r previewTestReader) ReadAt(p []byte, off int64) (int, error) {
 
 type previewTestFiles struct {
 	sftp.FileReader
-	started chan<- struct{}
-	release <-chan struct{}
+	started    chan<- struct{}
+	release    <-chan struct{}
+	pauseAfter int64
 }
 
 func (f previewTestFiles) Fileread(req *sftp.Request) (io.ReaderAt, error) {
 	reader, err := f.FileReader.Fileread(req)
 	if err == nil && req.Filepath == "/report.PDF" {
-		reader = previewTestReader{ReaderAt: reader, started: f.started, release: f.release, ctx: req.Context()}
+		reader = previewTestReader{
+			ReaderAt: reader, started: f.started, release: f.release, ctx: req.Context(), pauseAfter: f.pauseAfter,
+		}
 	}
 	return reader, err
 }
@@ -113,8 +120,8 @@ func TestSFTPBrowserPDFPreviewWithSlowRead(t *testing.T) {
 	click("report.PDF")
 	waitRead()
 	tt.Frame()
-	if !tt.HasText(a.T("Loading preview…")) {
-		t.Fatal("preview did not show loading while the server was blocked")
+	if bar, ok := tt.AccessByRole(ui.RoleProgress, a.T("Reading remote PDF…")); !ok || bar.Now != 0 || bar.Bounds.W <= 0 {
+		t.Fatalf("preview did not show an empty progress bar before the first bytes arrived: %+v", bar)
 	}
 	for _, control := range []string{"notes.txt", "Download", "Up", "Close"} {
 		if _, ok := tt.Find(a.T(control)); !ok {
@@ -124,6 +131,9 @@ func TestSFTPBrowserPDFPreviewWithSlowRead(t *testing.T) {
 	click("Cancel")
 	if !tt.HasText(a.T("Preview canceled.")) {
 		t.Fatal("the cancel button did not end the loading state")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleProgress, a.T("Reading remote PDF…")); ok {
+		t.Fatal("canceling left the PDF progress bar visible")
 	}
 
 	click("Refresh preview")
@@ -160,4 +170,72 @@ func TestSFTPBrowserPDFPreviewWithSlowRead(t *testing.T) {
 	if broken.Image != nil || !tt.HasText(a.T("This PDF could not be opened.")) {
 		t.Fatal("a broken PDF must show an error without displaying its raw bytes")
 	}
+}
+
+func TestFileManagerShortcutPreviewsSlowRemotePDF(t *testing.T) {
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	allowReads := sync.OnceFunc(func() { close(release) })
+	files := sftp.InMemHandler()
+	files.FileGet = previewTestFiles{FileReader: files.FileGet, started: started, release: release, pauseAfter: 2 << 20}
+	server := sshtest.StartWithSFTP(t, "file-manager-preview", files)
+	t.Cleanup(allowReads)
+
+	writer, err := sftptransport.Dial(t.Context(), server.Host, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = writer.Close() })
+	document := pdftest.Document(7 << 20)
+	if err := writer.Write("/report.PDF", document); err != nil {
+		t.Fatal(err)
+	}
+	_ = writer.Close()
+
+	a := New()
+	a.WindowOptions("linux")
+	a.Hosts = []domain.Host{server.Host}
+	a.Settings.VerifyHostKeys = false
+	a.OpenHost(server.Host)
+	t.Cleanup(a.CloseAll)
+	id := a.Active
+	waitSSHState(t, a, func() bool { return a.sessionConns[id] != nil })
+	tt := ui.NewTester(a.View, 1180, 760)
+	tt.Frame()
+	tt.Key(a.sidebarShortcutModifiers(), ui.KeyE)
+	pane := waitManager(t, a, id)
+	showFilePreview(t, tt, pane)
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("shortcut file manager did not start reading the remote PDF")
+	}
+
+	// Pause after some bytes arrive so the real transfer stays below 100%.
+	loading := waitFilePreview(t, tt, pane, filemanager.PreviewLoading)
+	progress := loading.Progress.Snapshot()
+	bar, ok := tt.AccessByRole(ui.RoleProgress, a.T("Reading remote PDF…"))
+	if progress.Total != int64(len(document)) || progress.Read <= 0 || progress.Read >= progress.Total ||
+		!ok || bar.Now != float64(progress.Read)/float64(progress.Total) || bar.Bounds.W <= 0 ||
+		!tt.HasText(a.T("%s / %s · %d%%", formatBytes(progress.Read), formatBytes(progress.Total), progress.Read*100/progress.Total)) {
+		t.Fatalf("preview did not show partial transfer progress: %+v, bar=%+v", progress, bar)
+	}
+	// Keep the read pending past the previous 15-second preview budget.
+	time.Sleep(16 * time.Second)
+	allowReads()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if p := pane.session.CurrentPreview(); p != nil && p.Kind != filemanager.PreviewLoading {
+			if p.Kind != filemanager.PreviewPDF || p.Image == nil || p.PDFPageCount != 2 || len(p.PDF) != len(document) {
+				t.Fatalf("remote PDF did not render: kind=%s, message=%q, pages=%d, bytes=%d",
+					p.Kind, p.Message, p.PDFPageCount, len(p.PDF))
+			}
+			tt.Frame()
+			if _, ok := tt.Find(a.T("Next page")); !ok {
+				t.Fatal("rendered PDF did not show its page controls")
+			}
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("remote PDF preview remained in the loading state")
 }

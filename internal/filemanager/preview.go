@@ -12,6 +12,7 @@ import (
 	"io"
 	"path"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	_ "golang.org/x/image/bmp"
@@ -53,6 +54,7 @@ type Preview struct {
 	Path, Name            string
 	Text, Message         string
 	Image                 image.Image
+	Progress              *PreviewProgress
 	PDF                   []byte
 	PDFPage, PDFPageCount int
 	Width, Height         int
@@ -66,7 +68,7 @@ type Preview struct {
 	Tail                  bool
 }
 
-func (f *FS) readPreview(ctx context.Context, name string, limit int64) ([]byte, bool, error) {
+func (f *FS) readPreview(ctx context.Context, name string, limit int64, counter io.Writer) ([]byte, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -80,7 +82,11 @@ func (f *FS) readPreview(ctx context.Context, name string, limit int64) ([]byte,
 	// connection and terminal transport stay open.
 	stop := context.AfterFunc(ctx, func() { _ = in.Close() })
 	defer stop()
-	data, err := io.ReadAll(io.LimitReader(&contextReader{ctx, in}, limit+1))
+	var reader io.Reader = io.LimitReader(&contextReader{ctx, in}, limit+1)
+	if counter != nil {
+		reader = io.TeeReader(reader, counter)
+	}
+	data, err := io.ReadAll(reader)
 	if ctx.Err() != nil {
 		return nil, false, ctx.Err()
 	}
@@ -95,7 +101,7 @@ func (f *FS) readPreview(ctx context.Context, name string, limit int64) ([]byte,
 }
 
 func (f *FS) previewText(ctx context.Context, name string) (string, bool, error) {
-	data, truncated, err := f.readPreview(ctx, name, PreviewLimit)
+	data, truncated, err := f.readPreview(ctx, name, PreviewLimit, nil)
 	if err != nil {
 		return "", false, err
 	}
@@ -127,6 +133,47 @@ func (f *FS) loadPreview(ctx context.Context, name string, hidden bool, order do
 // LoadPreview reads and decodes bounded content for a file or directory.
 // Call it off the UI thread.
 func (f *FS) LoadPreview(ctx context.Context, name string, hidden bool, order domain.FileSort, logHead bool) (*Preview, error) {
+	p, err := f.readPreviewContent(ctx, name, hidden, order, logHead, nil)
+	if err != nil {
+		return p, err
+	}
+	return renderInitialPDFPage(ctx, p)
+}
+
+// LoadRemotePreview owns a fresh file connection. Closing it interrupts pending
+// SFTP requests without affecting the directory browser or the shell.
+func LoadRemotePreview(ctx context.Context, connect func(context.Context) (*FS, error), name string, hidden bool, order domain.FileSort, logHead bool, progress *PreviewProgress) (*Preview, error) {
+	p, err := readRemotePreviewContent(ctx, connect, name, hidden, order, logHead, progress)
+	if err != nil {
+		return p, err
+	}
+	if p.Kind == PreviewPDF {
+		progress.renderPDF()
+	}
+	return renderInitialPDFPage(ctx, p)
+}
+
+func readRemotePreviewContent(ctx context.Context, connect func(context.Context) (*FS, error), name string, hidden bool, order domain.FileSort, logHead bool, progress *PreviewProgress) (*Preview, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	fs, err := connect(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, err
+	}
+	defer fs.Close()
+	stop := context.AfterFunc(ctx, func() { _ = fs.Close() })
+	defer stop()
+	p, err := fs.readPreviewContent(ctx, name, hidden, order, logHead, progress)
+	if ctx.Err() != nil {
+		return p, ctx.Err()
+	}
+	return p, err
+}
+
+func (f *FS) readPreviewContent(ctx context.Context, name string, hidden bool, order domain.FileSort, logHead bool, progress *PreviewProgress) (*Preview, error) {
 	p := &Preview{Path: name, Name: f.Base(name), Kind: PreviewUnavailable}
 	if err := ctx.Err(); err != nil {
 		return p, err
@@ -176,7 +223,7 @@ func (f *FS) LoadPreview(ctx context.Context, name string, hidden bool, order do
 	}
 	switch ext {
 	case ".pdf":
-		return f.pdfPreview(ctx, p, info.Size())
+		return f.readPDFPreview(ctx, p, info.Size(), progress)
 	case ".heic", ".heif":
 		return f.heifPreview(ctx, p, info.Size(), ext[1:])
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff":
@@ -184,7 +231,7 @@ func (f *FS) LoadPreview(ctx context.Context, name string, hidden bool, order do
 			p.Message = imagePreviewTooLarge
 			return p, nil
 		}
-		data, truncated, err := f.readPreview(ctx, name, ImagePreviewLimit)
+		data, truncated, err := f.readPreview(ctx, name, ImagePreviewLimit, nil)
 		if err != nil {
 			return p, err
 		}

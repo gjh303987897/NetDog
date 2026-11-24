@@ -29,13 +29,13 @@ const (
 var pdfCompilation = wazero.NewCompilationCache()
 var pdfRenderSlot = make(chan struct{}, 1)
 
-func (f *FS) pdfPreview(ctx context.Context, p *Preview, size int64) (*Preview, error) {
+func (f *FS) readPDFPreview(ctx context.Context, p *Preview, size int64, progress *PreviewProgress) (*Preview, error) {
 	const tooLarge = "This PDF exceeds the 20 MiB preview limit."
 	if size > pdfPreviewLimit {
 		p.Message = tooLarge
 		return p, nil
 	}
-	data, truncated, err := f.readPreview(ctx, p.Path, pdfPreviewLimit)
+	data, truncated, err := f.readPreview(ctx, p.Path, pdfPreviewLimit, progress.trackRead(size))
 	if err != nil {
 		return p, err
 	}
@@ -47,8 +47,13 @@ func (f *FS) pdfPreview(ctx context.Context, p *Preview, size int64) (*Preview, 
 		return p, io.ErrUnexpectedEOF
 	}
 	p.Kind, p.PDF = PreviewPDF, data
-	if runtime.GOOS == "ios" {
-		return p, nil // The view prefers PDFKit and can request a bitmap fallback.
+	return p, nil
+}
+
+func renderInitialPDFPage(ctx context.Context, p *Preview) (*Preview, error) {
+	// On iOS the view tries PDFKit first and requests a bitmap if needed.
+	if p.Kind != PreviewPDF || runtime.GOOS == "ios" {
+		return p, nil
 	}
 	return RenderPDFPreview(ctx, p, 0)
 }

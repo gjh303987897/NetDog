@@ -2,6 +2,7 @@ package filemanager
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -23,6 +24,8 @@ type Options struct {
 	Download  func(context.Context, *FS, []string) error
 	OnExit    func()
 	OnChange  func()
+	// ConnectPreview opens a separate filesystem connection for remote preview reads.
+	ConnectPreview func(context.Context) (*FS, error)
 	// NativePreview leaves the right-hand column to the host's native renderer.
 	NativePreview bool
 	// NativeList exposes directory state to a touch UI and skips ANSI rendering.
@@ -87,6 +90,7 @@ type previewRequest struct {
 	order    domain.FileSort
 	logHead  bool
 	pdfPage  pdfPageRequest
+	progress *PreviewProgress
 }
 type previewResult struct {
 	content  *Preview
@@ -403,6 +407,8 @@ func (s *Session) loop() {
 			s.requestPreview(m)
 		case r := <-s.previews:
 			if r.sequence == m.previewSequence && !m.PreviewDisabled {
+				m.previewCancel()
+				m.previewCancel = nil
 				m.PreviewContent, m.Preview = r.content, r.content.Text
 				if r.content.Message != "" {
 					m.Preview = s.label(r.content.Message)
@@ -544,9 +550,12 @@ func (s *Session) cancelPreview(m *model) {
 
 func (s *Session) queuePreview(m *model, request previewRequest, name string) {
 	s.cancelPreview(m)
-	request.ctx, m.previewCancel = context.WithTimeout(s.ctx, 15*time.Second)
+	request.ctx, m.previewCancel = context.WithCancel(s.ctx)
 	request.sequence = m.previewSequence
-	m.PreviewContent = &Preview{Kind: PreviewLoading, Path: request.path, Name: name}
+	if s.options.ConnectPreview != nil && request.pdfPage.source == nil {
+		request.progress = NewPreviewProgress(s.options.OnChange)
+	}
+	m.PreviewContent = &Preview{Kind: PreviewLoading, Path: request.path, Name: name, Progress: request.progress}
 	select {
 	case <-s.preview:
 	default:
@@ -567,27 +576,20 @@ func (s *Session) previewLoop() {
 			select {
 			case <-request.ctx.Done():
 				timer.Stop()
-				if request.ctx.Err() == context.Canceled {
-					continue
-				}
+				continue
 			case <-timer.C:
 			}
-			var content *Preview
-			var err error
-			if source := request.pdfPage.source; source != nil {
-				content, err = RenderPDFPreview(request.ctx, source, request.pdfPage.page)
-			} else {
-				content, err = request.fs.LoadPreview(request.ctx, request.path, request.hidden, request.order, request.logHead)
-			}
-			if request.ctx.Err() != nil && s.ctx.Err() != nil {
-				return
-			}
-			if request.ctx.Err() == context.Canceled {
+			content, err := s.loadPreview(request)
+			if request.ctx.Err() != nil {
 				continue
 			}
 			if err != nil {
+				message := "Could not load this preview. Refresh or open the file with the default application."
+				if errors.Is(err, context.DeadlineExceeded) {
+					message = "Preview timed out. Refresh or open the file with the default application."
+				}
 				content = &Preview{Kind: PreviewUnavailable, Path: request.path, Name: request.fs.Base(request.path),
-					Message: "Could not load this preview. Refresh or open the file with the default application."}
+					Message: message}
 			}
 			select {
 			case s.previews <- previewResult{content, request.sequence}:
@@ -596,6 +598,18 @@ func (s *Session) previewLoop() {
 			}
 		}
 	}
+}
+
+func (s *Session) loadPreview(request previewRequest) (*Preview, error) {
+	if source := request.pdfPage.source; source != nil {
+		return RenderPDFPreview(request.ctx, source, request.pdfPage.page)
+	}
+	if connect := s.options.ConnectPreview; connect != nil {
+		return LoadRemotePreview(request.ctx, connect, request.path, request.hidden, request.order, request.logHead, request.progress)
+	}
+	ctx, cancel := context.WithTimeout(request.ctx, 15*time.Second)
+	defer cancel()
+	return request.fs.LoadPreview(ctx, request.path, request.hidden, request.order, request.logHead)
 }
 
 func (s *Session) open(m *model) {
