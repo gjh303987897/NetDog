@@ -219,6 +219,62 @@ func TestIntegratedTitleBarOverflow(t *testing.T) {
 	}
 }
 
+func TestTitleBarSessionStatusFollowsConnection(t *testing.T) {
+	for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
+		t.Run(string(style), func(t *testing.T) {
+			a := New()
+			a.Settings.UIStyle = style
+			a.Settings.Language = domain.LanguageChinese
+			a.Settings.ThemeMode = domain.ThemeLight
+			if style == domain.UIStyleGlass {
+				a.Settings.ThemeMode = domain.ThemeDark
+			}
+			a.WindowOptions("windows")
+			const id = "remote"
+			const title = "Production server with a long name that must be truncated within the terminal tab"
+			a.Sessions = []domain.Session{{ID: id, Title: title, Status: domain.SessionConnecting}}
+			a.Active = id
+			tt := ui.NewTester(a.View, 860, 560)
+			tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138})
+			colors, _ := a.appearance(a.Dark)
+
+			checkStatus := func(label string, want ui.Color) {
+				t.Helper()
+				tt.Frame()
+				tab, ok := tt.Access(title)
+				if !ok || tab.Description != label {
+					t.Fatalf("tab status = %q, want %q", tab.Description, label)
+				}
+				closeButton, ok := tt.Find(a.T("Close %s", title))
+				if !ok {
+					t.Fatal("tab close button is missing")
+				}
+				img := tt.Image()
+				y := int(closeButton.Y + closeButton.H/2)
+				edge := int(closeButton.X)
+				for x := edge - 20; x < edge; x++ {
+					if px := img.RGBAAt(x, y); px.R == want.R && px.G == want.G && px.B == want.B && px.A == want.A {
+						return
+					}
+				}
+				t.Fatalf("status %q has no visible dot before the close button", label)
+			}
+
+			checkStatus("正在连接", colors.TextMuted)
+			a.setSessionError(id, "SSH connection timed out.")
+			checkStatus("失败", colors.Danger)
+			a.setSessionStatus(id, domain.SessionReconnecting)
+			checkStatus("正在重连", colors.TextMuted)
+			a.setSessionStatus(id, domain.SessionConnected)
+			checkStatus("已连接", colors.Success)
+			a.setSessionClosed(id, 12)
+			checkStatus("已退出，代码 12", colors.Danger)
+			a.setSessionClosed(id, 0)
+			checkStatus("已退出，代码 0", colors.TextMuted)
+		})
+	}
+}
+
 func TestTitleBarBlankSpaceRemainsAWindowDragHandle(t *testing.T) {
 	for _, tc := range []struct {
 		platform string

@@ -172,17 +172,23 @@ func TestSSHReconnectLimitsAndCancellation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			var tab domain.Session
 			waitSSHState(t, a, func() bool {
-				tab, _ := a.session(id)
-				s := a.sshSessions[id]
-				return tab.Status == domain.SessionClosed && s.dial == nil && s.message.Source == tc.wantMessage
+				tab, _ = a.session(id)
+				return tab.Status == domain.SessionClosed && a.sshSessions[id].dial == nil
 			})
+			if failed := tab.Error != ""; failed != !tc.cancel {
+				t.Fatalf("session failure = %v (error %q), canceled = %v", failed, tab.Error, tc.cancel)
+			}
 			if actual := server.Accepted.Load(); actual != tc.wantDials {
 				t.Fatalf("got %d SSH dials, want %d", actual, tc.wantDials)
 			}
 			server.RejectNew.Store(false)
 			server.StallPTY.Store(false)
 			tester := ui.NewTester(a.View, 420, 780)
+			if !tester.HasText(a.T(tc.wantMessage)) {
+				t.Fatalf("missing reconnection message %q", tc.wantMessage)
+			}
 			if err := tester.Click("Retry SSH"); err != nil {
 				t.Fatal(err)
 			}

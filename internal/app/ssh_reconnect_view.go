@@ -94,7 +94,7 @@ func (a *App) sshReconnectStatus(c *ui.Context, tab domain.Session) {
 			}
 		})
 		if tab.Error != "" {
-			ui.Text(c, tab.Error).FontSize(12).TextColor(c.Theme().Danger).Selectable()
+			ui.Text(c, a.T(tab.Error)).FontSize(12).TextColor(c.Theme().Danger).Selectable()
 		}
 	})
 }

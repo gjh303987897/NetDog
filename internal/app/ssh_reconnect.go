@@ -140,8 +140,7 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 				s.message = i18n.Message{}
 				switch {
 				case errors.Is(deadline, context.DeadlineExceeded):
-					s.message = i18n.M("SSH connection timed out.")
-					a.setSessionStatus(id, domain.SessionClosed)
+					a.setSessionError(id, "SSH connection timed out.")
 				case automatic && sshTransport.RetryableTerminalDialError(err):
 					s.message = i18n.M("SSH retry limit reached.")
 					a.setSessionError(id, err.Error())
@@ -211,8 +210,7 @@ func (a *App) sshTerminalEnded(id string, s *sshSession, conn *sshTransport.Conn
 		if a.Settings.SSHAutoReconnect && !s.cleaningTmux {
 			a.dialSSHSession(id, s, true)
 		} else {
-			a.setSessionStatus(id, domain.SessionClosed)
-			s.message = i18n.M("SSH connection lost.")
+			a.setSessionError(id, "SSH connection lost.")
 		}
 	} else if hasCode {
 		a.setSessionClosed(id, code)

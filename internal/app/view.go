@@ -1016,7 +1016,8 @@ func (a *App) sessionTabs(c *ui.Context) {
 				if a.isPersistentSSHSession(session.ID) {
 					status += " · " + a.T("Persistent")
 				}
-				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Tooltip(session.Title+"\n"+status).
+				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Description(status).
+					Tooltip(session.Title+"\n"+status).
 					Shrink(0).Padding(6, 9).Radius(6).FocusRingOffset(-2)
 				if a.glassAppearance() {
 					tab.Padding(3, 8).Radius(13)
@@ -1033,8 +1034,16 @@ func (a *App) sessionTabs(c *ui.Context) {
 				}
 				tab.Children(func() {
 					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, iconTerminal).FontSize(13).TextColor(c.Theme().TextMuted)
+						icon := iconHosts
+						if session.Local {
+							icon = iconTerminal
+						}
+						ui.Box(c).Size(18, 18).Shrink(0).Radius(4).Center().
+							Background(c.Theme().Selection).Children(func() {
+							ui.Icon(c, icon).FontSize(14).TextColor(c.Theme().Text)
+						})
 						ui.Text(c, session.Title).SingleLine().MaxWidth(180)
+						ui.Box(c).Size(8, 8).Shrink(0).Radius(4).Background(sessionTabStatusColor(c.Theme(), session))
 						if ui.ButtonBase(c).Label(a.T("Close %s", session.Title)).Tooltip(a.T("Close")).Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
 							ui.Icon(c, iconClose).FontSize(11)
 						}).Clicked() {
@@ -1070,6 +1079,18 @@ func (a *App) sessionTabs(c *ui.Context) {
 			a.revealedTab = activeRoot
 		})
 	})
+}
+
+func sessionTabStatusColor(t *ui.Theme, session domain.Session) ui.Color {
+	switch session.Status {
+	case domain.SessionConnected:
+		return t.Success
+	case domain.SessionClosed:
+		if session.Error != "" || (session.ExitCode != nil && *session.ExitCode != 0) {
+			return t.Danger
+		}
+	}
+	return t.TextMuted
 }
 
 func (a *App) scrollSessionTabs(ev ui.InputEvent) bool {
