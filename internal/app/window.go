@@ -3,6 +3,9 @@ package app
 import (
 	"fmt"
 	"runtime"
+	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -150,5 +153,69 @@ func (a *App) titleBarDragArea(c *ui.Context) {
 		// Keep a usable drag target when the tab strip overflows. This sits
 		// inside the bar, so the new-terminal button can reach the opposite edge.
 		drag.Width(64)
+	}
+}
+
+type tabRenameDialog struct {
+	id           string
+	name         string
+	nameSelected bool
+	saveFailed   bool
+}
+
+func (a *App) tabRenameView(c *ui.Context) {
+	dialog := a.tabRename
+	if dialog == nil {
+		return
+	}
+	index := slices.IndexFunc(a.Sessions, func(session domain.Session) bool {
+		return session.ID == dialog.id && session.RootID == ""
+	})
+	if index < 0 {
+		a.tabRename = nil
+		return
+	}
+	title, nameLabel := a.T("Rename tab"), a.T("Tab name")
+	open := true
+	ui.Modal(c.Key("tab-rename"), &open, func() {
+		ui.Column(c).Width(360).Gap(12).Children(func() {
+			ui.Text(c, title).FontSize(20).Bold()
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, nameLabel).FontSize(12).TextColor(c.Theme().TextMuted)
+				input := ui.TextInput(c, &dialog.name).Label(nameLabel).FillWidth().AutoFocus()
+				if !dialog.nameSelected {
+					input.SetTextSelection(0, utf8.RuneCountInString(dialog.name))
+					dialog.nameSelected = true
+				}
+				submitted := input.Submitted()
+				name := strings.TrimSpace(dialog.name)
+				if dialog.saveFailed {
+					ui.Text(c, a.T("Could not save the tab name. Please try again.")).
+						FontSize(12).TextColor(c.Theme().Danger)
+				}
+				ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
+					if ui.Button(c, a.T("Cancel")).Clicked() {
+						open = false
+					}
+					save := ui.PrimaryButton(c, a.T("Save")).Disabled(name == "").Clicked()
+					if !open || name == "" || (!submitted && !save) {
+						return
+					}
+					previous := a.Sessions[index].CustomTitle
+					a.Sessions[index].CustomTitle = name
+					if err := a.persist(); err != nil {
+						a.Sessions[index].CustomTitle = previous
+						dialog.saveFailed = true
+						c.Invalidate()
+						return
+					}
+					open = false
+				})
+			})
+		})
+	}).Label(title)
+	if !open {
+		a.tabRename = nil
+		c.Invalidate()
 	}
 }

@@ -23,6 +23,7 @@ func TestRoundTrip(t *testing.T) {
 		Snippets: []domain.Snippet{{ID: "snippet", Label: "Ping", Command: "ping"}},
 		Known:    []domain.KnownHost{{ID: "known", Hostname: "one.example.net", Port: 22}},
 		Ports:    []domain.PortForward{{ID: "port", Label: "Web", LocalPort: 8080, RemotePort: 80}},
+		OpenTabs: []domain.Session{{ID: "tab", Title: "Shell", CustomTitle: "Build console"}},
 	}
 	if err := s.Save(want); err != nil {
 		t.Fatal(err)
@@ -33,6 +34,9 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if !found || got.Hosts[0].Port != 22 || got.Hosts[0].Label != "One" || len(got.Keys) != 1 || len(got.Snippets) != 1 || len(got.Known) != 1 || len(got.Ports) != 1 {
 		t.Fatalf("loaded = %+v, found=%v", got, found)
+	}
+	if !reflect.DeepEqual(got.OpenTabs, want.OpenTabs) {
+		t.Fatalf("loaded tabs = %+v, want %+v", got.OpenTabs, want.OpenTabs)
 	}
 }
 

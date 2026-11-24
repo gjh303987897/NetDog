@@ -1011,13 +1011,14 @@ func (a *App) sessionTabs(c *ui.Context) {
 				if session.RootID != "" {
 					continue
 				}
+				title := session.TabTitle()
 				selected := activeRoot == session.ID && a.Section == SectionHosts
 				status := a.sessionStatusLabel(session)
 				if a.isPersistentSSHSession(session.ID) {
 					status += " · " + a.T("Persistent")
 				}
-				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Description(status).
-					Tooltip(session.Title+"\n"+status).
+				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(title).Description(status).
+					Tooltip(title+"\n"+status).
 					Shrink(0).Padding(6, 9).Radius(6).FocusRingOffset(-2)
 				if a.glassAppearance() {
 					tab.Padding(3, 8).Radius(13)
@@ -1042,9 +1043,9 @@ func (a *App) sessionTabs(c *ui.Context) {
 							Background(c.Theme().Selection).Children(func() {
 							ui.Icon(c, icon).FontSize(14).TextColor(c.Theme().Text)
 						})
-						ui.Text(c, session.Title).SingleLine().MaxWidth(180)
+						ui.Text(c, title).SingleLine().MaxWidth(180)
 						ui.Box(c).Size(8, 8).Shrink(0).Radius(4).Background(sessionTabStatusColor(c.Theme(), session))
-						if ui.ButtonBase(c).Label(a.T("Close %s", session.Title)).Tooltip(a.T("Close")).Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
+						if ui.ButtonBase(c).Label(a.T("Close %s", title)).Tooltip(a.T("Close")).Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
 							ui.Icon(c, iconClose).FontSize(11)
 						}).Clicked() {
 							a.CloseSession(session.ID)
@@ -1061,6 +1062,9 @@ func (a *App) sessionTabs(c *ui.Context) {
 					a.terminalHighlightMenu(m, owner)
 					a.terminalPluginMenu(m, owner)
 					m.Separator()
+					if m.Item(a.T("Rename tab…")).ID("rename-tab").Chosen() {
+						a.tabRename = &tabRenameDialog{id: session.ID, name: title}
+					}
 					closePane := m.Item(a.T(shortcutLabel(domain.ShortcutClosePane))).ID(string(domain.ShortcutClosePane))
 					if mods, key := shortcutKey(a.shortcuts()[domain.ShortcutClosePane]); key != ui.KeyUnknown {
 						closePane.Shortcut(mods, key)

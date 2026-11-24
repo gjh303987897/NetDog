@@ -153,7 +153,7 @@ func TestTerminalPluginTabMenuOnlyShowsUsedPlugins(t *testing.T) {
 				if !slices.Contains(menu, a.T("Open system resources")) {
 					t.Fatal("native monitoring is missing from the tab menu")
 				}
-				for _, action := range []string{"Show FFmpeg progress", "Hide FFmpeg progress", "Show rendered Markdown", "Show original terminal"} {
+				for _, action := range []string{"Open Markdown", "Show FFmpeg progress", "Hide FFmpeg progress", "Show rendered Markdown", "Show original terminal"} {
 					if slices.Contains(menu, a.T(action)) {
 						t.Fatalf("unused plugin exposed menu action %q", action)
 					}
@@ -211,29 +211,6 @@ func TestTerminalPluginTabMenuOnlyShowsUsedPlugins(t *testing.T) {
 			tt.Frame()
 			checkMenu()
 		})
-	}
-}
-
-func TestManualMarkdownPreviewFromTabMenu(t *testing.T) {
-	a := defaultPluginApp(t)
-	term := extensionTerminal(t, a, "one")
-	tt := ui.NewTester(a.View, 1180, 760)
-	chooseTabMenuItem(t, tt, "Local Terminal", "Open Markdown")
-	tt.Frame()
-	if !a.extension("one").MarkdownOpen || !tt.HasText("Markdown file path") {
-		t.Fatal("tab menu did not open the manual Markdown panel")
-	}
-	if err := tt.Click("Close preview"); err != nil {
-		t.Fatal(err)
-	}
-	if a.extension("one").MarkdownOpen || a.terminals["one"] != term {
-		t.Fatal("closing manual preview affected the terminal")
-	}
-	if err := tt.RightClick("Local Terminal"); err != nil {
-		t.Fatal(err)
-	}
-	if slices.Contains(tt.Menu(), "Show rendered Markdown") {
-		t.Fatal("empty manual preview retained a menu action")
 	}
 }
 

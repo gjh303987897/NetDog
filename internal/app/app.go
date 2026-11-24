@@ -85,6 +85,7 @@ type App struct {
 	nativeGlass        bool
 	revealedTab        string
 	sessionTabScroll   ui.ScrollState
+	tabRename          *tabRenameDialog
 
 	portMu     sync.Mutex
 	portRuns   map[string]*portRuntime
@@ -1556,6 +1557,7 @@ func (a *App) View(c *ui.Context) {
 	a.windowShortcuts(c)
 	a.reconcileMonitor()
 	a.shell(c)
+	a.tabRenameView(c)
 	a.sshConfigImportView(c)
 	a.sshCloseView(c)
 	a.persistentTaskDialog(c)

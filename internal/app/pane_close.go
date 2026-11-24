@@ -54,6 +54,7 @@ func (a *App) closeTerminalPane(id string) {
 			}
 		}
 		promoted.RootID = ""
+		promoted.CustomTitle = session.CustomTitle
 	}
 	sessions := make([]domain.Session, 0, len(a.Sessions)-1)
 	closedIndex := 0

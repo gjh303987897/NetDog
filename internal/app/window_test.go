@@ -275,6 +275,65 @@ func TestTitleBarSessionStatusFollowsConnection(t *testing.T) {
 	}
 }
 
+func TestTitleBarRenameUsesTheClickedTab(t *testing.T) {
+	a := New()
+	a.Settings.Language = domain.LanguageChinese
+	a.Sessions = []domain.Session{
+		{ID: "one", Title: "First"},
+		{ID: "two", Title: "构建终端"},
+	}
+	a.Active = "one"
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.store = s
+	tt := ui.NewTester(a.View, 900, 560)
+	openRename := func() {
+		t.Helper()
+		chooseTabMenuItem(t, tt, "构建终端", "重命名标签页…")
+		field, ok := tt.AccessByRole(ui.RoleTextField, "标签页名称")
+		if !ok || field.Value != "构建终端" || !tt.Focused("标签页名称") {
+			t.Fatalf("rename field did not start focused with the current name: %+v", field)
+		}
+	}
+	openRename()
+	tt.Type("取消编辑")
+	tt.Key(0, ui.KeyEscape)
+	if _, open := tt.Find("标签页名称"); open || a.Sessions[1].TabTitle() != "构建终端" {
+		t.Fatal("Escape did not discard the new name")
+	}
+
+	openRename()
+	tt.Type("   ")
+	save, ok := tt.Access("保存")
+	if !ok || !save.Disabled {
+		t.Fatal("the dialog accepts a whitespace-only name")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if _, open := tt.Find("标签页名称"); !open {
+		t.Fatal("Enter submitted a blank name")
+	}
+	tt.Type(" 发布窗口 ")
+	tt.Key(0, ui.KeyEnter)
+	if _, open := tt.Find("标签页名称"); open || a.Active != "one" || a.Sessions[1].TabTitle() != "发布窗口" {
+		t.Fatal("saving did not rename just the clicked tab")
+	}
+
+	a.renameSession("two", "Shell updated its title")
+	tt.Frame()
+	if _, ok := tt.Find("发布窗口"); !ok {
+		t.Fatal("a terminal title update hid the custom name")
+	}
+	if _, ok := tt.Find(a.T("Close %s", "发布窗口")); !ok {
+		t.Fatal("the close button label did not follow the custom name")
+	}
+	saved, found, err := s.Load()
+	if err != nil || !found || len(saved.OpenTabs) != 2 || saved.OpenTabs[1].CustomTitle != "发布窗口" {
+		t.Fatalf("custom name was not saved with its tab: %v", err)
+	}
+}
+
 func TestTitleBarBlankSpaceRemainsAWindowDragHandle(t *testing.T) {
 	for _, tc := range []struct {
 		platform string

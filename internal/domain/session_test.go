@@ -14,3 +14,17 @@ func TestSessionDefaultsAndStatus(t *testing.T) {
 		t.Fatalf("status = %q", got)
 	}
 }
+
+func TestTabTitlePrefersCustomName(t *testing.T) {
+	session := Session{Title: "Shell"}
+	for _, tc := range []struct{ custom, want string }{
+		{"", "Shell"},
+		{"  ", "Shell"},
+		{" 部署终端 ", "部署终端"},
+	} {
+		session.CustomTitle = tc.custom
+		if got := session.TabTitle(); got != tc.want {
+			t.Errorf("custom title %q: got %q, want %q", tc.custom, got, tc.want)
+		}
+	}
+}

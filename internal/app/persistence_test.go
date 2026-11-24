@@ -137,7 +137,10 @@ func TestRestoreLocalTabAfterHostImport(t *testing.T) {
 	}
 	if err := s.Save(store.State{
 		Settings: domain.DefaultSettings(),
-		OpenTabs: []domain.Session{{ID: "local-tab", HostID: "local", Local: true}, {ID: "removed-host", HostID: "missing"}},
+		OpenTabs: []domain.Session{
+			{ID: "local-tab", HostID: "local", Local: true, CustomTitle: "Build console"},
+			{ID: "removed-host", HostID: "missing"},
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +151,9 @@ func TestRestoreLocalTabAfterHostImport(t *testing.T) {
 	defer app.CloseAll()
 	if app.terminals["local-tab"] == nil || app.Sessions[0].Status != domain.SessionConnected {
 		t.Fatal("local tab was not restored after importing a vault without a local host")
+	}
+	if got := app.Sessions[0].TabTitle(); got != "Build console" {
+		t.Fatalf("restored tab title = %q", got)
 	}
 	if app.Sessions[1].Status != domain.SessionClosed || app.Sessions[1].Error == "" {
 		t.Fatal("missing saved host was left connecting forever")

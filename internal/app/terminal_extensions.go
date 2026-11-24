@@ -465,13 +465,6 @@ func (a *App) hideMarkdownPreview(extra *terminalExtension) {
 }
 
 func (a *App) terminalPluginMenu(m *ui.Menu, id string) {
-	markdownEnabled := a.defaultPluginActive(builtin.MarkdownID)
-	if markdownEnabled && m.Item(a.T("Open Markdown")).ID("open-markdown").Chosen() {
-		a.SelectSession(id)
-		extra := a.extension(id)
-		extra.MarkdownAuto, extra.MarkdownOpen = false, true
-		return
-	}
 	extra := a.terminalExtensions[id]
 	if extra == nil {
 		return
@@ -487,7 +480,7 @@ func (a *App) terminalPluginMenu(m *ui.Menu, id string) {
 			extra.FFmpegDismissed = !extra.FFmpegDismissed
 		}
 	}
-	if markdownEnabled && (extra.Markdown != nil || extra.MarkdownOpen) {
+	if a.defaultPluginActive(builtin.MarkdownID) && (extra.Markdown != nil || extra.MarkdownOpen) {
 		label := "Show rendered Markdown"
 		if extra.MarkdownOpen {
 			label = "Show original terminal"

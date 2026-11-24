@@ -107,7 +107,7 @@ func TestCloseRootPanePromotesInPlaceAndPersistsNestedLayout(t *testing.T) {
 	a := New()
 	a.Sessions = []domain.Session{
 		{ID: "before", Title: "Before"},
-		{ID: "root", Title: "Root"},
+		{ID: "root", Title: "Root", CustomTitle: "Deploy workspace"},
 		{ID: "after", Title: "After"},
 		{ID: "b", RootID: "root", Title: "B"},
 		{ID: "c", RootID: "root", Title: "C"},
@@ -128,7 +128,7 @@ func TestCloseRootPanePromotesInPlaceAndPersistsNestedLayout(t *testing.T) {
 	a.store = s
 	a.closePane("root")
 	want := []domain.Session{
-		{ID: "before", Title: "Before"}, {ID: "b", Title: "B"}, {ID: "after", Title: "After"},
+		{ID: "before", Title: "Before"}, {ID: "b", Title: "B", CustomTitle: "Deploy workspace"}, {ID: "after", Title: "After"},
 		{ID: "c", RootID: "b", Title: "C"}, {ID: "d", RootID: "b", Title: "D"},
 	}
 	layout := a.splitTrees["b"]

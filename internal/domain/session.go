@@ -20,6 +20,7 @@ type Session struct {
 	ID             string        `json:"id"`
 	HostID         string        `json:"hostId"`
 	Title          string        `json:"title"`
+	CustomTitle    string        `json:"customTitle,omitempty"`
 	RootID         string        `json:"rootId,omitempty"`
 	Status         SessionStatus `json:"status"`
 	Local          bool          `json:"local,omitempty"`
@@ -38,6 +39,14 @@ func NormalizeSession(session Session) Session {
 		session.Status = SessionConnecting
 	}
 	return session
+}
+
+// TabTitle uses the user's label when set, independently of terminal updates.
+func (s Session) TabTitle() string {
+	if custom := strings.TrimSpace(s.CustomTitle); custom != "" {
+		return custom
+	}
+	return s.Title
 }
 
 // StatusLabel is the short status shown beside a tab or in the status bar.
