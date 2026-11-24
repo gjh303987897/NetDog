@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,28 @@ func TestTerminalHintsSSH(t *testing.T) {
 			id := a.Active
 			waitSSHState(t, a, func() bool { return a.sessionConns[id] != nil })
 			tester.Frame()
+			session, _ := a.session(id)
+			toggleHints := func() {
+				t.Helper()
+				if platform == "desktop" {
+					chooseTabMenuItem(t, tester, session.Title, "Terminal hints")
+				} else {
+					click("Terminal hints")
+				}
+			}
+			hasHintsAction := func() bool {
+				t.Helper()
+				if platform == "desktop" {
+					if err := tester.RightClick(session.Title); err != nil {
+						t.Fatal(err)
+					}
+					visible := slices.Contains(tester.Menu(), "Terminal hints")
+					tester.CloseMenu()
+					return visible
+				}
+				_, visible := tester.Find("Terminal hints")
+				return visible
+			}
 			var channel ssh.Channel
 			select {
 			case channel = <-channels:
@@ -80,7 +103,7 @@ func TestTerminalHintsSSH(t *testing.T) {
 			if !tester.HasText("Log highlights") || !tester.HasText("WARN first line") {
 				t.Fatalf("log match not visible: %v", tester.Texts())
 			}
-			click("Terminal hints")
+			toggleHints()
 			if !tester.Focused("Compose command") {
 				t.Fatal("composer did not receive keyboard focus")
 			}
@@ -112,7 +135,7 @@ func TestTerminalHintsSSH(t *testing.T) {
 				t.Fatal("expanded log history should include previous matches")
 			}
 			click("Log highlights")
-			click("Terminal hints")
+			toggleHints()
 			tester.Type("echo '部署")
 			if !tester.HasText("Accept suggestion") || !tester.HasText("Waiting for the shell prompt.") {
 				t.Fatal("missing suggestion or waiting message")
@@ -171,13 +194,16 @@ func TestTerminalHintsSSH(t *testing.T) {
 					click("Sessions")
 				}
 			}
-			click("Terminal hints")
+			toggleHints()
 			toggleRendering()
 			writeOutput("\x1b]633;C\aERROR while disabled\r\n\x1b]633;D;4\a\x1b]633;A\a", func() bool {
 				state := highlight.output.State()
 				return state.AtPrompt && state.Command.ExitCode == 4
 			})
-			for _, label := range []string{"Terminal hints", "Compose command", "Log highlights"} {
+			if hasHintsAction() {
+				t.Fatal("the terminal hints action is still available while enhanced rendering is off")
+			}
+			for _, label := range []string{"Compose command", "Log highlights"} {
 				if _, ok := tester.Find(label); ok {
 					t.Fatalf("%q is visible while enhanced rendering is off", label)
 				}
@@ -202,7 +228,7 @@ func TestTerminalHintsSSH(t *testing.T) {
 				state := highlight.output.State()
 				return state.Command.ExitCode == 5 && len(state.Logs) == 1
 			})
-			if _, ok := tester.Find("Terminal hints"); !ok || !tester.HasText("WARN after enabling") || !tester.HasText("Exit code 5") {
+			if !hasHintsAction() || !tester.HasText("WARN after enabling") || !tester.HasText("Exit code 5") {
 				t.Fatalf("enhanced rendering did not return to the live session: %v", tester.Texts())
 			}
 		})

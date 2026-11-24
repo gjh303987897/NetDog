@@ -166,7 +166,12 @@ func (a *App) sshCloseView(c *ui.Context) {
 }
 
 func (a *App) persistentSSHBadge(c *ui.Context, id string) {
-	if s := a.sshSessions[id]; s != nil && s.tmux != "" && !s.tmuxUnavailable {
+	if a.isPersistentSSHSession(id) {
 		ui.Badge(c, a.T("Persistent"))
 	}
+}
+
+func (a *App) isPersistentSSHSession(id string) bool {
+	s := a.sshSessions[id]
+	return s != nil && s.tmux != "" && !s.tmuxUnavailable
 }

@@ -89,7 +89,7 @@ func (a *App) paneMinimum(id string) paneSize {
 
 func (a *App) terminalMinimum() paneSize {
 	grid := a.terminalGridMinimum()
-	// Reserve room for the header and its separator above the terminal.
+	// Allow extra space for transient session status and terminal hints.
 	return paneSize{max(320, grid.width), grid.height + 48}
 }
 

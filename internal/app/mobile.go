@@ -337,7 +337,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 					a.ToggleMonitor()
 				}
 			}
-			a.terminalHighlightButton(c, session.ID, true)
+			a.terminalHighlightButton(c, session.ID)
 		})
 		if session.Error != "" && a.sshSessions[session.ID] == nil {
 			ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).Padding(8, 12)

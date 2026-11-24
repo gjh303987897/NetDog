@@ -125,16 +125,17 @@ func (view *terminalLensView) title() string {
 	return "docker ps"
 }
 
-func (a *App) terminalLensButton(c *ui.Context, extra *terminalExtension) {
+func (a *App) terminalLensMenu(m *ui.Menu, id string, extra *terminalExtension) {
 	view := a.lensFor(extra)
 	if view == nil {
 		return
 	}
-	label := a.T("Show Lens")
+	label := "Show Lens"
 	if view.open {
-		label = a.T("Hide Lens")
+		label = "Hide Lens"
 	}
-	if ui.Button(c, "Lens").Label(label).Tooltip(label).Shrink(0).KeepFocus().Clicked() {
+	if m.Item(a.T(label)).ID(label).Chosen() {
+		a.SelectSession(id)
 		view.open = !view.open
 	}
 }

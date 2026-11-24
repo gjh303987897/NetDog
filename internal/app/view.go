@@ -1012,7 +1012,12 @@ func (a *App) sessionTabs(c *ui.Context) {
 					continue
 				}
 				selected := activeRoot == session.ID && a.Section == SectionHosts
-				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Shrink(0).Padding(6, 9).Radius(6).FocusRingOffset(-2)
+				status := a.sessionStatusLabel(session)
+				if a.isPersistentSSHSession(session.ID) {
+					status += " · " + a.T("Persistent")
+				}
+				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(session.Title).Tooltip(session.Title+"\n"+status).
+					Shrink(0).Padding(6, 9).Radius(6).FocusRingOffset(-2)
 				if a.glassAppearance() {
 					tab.Padding(3, 8).Radius(13)
 				}
@@ -1039,23 +1044,22 @@ func (a *App) sessionTabs(c *ui.Context) {
 				})
 				tab.ContextMenu(func(m *ui.Menu) {
 					target := a.tabPaneTarget(session.ID)
-					a.fileManagerMenu(m, a.paneOwner(target))
-					a.splitMenu(m, target)
-					if a.defaultPluginActive(builtin.MarkdownID) && m.Item(a.T("Open Markdown")).Chosen() {
-						a.SelectSession(session.ID)
-						extra := a.extension(session.ID)
-						extra.MarkdownAuto = false
-						extra.MarkdownOpen = true
-					}
+					owner := a.paneOwner(target)
+					a.monitorMenu(m, owner)
+					a.fileManagerMenu(m, owner)
 					m.Separator()
-					closePane := m.Item(a.T(shortcutLabel(domain.ShortcutClosePane)))
+					a.splitMenu(m, target)
+					a.terminalHighlightMenu(m, owner)
+					a.terminalPluginMenu(m, owner)
+					m.Separator()
+					closePane := m.Item(a.T(shortcutLabel(domain.ShortcutClosePane))).ID(string(domain.ShortcutClosePane))
 					if mods, key := shortcutKey(a.shortcuts()[domain.ShortcutClosePane]); key != ui.KeyUnknown {
 						closePane.Shortcut(mods, key)
 					}
 					if closePane.Chosen() {
 						a.closePane(target)
 					}
-					if m.Item(a.T("Close tab")).Chosen() {
+					if m.Item(a.T("Close tab")).ID("close-tab").Chosen() {
 						a.CloseSession(session.ID)
 					}
 				})
@@ -1117,78 +1121,35 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 	}
 	surface := ui.Column(c).Fill().Background(colors.Panel)
 	surface.Children(func() {
-		ui.Row(c).Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, session.Title).Bold().SingleLine().Shrink(1)
-			ui.Badge(c, a.sessionStatusLabel(session))
-			a.persistentSSHBadge(c, id)
-			ui.Spacer(c)
-			monitorButton := ui.Button(c, a.T("System resources")).Shrink(0).KeepFocus()
-			a.shortcutHint(monitorButton, a.T("System resources"), domain.ShortcutMonitor)
-			if monitorButton.Clicked() {
-				a.toggleSessionMonitor(id)
-			}
-			a.terminalPluginButtons(c, id, compact)
-			if compact {
-				if ui.ButtonBase(c).Label(a.T("Split %s right", session.Title)).Padding(2, 6).Radius(4).Children(func() {
-					ui.Text(c, a.T("Split →")).FontSize(10)
-				}).Clicked() {
-					a.SplitSession(session.ID, domain.SplitVertical)
-				}
-				if ui.ButtonBase(c).Label(a.T("Split %s down", session.Title)).Padding(2, 6).Radius(4).Children(func() {
-					ui.Text(c, a.T("Split ↓")).FontSize(10)
-				}).Clicked() {
-					a.SplitSession(session.ID, domain.SplitHorizontal)
-				}
-			}
-			if !session.Local && (a.fileManagers[id] != nil || a.canOpenFileManager(id)) {
-				button := ui.Button(c, "SFTP").Shrink(0).KeepFocus()
-				a.shortcutHint(button, "SFTP", domain.ShortcutFileManager)
-				if button.Clicked() {
-					a.toggleFileManager(id)
-				}
-			}
-			if !a.markdownReplacesTerminal(id) {
-				a.terminalHighlightButton(c, id, false)
-			}
-		})
-		ui.Divider(c).Background(c.Theme().Border)
 		a.sshReconnectStatus(c, session)
-		a.sessionTerminalContent(c, surface, id, autoFocus, compact)
-	})
-}
-
-func (a *App) sessionTerminalContent(c *ui.Context, surface ui.Element, id string, autoFocus, compact bool) {
-	session, ok := a.session(id)
-	if !ok {
-		return
-	}
-	a.terminalExtensionViews(c, id, compact)
-	if a.markdownReplacesTerminal(id) {
-		// Rendered Markdown has no terminal input, but its pane still
-		// needs a keyboard target for pane navigation and toggles.
-		a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
-		return
-	}
-	term := a.terminals[session.ID]
-	if term == nil {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Icon(c, iconTerminal).FontSize(24).TextColor(c.Theme().TextMuted)
-			if session.Error != "" && a.sshSessions[id] == nil {
-				ui.Text(c, a.T("Connection failed")).Bold()
-				ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).TextAlign(ui.Center).MaxWidth(560)
-			} else if session.Status != domain.SessionClosed {
-				ui.Text(c, a.T("Connecting...")).TextColor(c.Theme().TextMuted)
-			}
+		a.terminalExtensionViews(c, id, compact)
+		if a.markdownReplacesTerminal(id) {
+			// Rendered Markdown still needs a keyboard target for pane navigation.
+			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
+			return
+		}
+		term := a.terminals[id]
+		if term == nil {
+			ui.Column(c).Fill().Center().Children(func() {
+				ui.Icon(c, iconTerminal).FontSize(24).TextColor(c.Theme().TextMuted)
+				if session.Error != "" && a.sshSessions[id] == nil {
+					ui.Text(c, a.T("Connection failed")).Bold()
+					ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).TextAlign(ui.Center).MaxWidth(560)
+				} else if session.Status == domain.SessionClosed {
+					ui.Text(c, a.sessionStatusLabel(session)).TextColor(c.Theme().TextMuted)
+				} else {
+					ui.Text(c, a.T("Connecting...")).TextColor(c.Theme().TextMuted)
+				}
+			})
+			// Pending connections participate in pane navigation before the PTY exists.
+			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
+			return
+		}
+		view := desktopTerminalView(c, term).Fill()
+		a.terminalFocus(view, id, autoFocus)
+		a.terminalHighlightView(c, id, session.Status == domain.SessionConnected, false, func(command string) {
+			term.Send([]byte(command + "\r"))
 		})
-		// Connecting and failed panes also participate in keyboard
-		// navigation while their PTY is not available.
-		a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
-		return
-	}
-	view := desktopTerminalView(c, term).Fill()
-	a.terminalFocus(view, id, autoFocus)
-	a.terminalHighlightView(c, id, session.Status == domain.SessionConnected, false, func(command string) {
-		term.Send([]byte(command + "\r"))
 	})
 }
 

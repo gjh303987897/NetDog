@@ -10,6 +10,24 @@ import (
 	"netdog/internal/theme"
 )
 
+func (a *App) monitorMenu(m *ui.Menu, id string) {
+	open := a.toolPaneID(id, toolMonitor) != ""
+	label := "Open system resources"
+	if open {
+		label = "Close system resources"
+	}
+	item := m.Item(a.T(label)).ID(label)
+	if mods, key := shortcutKey(a.shortcuts()[domain.ShortcutMonitor]); key != ui.KeyUnknown {
+		item.Shortcut(mods, key)
+	}
+	if item.Chosen() {
+		if !open {
+			a.SelectSession(id)
+		}
+		a.toggleSessionMonitor(id)
+	}
+}
+
 func (a *App) monitorPanel(c *ui.Context, id string, colors theme.Palette) {
 	paneID := a.toolPaneID(id, toolMonitor)
 	state := a.monitorData[id]

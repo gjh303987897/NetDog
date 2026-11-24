@@ -61,9 +61,12 @@ func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
 	if !ok {
 		t.Fatal("metrics scroll view missing")
 	}
-	terminalRect, ok := tt.Find("System resources")
+	terminalRect, ok := tt.Find("Terminal")
 	if !ok || terminalRect.X <= monitorRect.X {
 		t.Fatal("monitor is not left of the terminal")
+	}
+	if pane := paneRect(t, tt, "Production"); terminalRect.Y-pane.Y > 1 {
+		t.Fatal("terminal content should start at the top of its pane")
 	}
 	if divider, ok := tt.Find("Divider"); ok {
 		x, y := divider.X+divider.W/2, divider.Y+divider.H/2
@@ -86,19 +89,26 @@ func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
 	if a.MonitorOpen() || len(a.monitorRuns) != 0 || a.terminals["one"] != term {
 		t.Fatal("closing monitor affected terminal or kept worker")
 	}
-	if err := tt.Click("System resources"); err != nil {
-		t.Fatal(err)
+	if _, ok := tt.Find("System resources"); ok {
+		t.Fatal("a toolbar button still takes up space in the terminal")
 	}
+	a.Section = SectionSettings
+	tt.Frame()
+	chooseTabMenuItem(t, tt, "Production", "Open system resources")
 	if !a.MonitorOpen() || !tt.HasText("System monitor") {
-		t.Fatal("terminal toolbar did not open system resources")
+		t.Fatal("tab menu did not open system resources from settings")
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("System resources"); err != nil {
-		t.Fatal(err)
-	}
+	binding := a.shortcuts()[domain.ShortcutMonitor]
+	pressShortcut(tt, binding)
 	if a.MonitorOpen() || tt.HasText("System monitor") {
-		t.Fatal("terminal toolbar did not close system resources")
+		t.Fatal("the shortcut did not close the monitor opened from the tab menu")
+	}
+	pressShortcut(tt, binding)
+	chooseTabMenuItem(t, tt, "Production", "Close system resources")
+	if a.MonitorOpen() || tt.HasText("System monitor") {
+		t.Fatal("the tab menu did not close the monitor opened by the shortcut")
 	}
 	a.Section = SectionSettings
 	a.addToolPane("one", toolMonitor)
@@ -108,28 +118,32 @@ func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
 	}
 }
 
-func TestMonitorToolbarKeepsEachSplitTarget(t *testing.T) {
+func TestMonitorTabMenuKeepsEachSplitTarget(t *testing.T) {
 	a := New()
 	t.Cleanup(a.CloseAll)
 	a.Sessions = []domain.Session{
 		{ID: "one", Title: "First", Status: domain.SessionConnecting},
 		{ID: "two", Title: "Second", RootID: "one", Status: domain.SessionConnecting},
+		{ID: "other", Title: "Another tab", Status: domain.SessionConnecting},
 	}
 	a.splitTrees["one"] = &domain.Pane{SessionID: "one"}
 	root := a.splitTrees["one"]
 	domain.SplitPaneToward(&root, "one", "two", domain.PaneDown)
-	a.Active = "one"
-	a.toggleSessionMonitor("one")
+	a.Active = "other"
+	tt := ui.NewTester(a.View, 1320, 820)
+	chooseTabMenuItem(t, tt, "First", "Open system resources")
 	if !a.MonitorOpen() || a.Active != "one" {
 		t.Fatal("monitor did not open for selected terminal")
 	}
 	first := a.toolPaneID("one", toolMonitor)
-	a.toggleSessionMonitor("two")
+	a.SelectSession("two")
+	tt.Frame()
+	chooseTabMenuItem(t, tt, "First", "Open system resources")
 	second := a.toolPaneID("two", toolMonitor)
 	if second == "" || second == first || a.toolPaneID("one", toolMonitor) != first {
 		t.Fatal("another terminal did not open a separate monitor")
 	}
-	a.toggleSessionMonitor("two")
+	chooseTabMenuItem(t, tt, "First", "Close system resources")
 	if a.MonitorOpen() || a.Active != "two" || a.toolPaneID("one", toolMonitor) != first {
 		t.Fatal("closing this terminal's monitor affected another target")
 	}

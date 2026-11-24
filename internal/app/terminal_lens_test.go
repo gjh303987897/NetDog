@@ -35,9 +35,7 @@ func TestTerminalLensShowsCompletedCommandsAndKeepsOriginalTerminal(t *testing.T
 	if tt.HasText("Unstaged (1)") || a.terminals["one"] != term {
 		t.Fatal("closing the Lens should restore the original terminal")
 	}
-	if err := tt.Click("Show Lens"); err != nil {
-		t.Fatal(err)
-	}
+	chooseTabMenuItem(t, tt, "Local Terminal", "Show Lens")
 	if !tt.HasText("Unstaged (1)") {
 		t.Fatal("could not restore the last Lens result")
 	}

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -119,7 +120,7 @@ func TestMarkdownPreviewInsideSessionAndPluginLifecycle(t *testing.T) {
 	}
 }
 
-func TestTerminalPluginToolbarOnlyShowsUsedPlugins(t *testing.T) {
+func TestTerminalPluginTabMenuOnlyShowsUsedPlugins(t *testing.T) {
 	for _, tc := range []struct {
 		name, language string
 		compact        bool
@@ -134,20 +135,36 @@ func TestTerminalPluginToolbarOnlyShowsUsedPlugins(t *testing.T) {
 			a.Settings.Language = tc.language
 			a.ApplyLanguage()
 			term := extensionTerminal(t, a, "one")
-			_, colors := a.appearance(false)
-			tt := ui.NewTester(func(c *ui.Context) {
-				a.sessionTerminal(c, colors, "one", true, tc.compact)
-			}, 650, 850)
-			tt.Frame()
-			if _, ok := tt.Find(a.T("System resources")); !ok {
-				t.Fatal("permanent system resources button missing")
+			if tc.compact {
+				a.Sessions[1].RootID = "one"
+				root := &domain.Pane{SessionID: "one"}
+				domain.SplitPaneToward(&root, "one", "two", domain.PaneRight)
+				a.splitTrees["one"] = root
+				extensionTerminal(t, a, "two")
 			}
-			for _, action := range []string{"Show FFmpeg progress", "Hide FFmpeg progress", "Show rendered Markdown", "Show original terminal"} {
-				if _, ok := tt.Find(a.T(action)); ok {
-					t.Fatalf("unused plugin exposed toolbar action %q", action)
+			tt := ui.NewTester(a.View, 1320, 850)
+			checkMenu := func() {
+				t.Helper()
+				if err := tt.RightClick("Local Terminal"); err != nil {
+					t.Fatal(err)
+				}
+				menu := tt.Menu()
+				tt.CloseMenu()
+				if !slices.Contains(menu, a.T("Open system resources")) {
+					t.Fatal("native monitoring is missing from the tab menu")
+				}
+				for _, action := range []string{"Show FFmpeg progress", "Hide FFmpeg progress", "Show rendered Markdown", "Show original terminal"} {
+					if slices.Contains(menu, a.T(action)) {
+						t.Fatalf("unused plugin exposed menu action %q", action)
+					}
 				}
 			}
-			// Both the panel and the toolbar button appear through real WASM.
+			checkMenu()
+			choose := func(action string) {
+				t.Helper()
+				chooseTabMenuItem(t, tt, "Local Terminal", a.T(action))
+			}
+			// Real WASM output provides progress and makes the menu action available.
 			raw, err := a.Plugins.Call(builtin.FFmpegID, "terminal.snapshot",
 				map[string]any{"session": "one", "text": ffmpegFixture, "locale": a.Locale()}, time.Second)
 			if err != nil {
@@ -161,17 +178,13 @@ func TestTerminalPluginToolbarOnlyShowsUsedPlugins(t *testing.T) {
 			if !tt.HasText("ffmpeg-log") {
 				t.Fatal("progress panel did not appear")
 			}
-			if err := tt.Click(a.T("Hide FFmpeg progress")); err != nil {
-				t.Fatal(err)
-			}
+			choose("Hide FFmpeg progress")
 			if !a.extension("one").FFmpegDismissed || tt.HasText("ffmpeg-log") {
-				t.Fatal("toolbar did not hide the progress panel")
+				t.Fatal("tab menu did not hide the progress panel")
 			}
-			if err := tt.Click(a.T("Show FFmpeg progress")); err != nil {
-				t.Fatal(err)
-			}
+			choose("Show FFmpeg progress")
 			if a.extension("one").FFmpegDismissed || !tt.HasText("ffmpeg-log") {
-				t.Fatal("toolbar did not restore the progress panel")
+				t.Fatal("tab menu did not restore the progress panel")
 			}
 			term.Feed([]byte("$ cat README.md\r\n# Document\r\n$ "))
 			a.observeMarkdownSnapshot("one", term, term.History(), a.Plugins.DefaultEpoch(builtin.MarkdownID))
@@ -181,17 +194,13 @@ func TestTerminalPluginToolbarOnlyShowsUsedPlugins(t *testing.T) {
 			}
 			history := term.History()
 			for range 2 {
-				if err := tt.Click(a.T("Show original terminal")); err != nil {
-					t.Fatal(err)
-				}
+				choose("Show original terminal")
 				if a.extension("one").MarkdownOpen || !a.extension("one").MarkdownAuto {
-					t.Fatal("toolbar did not retain automatic preview in raw mode")
+					t.Fatal("switching to the original terminal lost the automatic preview")
 				}
-				if err := tt.Click(a.T("Show rendered Markdown")); err != nil {
-					t.Fatal(err)
-				}
+				choose("Show rendered Markdown")
 				if !a.extension("one").MarkdownOpen || !a.extension("one").MarkdownAuto || !tt.HasText("Document") {
-					t.Fatal("toolbar did not return to the rendered document")
+					t.Fatal("tab menu did not return to the rendered document")
 				}
 			}
 			if a.terminals["one"] != term || !bytes.Equal(term.History(), history) {
@@ -200,14 +209,7 @@ func TestTerminalPluginToolbarOnlyShowsUsedPlugins(t *testing.T) {
 			a.EnablePlugin(builtin.FFmpegID, false)
 			a.EnablePlugin(builtin.MarkdownID, false)
 			tt.Frame()
-			if _, ok := tt.Find(a.T("System resources")); !ok {
-				t.Fatal("disabling plugins removed native monitoring")
-			}
-			for _, action := range []string{"Show FFmpeg progress", "Hide FFmpeg progress", "Show rendered Markdown", "Show original terminal"} {
-				if _, ok := tt.Find(a.T(action)); ok {
-					t.Fatalf("disabled plugin retained toolbar action %q", action)
-				}
-			}
+			checkMenu()
 		})
 	}
 }
@@ -216,24 +218,22 @@ func TestManualMarkdownPreviewFromTabMenu(t *testing.T) {
 	a := defaultPluginApp(t)
 	term := extensionTerminal(t, a, "one")
 	tt := ui.NewTester(a.View, 1180, 760)
-	if err := tt.RightClick("Local Terminal"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.ChooseMenuItem("Open Markdown"); err != nil {
-		t.Fatal(err)
-	}
+	chooseTabMenuItem(t, tt, "Local Terminal", "Open Markdown")
 	tt.Frame()
 	if !a.extension("one").MarkdownOpen || !tt.HasText("Markdown file path") {
 		t.Fatal("tab menu did not open the manual Markdown panel")
 	}
-	if err := tt.Click("Show original terminal"); err != nil {
+	if err := tt.Click("Close preview"); err != nil {
 		t.Fatal(err)
 	}
 	if a.extension("one").MarkdownOpen || a.terminals["one"] != term {
 		t.Fatal("closing manual preview affected the terminal")
 	}
-	if _, ok := tt.Find("Show rendered Markdown"); ok {
-		t.Fatal("empty manual preview retained a toolbar button")
+	if err := tt.RightClick("Local Terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(tt.Menu(), "Show rendered Markdown") {
+		t.Fatal("empty manual preview retained a menu action")
 	}
 }
 
@@ -260,9 +260,14 @@ func TestFFmpegObserverClosesTasksAndResetsHiddenState(t *testing.T) {
 		return a.extension("one").FFmpeg == nil && !a.extension("one").FFmpegDismissed
 	})
 	tt := ui.NewTester(a.View, 1180, 760)
-	tt.Frame()
-	if tt.HasText("FFmpeg") || !tt.HasText("System resources") {
-		t.Fatal("finished task left a plugin button or removed native monitoring")
+	if err := tt.RightClick("Local Terminal"); err != nil {
+		t.Fatal(err)
+	}
+	menu := tt.Menu()
+	tt.CloseMenu()
+	if tt.HasText("ffmpeg-log") || slices.Contains(menu, a.T("Show FFmpeg progress")) ||
+		slices.Contains(menu, a.T("Hide FFmpeg progress")) {
+		t.Fatal("finished task left its progress panel or tab menu action")
 	}
 	term.Feed([]byte(ffmpegFixture))
 	waitTerminalExtension(t, a, func() bool {
@@ -311,9 +316,7 @@ func TestMarkdownCatObserverAndOriginalDisplay(t *testing.T) {
 		!bytes.Contains(term.History(), []byte(`cat "Deploy notes.md"`)) {
 		t.Fatal("switching to original changed the session or terminal history")
 	}
-	if err := tt.Click("Show rendered Markdown"); err != nil {
-		t.Fatal(err)
-	}
+	chooseTabMenuItem(t, tt, "Local Terminal", "Show rendered Markdown")
 	if !a.extension("one").MarkdownOpen || !tt.HasText("Auto preview") {
 		t.Fatal("could not return to rendered document")
 	}

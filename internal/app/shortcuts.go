@@ -295,7 +295,7 @@ func (a *App) splitMenu(m *ui.Menu, id string) {
 		{domain.ShortcutSplitUp, domain.PaneUp},
 		{domain.ShortcutSplitDown, domain.PaneDown},
 	} {
-		item := m.Item(a.T(shortcutLabel(split.action)))
+		item := m.Item(a.T(shortcutLabel(split.action))).ID(string(split.action))
 		if mods, key := shortcutKey(bindings[split.action]); key != ui.KeyUnknown {
 			item.Shortcut(mods, key)
 		}
@@ -315,7 +315,7 @@ func (a *App) splitMenu(m *ui.Menu, id string) {
 			{domain.ShortcutSwapUp, domain.PaneUp},
 			{domain.ShortcutSwapDown, domain.PaneDown},
 		} {
-			item := m.Item(a.T(shortcutLabel(swap.action))).
+			item := m.Item(a.T(shortcutLabel(swap.action))).ID(string(swap.action)).
 				Disabled(domain.AdjacentPane(positioned, id, swap.direction) == "")
 			if mods, key := shortcutKey(bindings[swap.action]); key != ui.KeyUnknown {
 				item.Shortcut(mods, key)

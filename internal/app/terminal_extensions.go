@@ -464,35 +464,36 @@ func (a *App) hideMarkdownPreview(extra *terminalExtension) {
 	extra.Loading = false
 }
 
-func (a *App) terminalPluginButtons(c *ui.Context, id string, compact bool) {
+func (a *App) terminalPluginMenu(m *ui.Menu, id string) {
+	markdownEnabled := a.defaultPluginActive(builtin.MarkdownID)
+	if markdownEnabled && m.Item(a.T("Open Markdown")).ID("open-markdown").Chosen() {
+		a.SelectSession(id)
+		extra := a.extension(id)
+		extra.MarkdownAuto, extra.MarkdownOpen = false, true
+		return
+	}
 	extra := a.terminalExtensions[id]
 	if extra == nil {
 		return
 	}
-	a.terminalLensButton(c, extra)
+	a.terminalLensMenu(m, id, extra)
 	if a.defaultPluginActive(builtin.FFmpegID) && extra.FFmpeg != nil {
-		label := a.T("Hide FFmpeg progress")
+		label := "Hide FFmpeg progress"
 		if extra.FFmpegDismissed {
-			label = a.T("Show FFmpeg progress")
+			label = "Show FFmpeg progress"
 		}
-		if ui.Button(c, "FFmpeg").Label(label).Tooltip(label).Shrink(0).Clicked() {
+		if m.Item(a.T(label)).ID(label).Chosen() {
+			a.SelectSession(id)
 			extra.FFmpegDismissed = !extra.FFmpegDismissed
 		}
 	}
-	if a.defaultPluginActive(builtin.MarkdownID) && (extra.Markdown != nil || extra.MarkdownOpen) {
-		label := a.T("Show rendered Markdown")
+	if markdownEnabled && (extra.Markdown != nil || extra.MarkdownOpen) {
+		label := "Show rendered Markdown"
 		if extra.MarkdownOpen {
-			label = a.T("Show original terminal")
+			label = "Show original terminal"
 		}
-		clicked := false
-		if compact {
-			clicked = ui.ButtonBase(c).Label(label).Tooltip(label).Size(26, 26).Shrink(0).Radius(4).Children(func() {
-				ui.Icon(c, iconFile).FontSize(14)
-			}).Clicked()
-		} else {
-			clicked = ui.Button(c, a.T("Markdown")).Label(label).Tooltip(label).Shrink(0).Clicked()
-		}
-		if clicked {
+		if m.Item(a.T(label)).ID(label).Chosen() {
+			a.SelectSession(id)
 			if extra.MarkdownOpen {
 				a.hideMarkdownPreview(extra)
 			} else {

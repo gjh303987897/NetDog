@@ -127,27 +127,39 @@ func (a *App) terminalHostLogSettings(c *ui.Context) {
 	})
 }
 
-func (a *App) terminalHighlightButton(c *ui.Context, id string, mobile bool) {
+func (a *App) terminalHighlightButton(c *ui.Context, id string) {
 	highlight := a.terminalHighlights[id]
 	if a.Settings.TerminalEnhancementsDisabled || highlight == nil {
 		return
 	}
 	label := a.T("Terminal hints")
-	button := ui.Button(c.Key("terminal-hints"), "✦").Label(label).Tooltip(label).Shrink(0).KeepFocus().
-		Disabled(highlight.output.AlternateScreen())
-	if mobile {
-		button.Height(40)
-	}
-	if button.Clicked() {
-		if highlight.composerOpen {
-			a.closeTerminalComposer(id, highlight)
-		} else {
-			highlight.composerOpen, highlight.focusComposer = true, true
-			a.Active = id
-			a.pendingTerminalFocus, a.pendingToolFocus, a.activeTool = "", "", ""
-		}
+	if ui.Button(c.Key("terminal-hints"), "✦").Label(label).Tooltip(label).Height(40).Shrink(0).KeepFocus().
+		Disabled(highlight.output.AlternateScreen()).Clicked() {
+		a.toggleTerminalComposer(id, highlight)
 		c.Invalidate()
 	}
+}
+
+func (a *App) terminalHighlightMenu(m *ui.Menu, id string) {
+	highlight := a.terminalHighlights[id]
+	if a.Settings.TerminalEnhancementsDisabled || highlight == nil || a.markdownReplacesTerminal(id) {
+		return
+	}
+	if m.Item(a.T("Terminal hints")).ID("terminal-hints").Checked(highlight.composerOpen).
+		Disabled(highlight.output.AlternateScreen()).Chosen() {
+		a.SelectSession(id)
+		a.toggleTerminalComposer(id, highlight)
+	}
+}
+
+func (a *App) toggleTerminalComposer(id string, highlight *terminalHighlight) {
+	if highlight.composerOpen {
+		a.closeTerminalComposer(id, highlight)
+		return
+	}
+	highlight.composerOpen, highlight.focusComposer = true, true
+	a.Active = id
+	a.pendingTerminalFocus, a.pendingToolFocus, a.activeTool = "", "", ""
 }
 
 func (a *App) terminalHighlightView(c *ui.Context, id string, connected, mobile bool, send func(string)) {

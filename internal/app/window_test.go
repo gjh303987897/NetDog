@@ -14,6 +14,16 @@ import (
 	"netdog/internal/store"
 )
 
+func chooseTabMenuItem(t *testing.T, tester *ui.Tester, tab, item string) {
+	t.Helper()
+	if err := tester.RightClick(tab); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.ChooseMenuItem(item); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWindowTitleBarOptions(t *testing.T) {
 	for _, platform := range []string{"linux", "darwin", "windows"} {
 		t.Run(platform, func(t *testing.T) {

@@ -272,20 +272,23 @@ func (a *App) tabPaneTarget(id string) string {
 }
 
 func (a *App) fileManagerMenu(m *ui.Menu, id string) {
-	var item *ui.MenuItem
-	if a.fileManagers[id] != nil {
-		item = m.Item(a.T("Close file manager"))
-	} else if a.canOpenFileManager(id) {
-		item = m.Item(a.T("Open file manager"))
+	open := a.fileManagers[id] != nil
+	if !open && !a.canOpenFileManager(id) {
+		return
 	}
-	if item != nil {
-		mods, key := shortcutKey(a.shortcuts()[domain.ShortcutFileManager])
-		if key != ui.KeyUnknown {
-			item.Shortcut(mods, key)
+	label := "Open file manager"
+	if open {
+		label = "Close file manager"
+	}
+	item := m.Item(a.T(label)).ID(label)
+	if mods, key := shortcutKey(a.shortcuts()[domain.ShortcutFileManager]); key != ui.KeyUnknown {
+		item.Shortcut(mods, key)
+	}
+	if item.Chosen() {
+		if !open {
+			a.SelectSession(id)
 		}
-		if item.Chosen() {
-			a.toggleFileManager(id)
-		}
+		a.toggleFileManager(id)
 	}
 }
 
