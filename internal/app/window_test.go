@@ -137,9 +137,7 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 				if top.Y < max(integratedTitleBarHeight*tc.zoom, tc.bar.Height, tc.bar.Bottom) {
 					t.Fatalf("sidebar overlaps title bar: %+v", top)
 				}
-				if err := tt.Click("Settings"); err != nil {
-					t.Fatal(err)
-				}
+				clickWorkspaceNavigation(t, tt, app, "Settings")
 				if !tt.HasText("Application behavior is stored in the native vault file.") {
 					t.Fatal("management page is hidden by the terminal")
 				}
@@ -155,9 +153,7 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 				if len(app.Sessions) != 1 || app.Active != "b" {
 					t.Fatal("close button did not preserve the active tab")
 				}
-				if err := tt.Click("Settings"); err != nil {
-					t.Fatal(err)
-				}
+				clickWorkspaceNavigation(t, tt, app, "Settings")
 				defer app.CloseAll()
 				if err := tt.Click("New local terminal"); err != nil {
 					t.Fatal(err)

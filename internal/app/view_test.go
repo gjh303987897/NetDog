@@ -52,7 +52,7 @@ func TestSplitDividerResizesAndPersists(t *testing.T) {
 			}
 			app.store = s
 			_, colors := app.appearance(false)
-			tt := ui.NewTester(func(c *ui.Context) { app.terminalWorkspace(c, colors) }, 1000, 720)
+			tt := ui.NewTester(terminalWorkspaceTestView(app, colors), 1000, 720)
 			r, ok := tt.Find("Divider")
 			if !ok {
 				t.Fatal("native split divider is missing")
@@ -153,9 +153,7 @@ func TestManagementNavigationWithOpenSessions(t *testing.T) {
 				{"Known Hosts", SectionKnownHosts, "Trusted host key fingerprints."},
 				{"Plugins", SectionPlugins, "Plugin runtime is not attached"},
 			} {
-				if err := tt.Click(page.label); err != nil {
-					t.Fatal(err)
-				}
+				clickWorkspaceNavigation(t, tt, app, page.label)
 				if app.Section != page.section || !tt.HasText(page.content) || tt.HasText("Connecting...") {
 					t.Fatalf("%s did not replace the terminal workspace", page.label)
 				}
@@ -197,9 +195,7 @@ func TestHostEditorAddAndDelete(t *testing.T) {
 	if _, ok := tt.Find("添加主机"); ok {
 		t.Fatal("add host button is still in the sidebar")
 	}
-	if err := tt.Click("已知主机"); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkspaceNavigation(t, tt, app, "Known Hosts")
 	if _, ok := tt.Find("添加主机密钥"); ok {
 		t.Fatal("add host key button is still on the known hosts page")
 	}

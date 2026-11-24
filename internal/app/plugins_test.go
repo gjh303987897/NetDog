@@ -272,9 +272,7 @@ func TestPluginPageNavigationPreservesSessions(t *testing.T) {
 	if !tt.HasText("Connecting...") {
 		t.Fatal("terminal not initially visible")
 	}
-	if err := tt.Click("Plugins"); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkspaceNavigation(t, tt, app, "Plugins")
 	if !tt.HasText("No plugins installed") || tt.HasText("Connecting...") {
 		t.Fatal("plugin page not shown over existing terminal")
 	}
@@ -287,9 +285,7 @@ func TestPluginPageNavigationPreservesSessions(t *testing.T) {
 	if app.Section != SectionHosts || !tt.HasText("Connecting...") || tt.HasText("Install package") {
 		t.Fatal("terminal tab did not restore terminal workspace")
 	}
-	if err := tt.Click("Plugins"); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkspaceNavigation(t, tt, app, "Plugins")
 	if err := tt.Click("Known Hosts"); err != nil {
 		t.Fatal(err)
 	}

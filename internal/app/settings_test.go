@@ -36,6 +36,9 @@ func TestSettingsScrollAndSave(t *testing.T) {
 				app.Active = "existing"
 			}
 			tt := ui.NewTester(app.View, tc.width, tc.height)
+			if tc.openSession {
+				showFullTerminalNavigation(t, tt, app)
+			}
 			nav, ok := tt.Find("Workspace navigation")
 			if !ok {
 				t.Fatal("workspace navigation is missing")

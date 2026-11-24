@@ -293,9 +293,7 @@ func TestFilePreviewSettingsSwitchAndRestore(t *testing.T) {
 			// Exercise the actual settings switch, including its localized label.
 			toggle := func() {
 				t.Helper()
-				if err := tt.Click(a.T("Settings")); err != nil {
-					t.Fatal(err)
-				}
+				clickWorkspaceNavigation(t, tt, a, "Settings")
 				label := a.T("Enable file previews")
 				bounds, ok := tt.Find(label)
 				if !ok {

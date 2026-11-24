@@ -94,9 +94,7 @@ func TestFileManagerDockCoexistsWithMonitorAndManagementPages(t *testing.T) {
 	if !metricsOK || !filesOK || !termOK || metrics.X < files.X+files.W || term.X < metrics.X+metrics.W {
 		t.Fatalf("monitor, file manager and terminal overlap: %+v / %+v / %+v", metrics, files, term)
 	}
-	if err := tt.Click("Settings"); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkspaceNavigation(t, tt, a, "Settings")
 	if _, ok := tt.Find("File manager pane"); ok {
 		t.Fatal("the file-manager pane covers a management page")
 	}

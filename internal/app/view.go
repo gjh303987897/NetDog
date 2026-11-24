@@ -5,6 +5,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -43,9 +44,13 @@ func (a *App) shell(c *ui.Context) {
 
 func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
+		inTerminal := a.Section == SectionHosts && !a.hostEditor && !a.sftpOpen && len(a.Sessions) > 0
+		if !inTerminal {
+			a.terminalFullNavigation = false
+		}
 		sidebarHidden := a.Settings.SidebarHidden
 		if !sidebarHidden {
-			a.sidebar(c, colors)
+			a.sidebar(c, colors, inTerminal)
 			if !a.glassAppearance() {
 				ui.Divider(c).Background(colors.SidebarLine)
 			}
@@ -67,7 +72,11 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 		}
 		content.Children(func() {
 			a.workspaceFeedback(c)
-			ui.Box(c.Key("workspace-body")).Grow(1).Children(func() {
+			body := ui.Box(c.Key("workspace-body")).Grow(1)
+			// Keep this measurement across pages, so entering a terminal
+			// doesn't interrupt the sidebar animation with a size correction.
+			size := a.measurePaneViewport(c, body)
+			body.Children(func() {
 				switch {
 				case a.Section != SectionHosts:
 					a.sectionPage(c, colors)
@@ -79,7 +88,7 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 					a.emptyWorkSurface(c, colors)
 				default:
 					surface := ui.Column(c.Key("terminal-surface")).Fill()
-					surface.Children(func() { a.terminalWorkspace(c, colors) })
+					surface.Children(func() { a.terminalWorkspace(c, colors, size) })
 				}
 			})
 		})
@@ -104,9 +113,8 @@ func (a *App) workspaceFeedback(c *ui.Context) {
 	})
 }
 
-func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette) {
+func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette, size paneSize) {
 	box := ui.Box(c.Key("terminal-workspace")).Fill().Clip()
-	size := a.measurePaneViewport(c, box)
 	a.terminalShortcuts(c, box)
 	rootID := a.workspaceRoot(a.Active)
 	box.Children(func() {
@@ -668,7 +676,7 @@ func (a *App) settingSwitch(c *ui.Context, label string, value *bool) {
 	})
 }
 
-func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
+func (a *App) sidebar(c *ui.Context, colors theme.Palette, inTerminal bool) {
 	// In glass mode the navigation pane floats inside the canvas. The
 	// outer slot keeps its old width, including in narrow and split views.
 	slot := ui.Column(c).Width(sidebarWidth)
@@ -684,29 +692,52 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette) {
 			}
 		}
 		a.navigationSurface(c, sidebar, colors.Sidebar)
-		sidebar.Children(func() { a.sidebarContents(c, colors) })
+		sidebar.Children(func() { a.sidebarContents(c, colors, inTerminal) })
 	})
 }
 
-func (a *App) sidebarContents(c *ui.Context, colors theme.Palette) {
-	ui.Row(c).Padding(16, 18, 12, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-		workspaceBrandIcon(c)
-		ui.Column(c).Children(func() {
-			ui.Text(c, brand.Name).Bold()
-			ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted)
-		})
+const sidebarLayoutDuration = 240 * time.Millisecond
+
+func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bool) {
+	hostsOnly := inTerminal && !a.terminalFullNavigation
+	movement := ui.ElementTransition{Position: true, Height: true, Duration: sidebarLayoutDuration}
+	sidebarRegion(ui.Column(c.Key("sidebar-brand")).Shrink(0), movement, hostsOnly, func() {
+		ui.Row(c).Shrink(0).Padding(16, 18, 2, 16).Gap(10).AlignItems(ui.Center).
+			Children(func() {
+				workspaceBrandIcon(c)
+				ui.Column(c).Children(func() {
+					ui.Text(c, brand.Name).Bold()
+					ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted)
+				})
+			})
 	})
 
-	ui.Row(c).Padding(0, 12, 12, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("sidebar-search")).Transition(movement).Padding(10, 12, 12, 12).
+		Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).Grow(1).OnChange(func() {
 			a.Selected = ""
 		})
 	})
 
-	a.sidebarNavigation(c)
-	ui.Divider(c).Margin(4, 12, 0, 12).Background(colors.SidebarLine)
-	a.savedHosts(c, colors)
+	sidebarRegion(ui.Column(c.Key("sidebar-navigation-slot")).Shrink(1).MinHeight(0), movement, hostsOnly, func() {
+		a.sidebarNavigation(c)
+		ui.Divider(c).Margin(4, 12, 0, 12).Background(colors.SidebarLine)
+	})
+	a.savedHosts(c, colors, movement, inTerminal, hostsOnly)
+}
+
+// Keep the sidebar sections in the same layout while their heights animate.
+// The shrinking sections are clipped and stop taking input immediately.
+func sidebarRegion(region ui.Element, motion ui.ElementTransition, collapsed bool, build func()) {
+	region.Clip().Transition(motion)
+	if collapsed {
+		region.Height(0).IgnoreInput(true).AccessHidden(true)
+		if region.Bounds().H == 0 {
+			return
+		}
+	}
+	region.Children(build)
 }
 
 func (a *App) sidebarNavigation(c *ui.Context) {
@@ -734,18 +765,34 @@ func (a *App) sidebarNavigation(c *ui.Context) {
 	if selected != string(a.Section) {
 		a.Section = Section(selected)
 		_ = a.persist()
+		c.Invalidate()
 	}
 }
 
-func (a *App) savedHosts(c *ui.Context, colors theme.Palette) {
+func (a *App) savedHosts(c *ui.Context, colors theme.Palette, motion ui.ElementTransition, inTerminal, hostsOnly bool) {
 	hosts := a.VisibleHosts()
 	// Reserve room for the heading and at least one row in short windows.
 	// The navigation tree and the host list then scroll independently.
-	ui.Column(c.Key("saved-hosts")).Grow(1).Basis(0).MinHeight(120).FillWidth().Children(func() {
-		ui.Row(c).Padding(8, 14, 6, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.T("Saved hosts")).Grow(1).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted).SingleLine()
+	ui.Column(c.Key("saved-hosts")).Grow(1).Basis(0).MinHeight(120).FillWidth().
+		Transition(motion).Clip().Children(func() {
+		// Reserve the layout button's height so the first host row
+		// moves with the list when the button appears.
+		ui.Row(c).MinHeight(29).Padding(2, 14, 1, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, a.T("Saved hosts")).Grow(1).MinWidth(0).FontSize(12).FontWeight(600).
+				TextColor(c.Theme().TextMuted).SingleLine()
 			if len(a.Hosts) > 0 {
 				ui.Badge(c, strconv.Itoa(len(hosts)))
+			}
+			if inTerminal {
+				label := "Show saved hosts only"
+				if hostsOnly {
+					label = "Show full navigation"
+				}
+				if ui.Button(c.Key("sidebar-layout"), a.T(label)).Height(26).FontSize(11).Shrink(0).
+					KeepFocus().Expanded(!hostsOnly).Clicked() {
+					a.terminalFullNavigation = hostsOnly
+					c.Invalidate()
+				}
 			}
 		})
 		ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).FillWidth().

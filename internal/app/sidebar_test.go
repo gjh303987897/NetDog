@@ -2,6 +2,7 @@ package app
 
 import (
 	"io"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,149 @@ import (
 	"netdog/internal/domain"
 	"netdog/internal/store"
 )
+
+func showFullTerminalNavigation(t *testing.T, tt *ui.Tester, a *App) {
+	t.Helper()
+	if err := tt.Click(a.T("Show full navigation")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * sidebarLayoutDuration)
+}
+
+func clickWorkspaceNavigation(t *testing.T, tt *ui.Tester, a *App, label string) {
+	t.Helper()
+	if _, ok := tt.Find(a.T("Show full navigation")); ok {
+		showFullTerminalNavigation(t, tt, a)
+	}
+	label = a.T(label)
+	nav, navOK := tt.Find(a.T("Workspace navigation"))
+	item, itemOK := tt.Find(label)
+	if navOK && itemOK {
+		center := item.Y + item.H/2
+		if center < nav.Y || center >= nav.Y+nav.H {
+			tt.Scroll(nav.X+nav.W/2, nav.Y+nav.H/2, 0, center-(nav.Y+nav.H/2))
+		}
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTerminalSidebarExpandsSavedHosts(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		style        domain.UIStyle
+		reduceMotion bool
+	}{
+		{"classic", domain.UIStyleClassic, false},
+		{"glass", domain.UIStyleGlass, false},
+		{"reduced motion", domain.UIStyleClassic, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp()
+			a.Settings.UIStyle = tc.style
+			a.WindowOptions("darwin")
+			a.Section = SectionSettings
+			a.Sessions = []domain.Session{
+				{ID: "one", Title: "First shell", Local: true, Status: domain.SessionConnected},
+				{ID: "two", Title: "Second shell", Local: true, Status: domain.SessionConnecting},
+			}
+			a.Active = "one"
+			t.Cleanup(a.CloseAll)
+			term := extensionTerminal(t, a, "one")
+			tt := ui.NewTesterWith(a.View, 860, 560, ui.TesterOptions{
+				Preferences: ui.Preferences{ReduceMotion: tc.reduceMotion},
+			})
+			bounds := func(label string) ui.Rect {
+				t.Helper()
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("%q is missing", label)
+				}
+				return r
+			}
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			list := func() ui.Rect { return bounds("Saved host list") }
+			original := list()
+			click("First shell")
+			start := list()
+			if !tc.reduceMotion && math.Abs(float64(start.Y-original.Y)) > 5 {
+				t.Fatalf("the list did not start at its old position: %+v -> %+v", original, start)
+			}
+			if _, ok := tt.Access("Workspace navigation"); ok {
+				t.Fatal("the navigation entries are still interactive beside the expanded list")
+			}
+			terminalBounds := paneRect(t, tt, "First shell")
+			cols, rows := term.Size()
+			assertTerminal := func() {
+				t.Helper()
+				if c, r := term.Size(); c != cols || r != rows ||
+					!nearPaneRect(paneRect(t, tt, "First shell"), terminalBounds) ||
+					!tt.Focused("Terminal") || a.terminals["one"] != term || a.Active != "one" {
+					t.Fatal("the sidebar transition changed terminal geometry, identity or focus")
+				}
+			}
+			tt.Advance(sidebarLayoutDuration / 2)
+			middle := list()
+			tt.Advance(sidebarLayoutDuration)
+			expanded := list()
+			search := bounds("Search hosts")
+			last := bounds(a.Hosts[len(a.Hosts)-1].Label)
+			if expanded.Y >= original.Y || expanded.H <= original.H || expanded.Y < search.Y+search.H ||
+				last.Y+last.H > expanded.Y+expanded.H {
+				t.Fatalf("the full list did not expand into the sidebar: original=%+v expanded=%+v last=%+v", original, expanded, last)
+			}
+			if tc.reduceMotion {
+				if !nearPaneRect(start, expanded) {
+					t.Fatal("the list animated with Reduce Motion enabled")
+				}
+			} else if middle.Y >= start.Y || middle.Y <= expanded.Y || middle.H <= start.H || middle.H >= expanded.H {
+				t.Fatalf("the list did not move and grow through an intermediate frame: %+v -> %+v -> %+v", start, middle, expanded)
+			}
+			assertTerminal()
+
+			click("Show full navigation")
+			if !tc.reduceMotion && !nearPaneRect(list(), expanded) {
+				t.Fatal("restoring navigation made the list jump down")
+			}
+			tt.Advance(sidebarLayoutDuration / 4)
+			reverse := list()
+			if nav := bounds("Workspace navigation"); nav.Y+nav.H > bounds("Saved hosts").Y {
+				t.Fatal("the restored navigation overlapped the host list during the animation")
+			}
+			tt.Advance(sidebarLayoutDuration)
+			restored := list()
+			nav := bounds("Workspace navigation")
+			if restored.Y <= expanded.Y || restored.H >= expanded.H || restored.Y < nav.Y+nav.H {
+				t.Fatalf("restoring navigation left the host list in the wrong place: expanded=%+v restored=%+v", expanded, restored)
+			}
+			if !tc.reduceMotion && (reverse.Y <= expanded.Y || reverse.Y >= restored.Y) {
+				t.Fatalf("the list did not move smoothly back down: %+v", reverse)
+			}
+			assertTerminal()
+			click("Second shell")
+			if _, ok := tt.Find("Show saved hosts only"); !ok {
+				t.Fatal("changing terminal tabs reset the restored layout")
+			}
+			click("Show saved hosts only")
+			tt.Advance(sidebarLayoutDuration)
+			if !nearPaneRect(list(), expanded) {
+				t.Fatal("the button did not expand the list again")
+			}
+			clickWorkspaceNavigation(t, tt, a, "Settings")
+			click("First shell")
+			tt.Advance(sidebarLayoutDuration)
+			if _, ok := tt.Find("Show full navigation"); !ok || !nearPaneRect(list(), expanded) {
+				t.Fatal("returning from Settings did not automatically expand the list")
+			}
+		})
+	}
+}
 
 func TestSavedHostsAndNavigationScrollIndependently(t *testing.T) {
 	for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
@@ -84,6 +228,9 @@ func TestSavedHostsCanOpenFromSettings(t *testing.T) {
 	session, ok := a.session(a.Active)
 	if !ok || session.HostID != local.ID || a.Section != SectionHosts || a.Selected != local.ID {
 		t.Fatal("clicking a saved host did not open its terminal")
+	}
+	if _, ok := tt.Find(a.T("Show full navigation")); !ok {
+		t.Fatal("opening a saved host did not expand the sidebar")
 	}
 }
 

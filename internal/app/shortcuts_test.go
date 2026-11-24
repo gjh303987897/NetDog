@@ -403,9 +403,7 @@ func TestCustomTerminalShortcutsFocusScopeAndKeyRepeat(t *testing.T) {
 			if a.MonitorOpen() || a.fileManagers[id] != nil || len(a.Sessions) != 1 {
 				t.Fatal("pane shortcuts captured keys in the vault search field")
 			}
-			if err := tt.Click("Settings"); err != nil {
-				t.Fatal(err)
-			}
+			clickWorkspaceNavigation(t, tt, a, "Settings")
 			tt.Key(0, ui.KeyF7)
 			pressShortcut(tt, a.shortcuts()[domain.ShortcutNewTerminal])
 			if a.Section != SectionSettings || a.MonitorOpen() || len(a.Sessions) != 1 {

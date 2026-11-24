@@ -258,9 +258,7 @@ func TestMacGlassDoesNotMakeTerminalTransparent(t *testing.T) {
 			t.Fatalf("terminal exposes the desktop at %v: alpha=%d", p, got)
 		}
 	}
-	if err := tt.Click("Settings"); err != nil {
-		t.Fatal(err)
-	}
+	clickWorkspaceNavigation(t, tt, app, "Settings")
 	if !tt.HasText("Application behavior is stored in the native vault file.") {
 		t.Fatal("settings were covered by the terminal")
 	}

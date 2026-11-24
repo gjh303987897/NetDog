@@ -11,7 +11,16 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
+	"netdog/internal/theme"
 )
+
+func terminalWorkspaceTestView(a *App, colors theme.Palette) func(*ui.Context) {
+	return func(c *ui.Context) {
+		body := ui.Box(c).Fill()
+		size := a.measurePaneViewport(c, body)
+		body.Children(func() { a.terminalWorkspace(c, colors, size) })
+	}
+}
 
 func paneMotionFixture() *App {
 	a := New()
@@ -47,7 +56,7 @@ func TestPaneSwapMotionIsContinuousAndSettles(t *testing.T) {
 			a := paneMotionFixture()
 			a.Settings.UIStyle = style
 			_, colors := a.appearance(false)
-			tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 800, 600)
+			tt := ui.NewTester(terminalWorkspaceTestView(a, colors), 800, 600)
 			start := paneRect(t, tt, "First")
 			a.swapPane("a", domain.PaneRight)
 			tt.Frame()
@@ -78,7 +87,7 @@ func TestPaneSwapMotionIsContinuousAndSettles(t *testing.T) {
 func TestPaneMotionHonorsReducedMotionAndWindowResize(t *testing.T) {
 	a := paneMotionFixture()
 	_, colors := a.appearance(false)
-	tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 1000, 600)
+	tt := ui.NewTester(terminalWorkspaceTestView(a, colors), 1000, 600)
 	a.swapPane("a", domain.PaneRight)
 	tt.Frame()
 	tt.Advance(40 * time.Millisecond)
@@ -107,7 +116,7 @@ func TestSplittingAndCollapsingPaneAnimateSurvivingSession(t *testing.T) {
 	a.Sessions = []domain.Session{{ID: "a", Title: "First", Status: domain.SessionConnecting}}
 	a.Active = "a"
 	_, colors := a.appearance(false)
-	tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 800, 600)
+	tt := ui.NewTester(terminalWorkspaceTestView(a, colors), 800, 600)
 	start := paneRect(t, tt, "First")
 	a.Sessions = append(a.Sessions, domain.Session{ID: "b", Title: "Second", RootID: "a", Status: domain.SessionConnecting})
 	root := &domain.Pane{SessionID: "a"}
@@ -215,7 +224,7 @@ func TestPaneAnimationDoesNotResizePTYEveryFrame(t *testing.T) {
 	a.terminals["a"] = term
 	t.Cleanup(func() { _ = term.Close() })
 	_, colors := a.appearance(false)
-	tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 800, 600)
+	tt := ui.NewTester(terminalWorkspaceTestView(a, colors), 800, 600)
 	waitResize := func() {
 		t.Helper()
 		select {
@@ -263,7 +272,7 @@ func TestPaneDividerDragIsImmediateAndDoubleClickRestoresHalf(t *testing.T) {
 			root := a.splitTrees["a"]
 			root.Direction = direction
 			_, colors := a.appearance(false)
-			tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 1240, 720)
+			tt := ui.NewTester(terminalWorkspaceTestView(a, colors), 1240, 720)
 			r, ok := tt.Find("Divider")
 			if !ok {
 				t.Fatal("split divider is missing")

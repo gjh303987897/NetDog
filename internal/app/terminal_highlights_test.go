@@ -180,7 +180,11 @@ func TestTerminalHintsSSH(t *testing.T) {
 
 			toggleRendering := func() {
 				t.Helper()
-				click("Settings")
+				if platform == "desktop" {
+					clickWorkspaceNavigation(t, tester, a, "Settings")
+				} else {
+					click("Settings")
+				}
 				const label = "Enhanced terminal rendering"
 				bounds, ok := tester.Find(label)
 				if !ok {
@@ -189,7 +193,7 @@ func TestTerminalHintsSSH(t *testing.T) {
 				tester.Scroll(float32(width-40), 390, 0, bounds.Y-390)
 				click(label)
 				if platform == "desktop" {
-					click("Hosts")
+					clickWorkspaceNavigation(t, tester, a, "Hosts")
 				} else {
 					click("Sessions")
 				}

@@ -87,6 +87,8 @@ type App struct {
 	sessionTabScroll   ui.ScrollState
 	tabRename          *tabRenameDialog
 
+	terminalFullNavigation bool
+
 	portMu     sync.Mutex
 	portRuns   map[string]*portRuntime
 	portStatus map[string]i18n.Message

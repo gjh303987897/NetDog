@@ -100,7 +100,7 @@ func TestPaneMinimumPreservesTerminalGridAtFractionalScale(t *testing.T) {
 	root.Percent, root.Children[0].Percent = 5, 5
 	a.splitTrees[id] = root
 	_, colors := a.appearance(false)
-	tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 900, 650)
+	tt := ui.NewTester(terminalWorkspaceTestView(a, colors), 900, 650)
 	tt.SetScale(1.25)
 	cols, rows := a.terminals[id].Size()
 	if cols < 40 || rows < 8 {
@@ -114,7 +114,7 @@ func TestPaneDividerClampsNestedPanesAndRestoresAfterResize(t *testing.T) {
 	root := a.splitTrees["a"]
 	domain.SplitPaneToward(&root, "b", "c", domain.PaneRight)
 	_, colors := a.appearance(false)
-	tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, 1260, 650)
+	tt := ui.NewTester(terminalWorkspaceTestView(a, colors), 1260, 650)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	minimum := a.paneMinimum("a").width
 	assertFit := func() {
@@ -189,7 +189,7 @@ func TestPaneSwapRejectsLayoutThatWouldCompressTerminals(t *testing.T) {
 	a.toolPanes["monitor"] = workspaceTool{owner: "a", kind: toolMonitor, scroll: &ui.ScrollState{}}
 	_, colors := a.appearance(false)
 	width := int(2 * a.terminalMinimum().width)
-	tt := ui.NewTester(func(c *ui.Context) { a.terminalWorkspace(c, colors) }, width, 560)
+	tt := ui.NewTester(terminalWorkspaceTestView(a, colors), width, 560)
 	a.swapPane("monitor", domain.PaneRight)
 	tt.Frame()
 	if got := domain.PaneSessions(root); !slices.Equal(got, []string{"monitor", "a", "b"}) ||
