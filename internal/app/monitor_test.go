@@ -61,7 +61,7 @@ func TestMonitorLeftLayoutToggleAndNavigation(t *testing.T) {
 	if !ok {
 		t.Fatal("metrics scroll view missing")
 	}
-	terminalRect, ok := tt.Find("SFTP")
+	terminalRect, ok := tt.Find("System resources")
 	if !ok || terminalRect.X <= monitorRect.X {
 		t.Fatal("monitor is not left of the terminal")
 	}

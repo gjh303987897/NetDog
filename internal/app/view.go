@@ -1136,9 +1136,11 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 					a.SplitSession(session.ID, domain.SplitHorizontal)
 				}
 			}
-			if !session.Local && session.Status != domain.SessionClosed && session.Status != domain.SessionReconnecting {
-				if ui.Button(c, "SFTP").Clicked() {
-					a.OpenSFTP(session.HostID)
+			if !session.Local && (a.fileManagers[id] != nil || a.canOpenFileManager(id)) {
+				button := ui.Button(c, "SFTP").Shrink(0).KeepFocus()
+				a.shortcutHint(button, "SFTP", domain.ShortcutFileManager)
+				if button.Clicked() {
+					a.toggleFileManager(id)
 				}
 			}
 		})

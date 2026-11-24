@@ -22,7 +22,8 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 	canAct := !state.Busy && state.Path != "" && state.Prompt == ""
 	current, hasCurrent := pane.session.CurrentEntry()
 	session, _ := a.session(id)
-	ui.Column(c.Key("graphical-files")).Grow(1).FillWidth().MinHeight(0).MinWidth(0).Gap(5).Padding(6, 10).Children(func() {
+	surface := ui.Column(c.Key("graphical-files")).Grow(1).FillWidth().MinHeight(0).MinWidth(0).Gap(5).Padding(6, 10)
+	surface.Children(func() {
 		ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c, "↑").Label(a.T("Parent directory")).Height(40).Disabled(!canAct).Clicked() {
 				pane.session.Act(filemanager.ParentDirectory, "")
@@ -63,7 +64,7 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 		view.list.Key = func(i int) any { return state.Entries[i].Path }
 		view.list.Label = func(i int) string { return state.Entries[i].Name }
 		tapped := -1
-		list := ui.List(c.Key(state.Path), &view.list, len(state.Entries), func(i int) {
+		list := ui.List(c.Key("file-list"), &view.list, len(state.Entries), func(i int) {
 			entry := state.Entries[i]
 			ui.Row(c).FillWidth().MinWidth(0).Gap(8).MinHeight(44).AlignItems(ui.Center).PaddingX(6).Children(func() {
 				checked := state.Selected[entry.Path]
@@ -88,7 +89,17 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 			}
 		})
 		if !mobile {
-			a.toolPaneFocus(list, a.toolPaneID(id, toolFiles))
+			focus := list
+			if !canAct {
+				// Keep workspace shortcuts available while the list is disabled.
+				focus = surface.Focusable().FocusRing(false)
+				if list.FocusWithin() {
+					focus.Focus()
+				}
+			} else if surface.Focused() {
+				list.Focus()
+			}
+			a.toolPaneFocus(focus, a.toolPaneID(id, toolFiles))
 		}
 		if canAct && tapped >= 0 {
 			entry := state.Entries[tapped]

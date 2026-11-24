@@ -137,6 +137,50 @@ func TestFileManagerShortcutPreservesShellAndFocus(t *testing.T) {
 	}
 }
 
+func TestSFTPButtonAndFileManagerShortcutSharePane(t *testing.T) {
+	server := sshtest.Start(t, "sftp-toolbar", nil)
+	a := New()
+	t.Cleanup(a.CloseAll)
+	a.Hosts = []domain.Host{server.Host}
+	a.Settings.VerifyHostKeys = false
+	a.Settings.FileManagerMode = domain.FileManagerGraphical
+	binding := domain.Shortcut{Key: "F8"}
+	a.Settings.Shortcuts = map[domain.ShortcutAction]domain.Shortcut{domain.ShortcutFileManager: binding}
+	a.OpenHost(server.Host)
+	id := a.Active
+	waitSSHState(t, a, func() bool { return a.canOpenFileManager(id) })
+
+	tt := ui.NewTester(a.View, 1320, 820)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	clickSFTP := func() {
+		t.Helper()
+		if err := tt.Click("SFTP"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkWorkspace := func(wantFiles bool) {
+		t.Helper()
+		tt.Frame()
+		_, filesVisible := tt.Find("File manager pane")
+		_, shellVisible := tt.Find("Terminal")
+		if filesVisible != wantFiles || !shellVisible || a.sftpOpen {
+			t.Fatalf("expected terminal workspace with files visible=%t, got files=%t, shell=%t, separate SFTP=%t",
+				wantFiles, filesVisible, shellVisible, a.sftpOpen)
+		}
+	}
+
+	clickSFTP()
+	checkWorkspace(true)
+	waitManager(t, a, id)
+	pressShortcut(tt, binding)
+	checkWorkspace(false)
+
+	pressShortcut(tt, binding)
+	checkWorkspace(true)
+	clickSFTP()
+	checkWorkspace(false)
+}
+
 func TestFileManagerMenuAndQuit(t *testing.T) {
 	a, _ := testFileManagerApp(t, t.TempDir())
 	tt := ui.NewTester(a.View, 1180, 760)
