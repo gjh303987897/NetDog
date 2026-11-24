@@ -634,6 +634,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 				}
 			})
 			a.Settings.TerminalFontSize = float32(size)
+			a.terminalHighlightSettings(c)
 
 			ui.Text(c, a.T("Updates")).FontSize(13).Bold()
 			ui.Text(c, a.T("Version %s. Installed builds verify signed updates.", a.AppVersion())).FontSize(11).TextColor(c.Theme().TextMuted)
@@ -960,6 +961,9 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 					ui.TextInput(c, &a.hostDraft.Password).Label(a.T("Password")).Password()
 				})
 				a.hostPrivateKeyFields(c)
+				if a.hostDraft.Protocol == domain.ProtocolSSH || a.hostDraft.Protocol == domain.ProtocolLocal {
+					a.terminalHostLogSettings(c)
+				}
 				if a.mobile != nil && a.editingHost != "" && ui.Button(c, a.T("Delete host")).Clicked() {
 					a.mobile.deleteHost = a.editingHost
 				}
@@ -1143,6 +1147,9 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 					a.toggleFileManager(id)
 				}
 			}
+			if !a.markdownReplacesTerminal(id) {
+				a.terminalHighlightButton(c, id, false)
+			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
 		a.sshReconnectStatus(c, session)
@@ -1156,8 +1163,7 @@ func (a *App) sessionTerminalContent(c *ui.Context, surface ui.Element, id strin
 		return
 	}
 	a.terminalExtensionViews(c, id, compact)
-	if extra := a.terminalExtensions[id]; extra != nil && extra.MarkdownAuto && extra.MarkdownOpen &&
-		extra.Markdown != nil && a.defaultPluginActive(builtin.MarkdownID) {
+	if a.markdownReplacesTerminal(id) {
 		// Rendered Markdown has no terminal input, but its pane still
 		// needs a keyboard target for pane navigation and toggles.
 		a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
@@ -1181,6 +1187,15 @@ func (a *App) sessionTerminalContent(c *ui.Context, surface ui.Element, id strin
 	}
 	view := desktopTerminalView(c, term).Fill()
 	a.terminalFocus(view, id, autoFocus)
+	a.terminalHighlightView(c, id, session.Status == domain.SessionConnected, false, func(command string) {
+		term.Send([]byte(command + "\r"))
+	})
+}
+
+func (a *App) markdownReplacesTerminal(id string) bool {
+	extra := a.terminalExtensions[id]
+	return extra != nil && extra.MarkdownAuto && extra.MarkdownOpen && extra.Markdown != nil &&
+		a.defaultPluginActive(builtin.MarkdownID)
 }
 
 func (a *App) sftpView(c *ui.Context, colors theme.Palette) {

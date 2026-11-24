@@ -45,6 +45,8 @@ type Host struct {
 	StopBits   int    `json:"stopBits,omitempty"`
 	Parity     string `json:"parity,omitempty"`
 	ETPort     int    `json:"etPort,omitempty"`
+
+	TerminalLogRules string `json:"terminalLogRules,omitempty"`
 }
 
 // NormalizeHost applies connection defaults to saved and imported hosts.
@@ -55,6 +57,7 @@ func NormalizeHost(host Host) Host {
 	host.Username = strings.TrimSpace(host.Username)
 	host.Group = strings.TrimSpace(host.Group)
 	host.JumpHostID = strings.TrimSpace(host.JumpHostID)
+	host.TerminalLogRules = strings.TrimSpace(host.TerminalLogRules)
 
 	if host.Protocol == "" {
 		host.Protocol = ProtocolSSH

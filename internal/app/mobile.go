@@ -32,13 +32,14 @@ type mobileWorkspace struct {
 }
 
 type mobileTerminal struct {
-	session *mobileterm.Session
-	input   string
-	masked  bool
-	ctrl    bool
-	offset  int
-	history int
-	drag    float32
+	session    *mobileterm.Session
+	input      string
+	focusInput bool
+	masked     bool
+	ctrl       bool
+	offset     int
+	history    int
+	drag       float32
 }
 
 func (a *App) MobileWindowOptions(platform string) mygo.WindowOptions {
@@ -336,6 +337,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 					a.ToggleMonitor()
 				}
 			}
+			a.terminalHighlightButton(c, session.ID, true)
 		})
 		if session.Error != "" && a.sshSessions[session.ID] == nil {
 			ui.Text(c, a.T(session.Error)).TextColor(c.Theme().Danger).Padding(8, 12)
@@ -391,6 +393,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 				}
 			})
 			a.sshReconnectSettings(c)
+			a.terminalHighlightSettings(c)
 			if a.saveErr != nil {
 				ui.Text(c, a.saveErr.Error()).FontSize(12).TextColor(c.Theme().Danger)
 			}
@@ -431,6 +434,11 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	}
 	drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
 		term.history, term.offset = frame.History, frame.Offset
+	})
+	a.terminalHighlightView(c, id, connected, true, func(command string) {
+		term.session.TypeText(command)
+		term.session.Key(mobileterm.Enter, 0)
+		term.ctrl, term.offset = false, 0
 	})
 	if !connected {
 		return
@@ -528,6 +536,11 @@ func (a *App) mobileTerminalKeyboard(c *ui.Context, term *mobileTerminal) {
 			label = a.T("Ctrl + key")
 		}
 		input := ui.TextInput(c, &term.input).Label(label).Placeholder(label).Autocorrect(false).Grow(1).MinWidth(0).Height(44)
+		if term.focusInput {
+			term.focusInput = false
+			input.Focus(ui.FocusOptions{PreventScroll: true})
+			a.pendingTerminalFocus = ""
+		}
 		if term.masked {
 			input.Password()
 		}

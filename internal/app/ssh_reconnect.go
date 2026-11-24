@@ -162,13 +162,19 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.Conn) bool {
 	reconnect := s.pty != nil
 	if !reconnect {
-		s.pty = newSSHPTY(func(ended *sshTransport.Conn, code int, hasCode, lost bool) {
+		highlight := a.newTerminalHighlight(id, s.route[len(s.route)-1].ID, s.route[len(s.route)-1].TerminalLogRules, false)
+		s.pty = newSSHPTY(func(data []byte) {
+			if highlight.output.Feed(data) {
+				a.refresh()
+			}
+		}, func(ended *sshTransport.Conn, code int, hasCode, lost bool) {
 			a.update(func() { a.sshTerminalEnded(id, s, ended, code, hasCode, lost) })
 		})
 		if a.mobile != nil {
 			a.attachMobileTerminal(id, s.pty)
 		} else if !a.attachDesktopTerminal(id, s.pty) {
 			s.pty = nil
+			delete(a.terminalHighlights, id)
 			return false
 		}
 	}
@@ -193,6 +199,9 @@ func (a *App) sshTerminalEnded(id string, s *sshSession, conn *sshTransport.Conn
 		return
 	}
 	delete(a.sessionConns, id)
+	if highlight := a.terminalHighlights[id]; highlight != nil {
+		highlight.output.Reset()
+	}
 	if a.mobile != nil {
 		if term := a.mobile.terminals[id]; term != nil {
 			term.input, term.ctrl = "", false

@@ -175,6 +175,7 @@ type App struct {
 	pluginFilter          int
 	pluginDetailsID       string
 	terminalExtensions    map[string]*terminalExtension
+	terminalHighlights    map[string]*terminalHighlight
 	fileManagers          map[string]*fileManagerPane
 	pluginMarkdownOptions markdown.Options
 }
@@ -198,6 +199,7 @@ func New() *App {
 		monitorRuns:        make(map[string]*monitorRun),
 		pluginViews:        make(map[string]*pluginView),
 		terminalExtensions: make(map[string]*terminalExtension),
+		terminalHighlights: make(map[string]*terminalHighlight),
 		fileManagers:       make(map[string]*fileManagerPane),
 	}
 }
@@ -501,6 +503,7 @@ func (a *App) closeSession(id string) {
 
 func (a *App) closeTerminal(id string) {
 	delete(a.openingPanes, id)
+	delete(a.terminalHighlights, id)
 	a.closeSSHSession(id)
 	if a.mobile != nil {
 		a.mobile.close(id)
@@ -575,6 +578,7 @@ func (a *App) CloseAll() {
 	for id := range a.terminalExtensions {
 		a.closeTerminalExtensions(id)
 	}
+	clear(a.terminalHighlights)
 	if a.mobile != nil {
 		if a.mobile.glass != nil {
 			a.mobile.glass.close()
@@ -644,6 +648,9 @@ func (a *App) SaveHostEditor() error {
 		return fmt.Errorf("hostname is required")
 	}
 	host := domain.NormalizeHost(a.hostDraft)
+	if _, err := domain.CompileTerminalLogRules(host.TerminalLogRules); err != nil {
+		return err
+	}
 	// Older imports may contain opaque credentials. Keep an unchanged
 	// private key editable while requiring new key material to be usable.
 	if err := a.validateHostKey(host); err != nil && !(errors.Is(err, domain.ErrInvalidSSHPrivateKey) && a.hostKeyUnchanged(host)) {
@@ -677,6 +684,7 @@ func (a *App) SaveHostEditor() error {
 		a.Hosts, a.Selected = previous, selection
 		return err
 	}
+	a.configureTerminalHighlights()
 	a.CancelHostEditor()
 	return nil
 }

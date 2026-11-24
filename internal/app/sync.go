@@ -200,6 +200,8 @@ func (a *App) portableStateLocked() store.State {
 	settings.SidebarHidden = false
 	settings.FileManagerMode = ""
 	settings.FilePreviewDisabled = false
+	settings.TerminalLogDisabled = false
+	settings.TerminalStatusDisabled = false
 	settings.Shortcuts = nil
 	return store.State{
 		Section:  string(a.Section),
@@ -247,6 +249,8 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 		settings.SidebarHidden = a.Settings.SidebarHidden
 		settings.FileManagerMode = a.Settings.FileManagerMode
 		settings.FilePreviewDisabled = a.Settings.FilePreviewDisabled
+		settings.TerminalLogDisabled = a.Settings.TerminalLogDisabled
+		settings.TerminalStatusDisabled = a.Settings.TerminalStatusDisabled
 		settings.Shortcuts = domain.NormalizeShortcutOverrides(a.Settings.Shortcuts)
 		a.Hosts = state.Hosts
 		a.Keys = state.Keys
@@ -254,6 +258,7 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 		a.Known = state.Known
 		a.Ports = state.Ports
 		a.Settings = domain.NormalizeSettings(settings)
+		a.configureTerminalHighlights()
 		a.Selected = ""
 		_ = a.persist()
 		if a.store != nil {

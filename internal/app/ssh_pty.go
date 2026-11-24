@@ -22,11 +22,12 @@ type sshPTY struct {
 	rows    int
 	reset   []byte
 	ended   func(*sshTransport.Conn, int, bool, bool)
+	observe func([]byte)
 }
 
-func newSSHPTY(ended func(*sshTransport.Conn, int, bool, bool)) *sshPTY {
+func newSSHPTY(observe func([]byte), ended func(*sshTransport.Conn, int, bool, bool)) *sshPTY {
 	p := &sshPTY{changed: make(chan struct{}), resize: make(chan struct{}, 1),
-		done: make(chan struct{}), ended: ended, cols: 80, rows: 24}
+		done: make(chan struct{}), ended: ended, observe: observe, cols: 80, rows: 24}
 	go p.sendSizes()
 	return p
 }
@@ -80,6 +81,9 @@ func (p *sshPTY) Read(b []byte) (int, error) {
 		}
 		n, err := conn.Read(b)
 		if n > 0 || err == nil {
+			if n > 0 && p.observe != nil {
+				p.observe(b[:n])
+			}
 			return n, nil
 		}
 		// Drop input immediately, even while waiting for the exit status.

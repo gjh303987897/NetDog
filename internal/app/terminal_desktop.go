@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
+	"netdog/internal/terminalhints"
 	externalTransport "netdog/internal/transport/external"
 )
 
@@ -60,6 +61,17 @@ func (a *App) openExternalSession(id string, host domain.Host, protocol domain.P
 
 func (a *App) createLocalTerminal(id string) {
 	options := a.terminalOptions(id)
+	session, _ := a.session(id)
+	highlight := a.newTerminalHighlight(id, session.HostID, a.terminalLogRules(session.HostID), true)
+	options.OnNotify = func(title, body string) {
+		if title == terminalhints.Notification {
+			if highlight.output.Notify(body) {
+				a.refresh()
+			}
+		} else {
+			a.terminalPluginNotification(id, title, body)
+		}
+	}
 	options.OnTitle = func(title string) {
 		a.update(func() {
 			a.renameSession(id, title)
@@ -67,17 +79,20 @@ func (a *App) createLocalTerminal(id string) {
 	}
 	options.OnExit = func(code int) {
 		a.update(func() {
+			highlight.output.Reset()
 			a.setSessionClosed(id, code)
 		})
 	}
 	term, err := terminal.New(options)
 	if err != nil {
+		delete(a.terminalHighlights, id)
 		a.setSessionError(id, err.Error())
 		return
 	}
 	a.setSessionStatus(id, domain.SessionConnected)
 	a.terminals[id] = term
 	a.watchTerminalExtensions(id, term)
+	a.watchLocalTerminalHighlights(id, term, highlight)
 }
 
 func (a *App) terminalOptions(id string) terminal.Options {
