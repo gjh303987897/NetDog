@@ -181,7 +181,9 @@ func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.C
 		return false
 	}
 	a.sessionConns[id] = conn
-	a.activateTransfers(a.transferRoute(conn.Route()))
+	route := conn.Route()
+	a.probeSavedHostOS(conn, route)
+	a.activateTransfers(a.transferRoute(route))
 	a.setSessionStatus(id, domain.SessionConnected)
 	s.message = i18n.Message{}
 	s.tmuxUnavailable = conn.TmuxUnavailable()

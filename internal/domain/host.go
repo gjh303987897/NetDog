@@ -28,6 +28,8 @@ type Host struct {
 	Protocol       Protocol `json:"protocol,omitempty"`
 	Tags           []string `json:"tags,omitempty"`
 	OS             string   `json:"os,omitempty"`
+	OSOverride     HostOS   `json:"osOverride,omitempty"`
+	DetectedOS     HostOS   `json:"detectedOs,omitempty"`
 	DeviceType     string   `json:"deviceType,omitempty"`
 	AuthMethod     string   `json:"authMethod,omitempty"`
 	IdentityFileID string   `json:"identityFileId,omitempty"`

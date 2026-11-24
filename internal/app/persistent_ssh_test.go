@@ -22,6 +22,8 @@ func TestSSHPersistentTaskPanelThroughJumpHost(t *testing.T) {
 	var launches atomic.Int32
 	target := sshtest.StartWithTerminal(t, "target", func(_ context.Context, command string) (string, uint32) {
 		switch {
+		case command == "uname -s":
+			return "Darwin\n", 0
 		case strings.HasPrefix(command, "tmux new-session -d "):
 			launches.Add(1)
 			return "%4\n", 0

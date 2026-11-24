@@ -238,10 +238,18 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 					}
 					count++
 					ui.Row(c.Key(host.ID)).Gap(8).FillWidth().Children(func() {
-						if ui.ButtonBase(c).Label(host.Label).Grow(1).MinWidth(0).MinHeight(52).Padding(8).Children(func() {
-							ui.Column(c).AlignItems(ui.Start).MinWidth(0).Children(func() {
-								ui.Text(c, host.Label).Bold().SingleLine()
-								ui.Text(c, host.Hostname).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
+						icon := savedHostIcon(host)
+						button := ui.ButtonBase(c).Label(host.Label).Grow(1).MinWidth(0).MinHeight(52).Padding(8)
+						if icon.path != nil {
+							button.Description(a.T(icon.label))
+						}
+						if button.Children(func() {
+							ui.Row(c).AlignItems(ui.Center).FillWidth().MinWidth(0).Gap(8).Children(func() {
+								hostIconBadge(c, icon)
+								ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+									ui.Text(c, host.Label).Bold().SingleLine()
+									ui.Text(c, host.Hostname).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
+								})
 							})
 						}).Clicked() {
 							a.openMobileSSHHost(host, false)

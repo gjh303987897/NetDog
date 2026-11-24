@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -15,6 +16,8 @@ import (
 )
 
 const MaxOutput = 512 << 10
+
+var errUnsupportedPlatform = errors.New("target OS is unsupported or system commands are restricted")
 
 type Executor func(context.Context, string) ([]byte, error)
 
@@ -40,29 +43,36 @@ func PowerShell(script string) string {
 	return "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand " + base64.StdEncoding.EncodeToString(data)
 }
 
-func (c *Collector) detect(ctx context.Context) error {
-	out, err := c.exec(ctx, "uname -s")
+func detectPlatform(ctx context.Context, exec Executor) (string, error) {
+	out, err := exec(ctx, "uname -s")
 	if err == nil {
 		for _, line := range strings.Split(string(out), "\n") {
-			switch strings.TrimSpace(line) {
-			case "Linux":
-				c.platform = "linux"
-				return nil
-			case "Darwin":
-				c.platform = "darwin"
-				return nil
+			switch kernel := strings.TrimSpace(line); kernel {
+			case "Linux", "Darwin", "FreeBSD":
+				return strings.ToLower(kernel), nil
 			}
 		}
 	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return "", ctx.Err()
 	}
-	out, err = c.exec(ctx, PowerShell("if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { [Console]::Write('NETDOG_WINDOWS') } else { exit 1 }"))
+	out, err = exec(ctx, PowerShell("if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { [Console]::Write('NETDOG_WINDOWS') } else { exit 1 }"))
 	if err == nil && strings.TrimSpace(string(out)) == "NETDOG_WINDOWS" {
-		c.platform = "windows"
-		return nil
+		return "windows", nil
 	}
-	return fmt.Errorf("target OS is unsupported or system commands are restricted")
+	return "", errUnsupportedPlatform
+}
+
+func (c *Collector) detect(ctx context.Context) error {
+	platform, err := detectPlatform(ctx, c.exec)
+	if err != nil {
+		return err
+	}
+	if platform == "freebsd" {
+		return errUnsupportedPlatform
+	}
+	c.platform = platform
+	return nil
 }
 
 func (c *Collector) Sample(ctx context.Context) (domain.SystemSnapshot, error) {

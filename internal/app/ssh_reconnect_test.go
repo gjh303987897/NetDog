@@ -230,6 +230,9 @@ func TestSSHReconnectRejectsChangedHostKey(t *testing.T) {
 func TestSSHTmuxPaneNameReusedAfterDisconnect(t *testing.T) {
 	commands := make(chan string, 3)
 	server := sshtest.StartWithTerminal(t, "target", func(_ context.Context, command string) (string, uint32) {
+		if command == "uname -s" {
+			return "Darwin\n", 0
+		}
 		if command != "tmux -V" {
 			t.Errorf("unexpected capability probe: %q", command)
 			return "", 1
@@ -281,6 +284,9 @@ func TestSSHPersistentSessionFallsBackOnFinalTarget(t *testing.T) {
 	const notice = "tmux was not found on this host. This terminal is using regular SSH."
 	probes := make(chan string, 3)
 	target := sshtest.StartWithTerminal(t, "target", func(_ context.Context, command string) (string, uint32) {
+		if command == "uname -s" {
+			return "Darwin\n", 0
+		}
 		probes <- command
 		return "", 1
 	}, func(command string, ch ssh.Channel) uint32 {
@@ -361,6 +367,9 @@ func TestSSHPersistentSessionCloseChoices(t *testing.T) {
 	var rejectCleanup atomic.Bool
 	cleanups := make(chan string, 4)
 	target := sshtest.StartWithTerminal(t, "target", func(_ context.Context, command string) (string, uint32) {
+		if command == "uname -s" {
+			return "Darwin\n", 0
+		}
 		if command == "tmux -V" {
 			return "tmux 3.5a\n", 0
 		}

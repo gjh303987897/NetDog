@@ -828,7 +828,12 @@ func (a *App) hostRow(c *ui.Context, colors theme.Palette, host domain.Host) {
 	t := c.Theme()
 	selected := a.Selected == host.ID
 	address := host.Address()
-	row := ui.ButtonBase(c.Key(host.ID)).Label(host.Label).Tooltip(address).
+	tooltip := address
+	icon := savedHostIcon(host)
+	if icon.path != nil {
+		tooltip += "\n" + a.T(icon.label)
+	}
+	row := ui.ButtonBase(c.Key(host.ID)).Label(host.Label).Tooltip(tooltip).
 		FillWidth().MinHeight(48).Padding(7, 8).Justify(ui.Start).Radius(9).FocusRingOffset(-2)
 	surface, border := colors.PanelRaised, colors.SidebarLine
 	prefs := c.Preferences()
@@ -846,15 +851,9 @@ func (a *App) hostRow(c *ui.Context, colors theme.Palette, host domain.Host) {
 	if selected {
 		border = t.Accent
 	}
-	icon := iconHosts
-	if host.Protocol == domain.ProtocolLocal {
-		icon = iconTerminal
-	}
 	row.Background(surface).Border(1, border).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(9).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(30, 30).Shrink(0).Radius(7).Center().Background(t.Accent.Alpha(0.12)).Children(func() {
-				ui.Icon(c, icon).FontSize(16).TextColor(t.Accent)
-			})
+			hostIconBadge(c, icon)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, host.Label).FontSize(13).FontWeight(600).SingleLine()
 				ui.Text(c, address).FontSize(11).TextColor(t.TextMuted).SingleLine()
@@ -942,20 +941,25 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 						a.field(c, "Group", &a.hostDraft.Group, "Production")
 					})
 				})
-				if a.mobile == nil {
-					ui.Text(c, a.T("Protocol")).FontSize(12).TextColor(c.Theme().TextMuted)
-					protocol := string(a.hostDraft.Protocol)
-					if a.selectValue(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"},
-						[]string{"SSH", "Local terminal", "Telnet", "Serial", "Mosh", "ET"}, "Protocol").Changed() {
-						if protocol != "ssh" {
-							a.hostDraft.JumpHostID = ""
-						}
-						if protocol == "telnet" && a.hostDraft.Port == 22 {
-							a.hostDraft.Port = 23
-						}
+				ui.Row(c).FillWidth().AlignItems(ui.End).Gap(12).Children(func() {
+					if a.mobile == nil {
+						ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+							ui.Text(c, a.T("Protocol")).FontSize(12).TextColor(c.Theme().TextMuted)
+							protocol := string(a.hostDraft.Protocol)
+							if a.selectValue(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"},
+								[]string{"SSH", "Local terminal", "Telnet", "Serial", "Mosh", "ET"}, "Protocol").FillWidth().MinWidth(0).Changed() {
+								if protocol != "ssh" {
+									a.hostDraft.JumpHostID = ""
+								}
+								if protocol == "telnet" && a.hostDraft.Port == 22 {
+									a.hostDraft.Port = 23
+								}
+							}
+							a.hostDraft.Protocol = domain.Protocol(protocol)
+						})
 					}
-					a.hostDraft.Protocol = domain.Protocol(protocol)
-				}
+					a.hostIconSelector(c)
+				})
 				if a.hostDraft.Protocol == domain.ProtocolSSH {
 					a.jumpHostSelector(c)
 				}

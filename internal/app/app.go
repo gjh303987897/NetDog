@@ -101,6 +101,7 @@ type App struct {
 	terminals       map[string]desktopTerminal
 	sessionConns    map[string]*sshTransport.Conn
 	sshSessions     map[string]*sshSession
+	hostOSProbes    map[string]*sshTransport.Conn
 	sshClose        *sshCloseDialog
 	persistentSSH   persistentSSHWorkspace
 	themeDark       bool
@@ -192,6 +193,7 @@ func New() *App {
 		terminals:          make(map[string]desktopTerminal),
 		sessionConns:       make(map[string]*sshTransport.Conn),
 		sshSessions:        make(map[string]*sshSession),
+		hostOSProbes:       make(map[string]*sshTransport.Conn),
 		splitTrees:         make(map[string]*domain.Pane),
 		openingPanes:       make(map[string]time.Time),
 		portRuns:           make(map[string]*portRuntime),
@@ -564,6 +566,7 @@ func (a *App) CloseAll() {
 	for id := range a.sshSessions {
 		a.closeSSHSession(id)
 	}
+	clear(a.hostOSProbes)
 	a.database.pickerVersion++
 	a.database.picking = false
 	for id := range a.fileManagers {
@@ -673,7 +676,12 @@ func (a *App) SaveHostEditor() error {
 		found := false
 		for i := range hosts {
 			if hosts[i].ID == a.editingHost {
+				previousHost := hosts[i]
+				host.DetectedOS = previousHost.DetectedOS
 				hosts[i] = host
+				if !sameHostOSEndpoint(domain.NormalizeHost(previousHost), host) {
+					invalidateHostOSRoutes(host.ID, hosts)
+				}
 				found = true
 				break
 			}
