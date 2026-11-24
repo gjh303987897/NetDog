@@ -154,6 +154,57 @@ func TestTerminalHintsSSH(t *testing.T) {
 				t.Fatalf("composer submitted extra input %q", line)
 			case <-time.After(30 * time.Millisecond):
 			}
+
+			toggleRendering := func() {
+				t.Helper()
+				click("Settings")
+				const label = "Enhanced terminal rendering"
+				bounds, ok := tester.Find(label)
+				if !ok {
+					t.Fatal("settings do not show the terminal rendering switch")
+				}
+				tester.Scroll(float32(width-40), 390, 0, bounds.Y-390)
+				click(label)
+				if platform == "desktop" {
+					click("Hosts")
+				} else {
+					click("Sessions")
+				}
+			}
+			click("Terminal hints")
+			toggleRendering()
+			writeOutput("\x1b]633;C\aERROR while disabled\r\n\x1b]633;D;4\a\x1b]633;A\a", func() bool {
+				state := highlight.output.State()
+				return state.AtPrompt && state.Command.ExitCode == 4
+			})
+			for _, label := range []string{"Terminal hints", "Compose command", "Log highlights"} {
+				if _, ok := tester.Find(label); ok {
+					t.Fatalf("%q is visible while enhanced rendering is off", label)
+				}
+			}
+			if len(highlight.output.State().Logs) != 0 || tester.HasText("Exit code 4") {
+				t.Fatal("turning off enhanced rendering left log matching or command results active")
+			}
+			click(focus)
+			tester.Type("echo plain")
+			tester.Key(0, ui.KeyEnter)
+			select {
+			case line := <-received:
+				if line != "echo plain\r" {
+					t.Fatalf("PTY received %q from the plain terminal", line)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the plain terminal stopped accepting input")
+			}
+
+			toggleRendering()
+			writeOutput("\x1b]633;C\aWARN after enabling\r\n\x1b]633;D;5\a", func() bool {
+				state := highlight.output.State()
+				return state.Command.ExitCode == 5 && len(state.Logs) == 1
+			})
+			if _, ok := tester.Find("Terminal hints"); !ok || !tester.HasText("WARN after enabling") || !tester.HasText("Exit code 5") {
+				t.Fatalf("enhanced rendering did not return to the live session: %v", tester.Texts())
+			}
 		})
 	}
 }

@@ -48,6 +48,9 @@ func TestDefaultSettings(t *testing.T) {
 	if settings.FilePreviewDisabled {
 		t.Fatal("new installations must enable file previews")
 	}
+	if settings.TerminalEnhancementsDisabled {
+		t.Fatal("new installations must enable enhanced terminal rendering")
+	}
 }
 
 func TestColorSchemeNormalization(t *testing.T) {

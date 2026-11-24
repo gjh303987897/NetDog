@@ -51,7 +51,7 @@ func (a *App) newTerminalHighlight(id, hostID, rules string, local bool) *termin
 	}
 	highlight := &terminalHighlight{
 		output: terminalhints.NewOutput(), hostID: hostID, logRules: rules, shell: shell,
-		logsEnabled: !a.Settings.TerminalLogDisabled,
+		logsEnabled: !a.Settings.TerminalEnhancementsDisabled && !a.Settings.TerminalLogDisabled,
 	}
 	highlight.output.ConfigureLogs(highlight.logsEnabled, rules)
 	a.terminalHighlights[id] = highlight
@@ -59,7 +59,7 @@ func (a *App) newTerminalHighlight(id, hostID, rules string, local bool) *termin
 }
 
 func (a *App) configureTerminalHighlights() {
-	enabled := !a.Settings.TerminalLogDisabled
+	enabled := !a.Settings.TerminalEnhancementsDisabled && !a.Settings.TerminalLogDisabled
 	for _, highlight := range a.terminalHighlights {
 		rules := a.terminalLogRules(highlight.hostID)
 		if rules != highlight.logRules || enabled != highlight.logsEnabled {
@@ -100,23 +100,21 @@ func (a *App) watchLocalTerminalHighlights(id string, term desktopTerminal, high
 }
 
 func (a *App) terminalHighlightSettings(c *ui.Context) {
-	for _, setting := range []struct {
-		label    string
-		disabled *bool
-	}{
-		{"Highlight terminal logs", &a.Settings.TerminalLogDisabled},
-		{"Show command results", &a.Settings.TerminalStatusDisabled},
-	} {
-		on := !*setting.disabled
-		ui.Row(c.Key(setting.label)).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Switch(c, &on).Label(a.T(setting.label)).Changed() {
-				*setting.disabled = !on
+	toggle := func(key string, disabled *bool, available bool) {
+		label, on := a.T(key), !*disabled
+		ui.Row(c.Key(key)).Gap(8).AlignItems(ui.Center).Children(func() {
+			if ui.Switch(c, &on).Label(label).Disabled(!available).Changed() {
+				*disabled = !on
 				a.configureTerminalHighlights()
 				_ = a.persist()
 			}
-			ui.Text(c, a.T(setting.label))
+			ui.Text(c, label)
 		})
 	}
+	toggle("Enhanced terminal rendering", &a.Settings.TerminalEnhancementsDisabled, true)
+	enabled := !a.Settings.TerminalEnhancementsDisabled
+	toggle("Highlight terminal logs", &a.Settings.TerminalLogDisabled, enabled)
+	toggle("Show command results", &a.Settings.TerminalStatusDisabled, enabled)
 }
 
 func (a *App) terminalHostLogSettings(c *ui.Context) {
@@ -131,7 +129,7 @@ func (a *App) terminalHostLogSettings(c *ui.Context) {
 
 func (a *App) terminalHighlightButton(c *ui.Context, id string, mobile bool) {
 	highlight := a.terminalHighlights[id]
-	if highlight == nil {
+	if a.Settings.TerminalEnhancementsDisabled || highlight == nil {
 		return
 	}
 	label := a.T("Terminal hints")
@@ -154,7 +152,7 @@ func (a *App) terminalHighlightButton(c *ui.Context, id string, mobile bool) {
 
 func (a *App) terminalHighlightView(c *ui.Context, id string, connected, mobile bool, send func(string)) {
 	highlight := a.terminalHighlights[id]
-	if highlight == nil {
+	if a.Settings.TerminalEnhancementsDisabled || highlight == nil {
 		return
 	}
 	state := highlight.output.State()

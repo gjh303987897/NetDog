@@ -393,6 +393,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 				}
 			})
 			a.sshReconnectSettings(c)
+			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
 			a.terminalHighlightSettings(c)
 			if a.saveErr != nil {
 				ui.Text(c, a.saveErr.Error()).FontSize(12).TextColor(c.Theme().Danger)

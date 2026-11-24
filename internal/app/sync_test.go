@@ -73,6 +73,19 @@ func TestSyncKeepsFilePreviewPreferenceOnThisDevice(t *testing.T) {
 	}
 }
 
+func TestSyncKeepsTerminalRenderingPreferenceOnThisDevice(t *testing.T) {
+	app := New()
+	defer app.CloseAll()
+	app.Settings.TerminalEnhancementsDisabled = true
+	if app.portableState().Settings.TerminalEnhancementsDisabled {
+		t.Fatal("terminal rendering preference was included in metadata sync")
+	}
+	app.applySyncedState(store.State{Settings: domain.DefaultSettings()}, time.Unix(200, 0))
+	if !app.Settings.TerminalEnhancementsDisabled {
+		t.Fatal("sync overwrote the device's terminal rendering preference")
+	}
+}
+
 func TestSyncKeepsFileManagerModeOnThisDevice(t *testing.T) {
 	app := New()
 	defer app.CloseAll()

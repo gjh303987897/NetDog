@@ -120,8 +120,9 @@ type Settings struct {
 	SyncMinutes          int                         `json:"syncMinutes,omitempty"`
 	SyncUpdatedAt        int64                       `json:"syncUpdatedAt,omitempty"`
 
-	TerminalLogDisabled    bool `json:"terminalLogDisabled,omitempty"`
-	TerminalStatusDisabled bool `json:"terminalStatusDisabled,omitempty"`
+	TerminalEnhancementsDisabled bool `json:"terminalEnhancementsDisabled,omitempty"`
+	TerminalLogDisabled          bool `json:"terminalLogDisabled,omitempty"`
+	TerminalStatusDisabled       bool `json:"terminalStatusDisabled,omitempty"`
 }
 
 // DefaultSettings returns safe defaults matching the former renderer.
