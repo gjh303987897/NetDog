@@ -1,4 +1,4 @@
-// Package proxmox reads Proxmox VE inventory and tasks over its HTTPS API.
+// Package proxmox reads Proxmox VE inventory and tasks and opens QEMU consoles.
 package proxmox
 
 import (
@@ -265,12 +265,23 @@ func ConsoleURL(address string, guest Resource) (string, error) {
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, limit int64, out any) (int64, error) {
+	return c.request(ctx, http.MethodGet, path, query, nil, limit, out)
+}
+
+func (c *Client) request(ctx context.Context, method, path string, query, form url.Values, limit int64, out any) (int64, error) {
 	target := c.endpoint
 	target.Path = "/api2/json" + path
 	target.RawQuery = query.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+	var bodyReader io.Reader
+	if form != nil {
+		bodyReader = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), bodyReader)
 	if err != nil {
 		return -1, ErrConnection
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	req.Header.Set("Authorization", c.auth)
 	req.Header.Set("Accept", "application/json")

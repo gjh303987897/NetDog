@@ -6,16 +6,16 @@
 go run -p=1 ./cmd/netdog-build
 ```
 
-默认在 Linux 主机上交叉编译以下目标，输出到 `dist/cross/<版本>/`：
+默认目标取决于构建主机。产物写入 `dist/cross/<版本>/`。
 
-| 目标 | 产物 |
-| --- | --- |
-| Windows x86_64（Go `amd64`） | `netdog-<版本>-windows-amd64.zip` |
-| Windows ARM64 | `netdog-<版本>-windows-arm64.zip` |
-| macOS Intel x86_64 | `netdog-<版本>-darwin-amd64.tar.gz` |
-| macOS Apple Silicon ARM64 | `netdog-<版本>-darwin-arm64.tar.gz` |
-| Linux x86_64 | `netdog-<版本>-linux-amd64.AppImage`、`.flatpak` |
-| Linux ARM64 | `netdog-<版本>-linux-arm64.AppImage`、`.flatpak` |
+| 目标 | 构建主机 | 产物 |
+| --- | --- | --- |
+| Windows x86_64（Go `amd64`） | Linux、macOS、Windows | `netdog-<版本>-windows-amd64.zip` |
+| Windows ARM64 | Linux、macOS、Windows | `netdog-<版本>-windows-arm64.zip` |
+| macOS Intel x86_64 | macOS | `netdog-<版本>-darwin-amd64.tar.gz` |
+| macOS Apple Silicon ARM64 | macOS | `netdog-<版本>-darwin-arm64.tar.gz` |
+| Linux x86_64 | Linux | `netdog-<版本>-linux-amd64.AppImage`、`.flatpak` |
+| Linux ARM64 | Linux | `netdog-<版本>-linux-arm64.AppImage`、`.flatpak` |
 
 这里的 x86 指 64 位 x86_64，ARM 指 ARM64；MyGo 不支持 32 位 x86/ARM。
 Windows ZIP 包含 GUI 可执行文件和 `ghostty-vt.dll`；macOS 压缩包包含完整的
@@ -33,8 +33,10 @@ sha256sum -c SHA256SUMS
 ## 构建环境
 
 - Go 版本满足项目的 `go.mod`，当前为 Go 1.27.4。
-- 完整打包在 Linux x86_64 或 ARM64 主机上运行。
-- 安装宿主架构的 `appimagetool`、`mksquashfs` 和 `flatpak`。
+- 在 Linux x86_64 或 ARM64 主机上生成 Linux 包，安装宿主架构的
+  `appimagetool`、`mksquashfs` 和 `flatpak`。
+- 在安装了 Xcode 或其命令行工具的 macOS 主机上生成 macOS 包，
+  MyGo 需要 Swift 编译 NetDog 的 Apple 文件预览模块。
 - 首次构建需要网络下载 Go 依赖、MyGo CLI 和按 SHA-256 校验的 Ghostty 库。
 - Go 可执行文件以 `CGO_ENABLED=0` 交叉编译，无需目标平台的 C 编译器或 QEMU。
 
@@ -89,7 +91,7 @@ go run -p=1 ./cmd/netdog-build -dry-run
 go run -p=1 ./cmd/netdog-build -version v1.2.3 -out dist/cross
 ```
 
-只打包 Windows 和 macOS；也可在 Windows/macOS 构建主机上运行：
+在 macOS 主机上运行以下命令可以打包 Windows 和 macOS。
 
 ```sh
 go run -p=1 ./cmd/netdog-build \

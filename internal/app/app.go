@@ -46,10 +46,11 @@ const (
 
 // App is the native shell state. It lives for the lifetime of the window.
 type App struct {
-	database databaseWorkspace
-	proxmox  proxmoxWorkspace
-	Window   *mygo.Window
-	mobile   *mobileWorkspace
+	database       databaseWorkspace
+	proxmox        proxmoxWorkspace
+	Window         *mygo.Window
+	mobile         *mobileWorkspace
+	remoteDesktops map[string]*remoteDesktop
 
 	Section              Section
 	Query                string
@@ -194,6 +195,7 @@ func New() *App {
 		sessionConns:       make(map[string]*sshTransport.Conn),
 		sshSessions:        make(map[string]*sshSession),
 		hostOSProbes:       make(map[string]*hostOSProbe),
+		remoteDesktops:     make(map[string]*remoteDesktop),
 		splitTrees:         make(map[string]*domain.Pane),
 		openingPanes:       make(map[string]time.Time),
 		portRuns:           make(map[string]*portRuntime),
@@ -267,8 +269,18 @@ func (a *App) newSessionID() string {
 }
 
 func (a *App) startHostSession(id string, host domain.Host) {
+	if host.Protocol.IsRemoteDesktop() {
+		for i := range a.Sessions {
+			if a.Sessions[i].ID == id {
+				a.Sessions[i].Desktop = host.Protocol
+				break
+			}
+		}
+		a.startDesktopHost(id, host)
+		return
+	}
 	if a.mobile != nil && host.Protocol != domain.ProtocolSSH {
-		a.setSessionError(id, a.T("Mobile devices support SSH connections only."))
+		a.setSessionError(id, a.T("This connection type is unavailable on mobile."))
 		return
 	}
 	if host.JumpHostID != "" && host.Protocol != domain.ProtocolSSH {
@@ -313,7 +325,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 		return
 	}
 	session, ok := a.session(a.paneOwner(id))
-	if !ok {
+	if !ok || session.Desktop != "" {
 		return
 	}
 	host, found := a.hostForSession(session)
@@ -398,7 +410,7 @@ func (a *App) openConnection(id string, conn interface {
 		}
 		if a.mobile != nil {
 			go conn.Close()
-			a.setSessionError(id, a.T("Mobile devices support SSH connections only."))
+			a.setSessionError(id, a.T("This connection type is unavailable on mobile."))
 			return
 		}
 		if a.attachDesktopTerminal(id, conn) {
@@ -510,6 +522,7 @@ func (a *App) closeSession(id string) {
 func (a *App) closeTerminal(id string) {
 	delete(a.openingPanes, id)
 	delete(a.terminalHighlights, id)
+	a.closeRemoteDesktop(id)
 	a.closeSSHSession(id)
 	if a.mobile != nil {
 		a.mobile.close(id)
@@ -557,6 +570,9 @@ func (a *App) CloseAll() {
 	a.StopBridge()
 	a.disconnectDatabase()
 	a.disconnectProxmox()
+	for id := range a.remoteDesktops {
+		a.closeRemoteDesktop(id)
+	}
 	a.proxmox.draft, a.proxmox.picking = nil, false
 	a.stopPersistentSSH()
 	if a.sshClose != nil {
@@ -659,6 +675,11 @@ func (a *App) SaveHostEditor() error {
 		return fmt.Errorf("hostname is required")
 	}
 	host := domain.NormalizeHost(a.hostDraft)
+	if host.Protocol.IsRemoteDesktop() {
+		if err := host.ValidateRemoteDesktop(); err != nil {
+			return err
+		}
+	}
 	if _, err := domain.CompileTerminalLogRules(host.TerminalLogRules); err != nil {
 		return err
 	}
@@ -716,9 +737,22 @@ func (a *App) TestHostDraft() {
 	}
 	host = a.resolveHostCredentials(host)
 	var route []domain.Host
+	if host.Protocol.IsRemoteDesktop() {
+		if err := host.ValidateRemoteDesktop(); err != nil {
+			a.hostTestStatus, a.hostTestFailed = i18n.M(err.Error()), true
+			return
+		}
+	}
 	if host.Protocol == domain.ProtocolSSH || host.JumpHostID != "" {
 		var err error
-		route, err = a.sshRoute(host)
+		if host.Protocol == domain.ProtocolVNC {
+			route, err = domain.SSHJumpRoute(host.JumpHostID, a.Hosts)
+			for i := range route {
+				route[i] = a.resolveHostCredentials(route[i])
+			}
+		} else {
+			route, err = a.sshRoute(host)
+		}
 		if err != nil {
 			a.hostTestStatus = i18n.M(err.Error())
 			a.hostTestFailed = true
@@ -731,7 +765,7 @@ func (a *App) TestHostDraft() {
 	a.hostTestStatus = i18n.M("Connecting...")
 	a.hostTestFailed = false
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 		status, err := a.testHostConnection(ctx, host, knownHosts, verify, route...)
 		a.update(func() {
@@ -739,7 +773,12 @@ func (a *App) TestHostDraft() {
 				return
 			}
 			a.hostTesting = false
-			if !sameHostKey(a.hostDraft, draft) || a.hostDraft.Password != draft.Password {
+			current := a.hostDraft
+			if !sameHostKey(current, draft) || current.Password != draft.Password ||
+				current.Protocol != draft.Protocol || current.Hostname != draft.Hostname ||
+				current.Port != draft.Port || current.JumpHostID != draft.JumpHostID ||
+				current.Username != draft.Username || current.RDPDomain != draft.RDPDomain ||
+				current.RDPCertificate != draft.RDPCertificate {
 				a.hostTestStatus = i18n.Message{}
 				return
 			}
@@ -755,6 +794,8 @@ func (a *App) TestHostDraft() {
 
 func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHosts string, verify bool, route ...domain.Host) (i18n.Message, error) {
 	switch host.Protocol {
+	case domain.ProtocolVNC, domain.ProtocolRDP:
+		return a.testDesktopHost(ctx, host, knownHosts, verify, route)
 	case domain.ProtocolSSH:
 		if len(route) == 0 {
 			route = []domain.Host{host}
@@ -1390,7 +1431,11 @@ func (a *App) AttachStore(s *store.Store) error {
 		a.Ports = state.Ports
 		a.restorePersistentSSHRecords(state.OpenTabs)
 		if a.mobile == nil && state.Settings.RestoreSessions && len(state.OpenTabs) > 0 {
-			a.Sessions = state.OpenTabs
+			for _, session := range state.OpenTabs {
+				if session.Desktop != domain.DesktopProxmox {
+					a.Sessions = append(a.Sessions, session)
+				}
+			}
 			a.splitTrees = state.Layouts
 			if a.splitTrees == nil {
 				a.splitTrees = make(map[string]*domain.Pane)
@@ -1402,7 +1447,9 @@ func (a *App) AttachStore(s *store.Store) error {
 					session.RootID = ""
 				}
 			}
-			a.Active = a.Sessions[0].ID
+			if len(a.Sessions) != 0 {
+				a.Active = a.Sessions[0].ID
+			}
 			for _, session := range a.Sessions {
 				if session.RootID == "" {
 					a.Active = session.ID
@@ -1428,6 +1475,7 @@ func (a *App) AttachStore(s *store.Store) error {
 			for _, host := range a.Hosts {
 				if host.ID == session.HostID {
 					a.Sessions[i].Local = host.Protocol == domain.ProtocolLocal
+					a.Sessions[i].Desktop = ""
 					a.startHostSession(session.ID, host)
 					found = true
 					break
@@ -1502,6 +1550,12 @@ func (a *App) persist() error {
 	if a.store == nil {
 		return nil
 	}
+	var tabs []domain.Session
+	for _, session := range a.Sessions {
+		if session.Desktop != domain.DesktopProxmox {
+			tabs = append(tabs, session)
+		}
+	}
 	err := a.store.Save(store.State{
 		Section:       string(a.Section),
 		Selected:      a.Selected,
@@ -1511,7 +1565,7 @@ func (a *App) persist() error {
 		Snippets:      a.Snippets,
 		Known:         a.Known,
 		Ports:         a.Ports,
-		OpenTabs:      append([]domain.Session(nil), a.Sessions...),
+		OpenTabs:      tabs,
 		Layouts:       a.terminalLayouts(),
 		PersistentSSH: a.persistentSSH.records,
 	})
@@ -1561,6 +1615,7 @@ func (a *App) View(c *ui.Context) {
 	}()
 	language := domain.NormalizeLanguage(a.Settings.Language)
 	a.language.Store(&language)
+	a.releaseInactiveDesktopInput()
 	if a.mobile != nil {
 		a.mobileView(c)
 		a.sshConfigImportView(c)

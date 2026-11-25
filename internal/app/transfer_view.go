@@ -8,7 +8,7 @@ import (
 	"netdog/internal/domain"
 )
 
-func (a *App) fileManagerTransfersButton(c *ui.Context, pane *fileManagerPane) {
+func (a *App) fileManagerTransfersButton(c *ui.Context, pane *fileManagerPane, height float32) {
 	if pane.transferRoute == "" {
 		return
 	}
@@ -16,7 +16,7 @@ func (a *App) fileManagerTransfersButton(c *ui.Context, pane *fileManagerPane) {
 	if pane.transfersOpen {
 		label = "Back to files"
 	}
-	if ui.Button(c, a.T(label)).Shrink(0).Height(36).Clicked() {
+	if ui.Button(c, a.T(label)).PaddingX(fileManagerToolbarPadding).Shrink(0).Height(height).Clicked() {
 		pane.transfersOpen = !pane.transfersOpen
 		if pane.transfersOpen && pane.previewOpen {
 			pane.setPreviewOpen(false)

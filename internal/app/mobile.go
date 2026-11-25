@@ -96,6 +96,12 @@ func (a *App) mobileView(c *ui.Context) {
 	_, right, _, left := c.SafeArea()
 	wide := a.mobile.apple && width-left-right >= 740
 	a.mobileKeyboardShortcuts(c)
+	if a.desktopImmersive() {
+		if session, ok := a.session(a.Active); ok {
+			a.remoteDesktopView(c, session)
+			return
+		}
+	}
 	// MyGo already pads the root for system bars and the software keyboard.
 	ui.Column(c).Fill().Children(func() {
 		switch {
@@ -235,7 +241,7 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
 				count := 0
 				for _, host := range a.VisibleHosts() {
-					if host.Protocol != domain.ProtocolSSH {
+					if host.Protocol != domain.ProtocolSSH && !host.Protocol.IsRemoteDesktop() {
 						continue
 					}
 					count++
@@ -250,27 +256,33 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 								hostIconBadge(c, icon)
 								ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 									ui.Text(c, host.Label).Bold().SingleLine()
-									ui.Text(c, host.Hostname).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
+									address := host.Hostname
+									if host.Protocol.IsRemoteDesktop() {
+										address = strings.ToUpper(string(host.Protocol)) + " · " + host.Address()
+									}
+									ui.Text(c, address).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
 								})
 							})
 						}).Clicked() {
 							a.openMobileSSHHost(host, false)
 						}
 						ui.PopoverMenuButton(c, "…", func(m *ui.Menu) {
-							if m.Item(a.T("Open persistent SSH session")).Chosen() {
-								a.openMobileSSHHost(host, true)
-							}
-							if m.Item(a.T("Run persistent task")).Chosen() {
-								a.beginPersistentTask(host)
-							}
-							if m.Item(a.T("Find persistent sessions")).Chosen() {
-								a.findRemotePersistentSSH(host)
-							}
-							if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
-								a.openProxmoxHost(host)
-							}
-							if m.Item(a.T("Redetect host system")).Chosen() {
-								a.redetectHostOS(host)
+							if host.Protocol == domain.ProtocolSSH {
+								if m.Item(a.T("Open persistent SSH session")).Chosen() {
+									a.openMobileSSHHost(host, true)
+								}
+								if m.Item(a.T("Run persistent task")).Chosen() {
+									a.beginPersistentTask(host)
+								}
+								if m.Item(a.T("Find persistent sessions")).Chosen() {
+									a.findRemotePersistentSSH(host)
+								}
+								if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
+									a.openProxmoxHost(host)
+								}
+								if m.Item(a.T("Redetect host system")).Chosen() {
+									a.redetectHostOS(host)
+								}
 							}
 							if m.Item(a.T("Edit")).Chosen() {
 								a.EditHost(host.ID)
@@ -279,7 +291,7 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 					})
 				}
 				if count == 0 {
-					ui.Text(c, a.T("No SSH hosts to show.")).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T("No hosts found")).TextColor(c.Theme().TextMuted)
 				}
 			})
 		})
@@ -332,6 +344,10 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 			return
 		}
 		if _, exists := a.session(session.ID); !exists {
+			return
+		}
+		if session.Desktop != "" && a.remoteDesktops[session.ID] != nil {
+			a.remoteDesktopView(c, session)
 			return
 		}
 		a.sshReconnectStatus(c, session)

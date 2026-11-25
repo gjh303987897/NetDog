@@ -11,6 +11,16 @@ var (
 	ErrJumpHostProtocol = errors.New("Jump host connections must use SSH.")
 )
 
+// SSHJumpRoute resolves only the SSH hops for a non-SSH connection.
+func SSHJumpRoute(id string, hosts []Host) ([]Host, error) {
+	for _, host := range hosts {
+		if host.ID == id {
+			return SSHRoute(host, hosts)
+		}
+	}
+	return nil, ErrJumpHostMissing
+}
+
 // SSHRoute resolves a saved-host chain, ordered from the outermost jump to the
 // target. The supplied target overrides its saved version when editing a host.
 // Missing references are errors: a broken route must never fall back to direct.

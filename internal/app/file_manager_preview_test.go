@@ -46,6 +46,94 @@ func writeFilePreviewImage(t *testing.T, file string) {
 	}
 }
 
+func TestFilePreviewImageGestures(t *testing.T) {
+	const side = 240
+	top := color.RGBA{R: 231, A: 255}
+	bottom := color.RGBA{B: 231, A: 255}
+	img := image.NewRGBA(image.Rect(0, 0, side, side))
+	for y := range side {
+		pixel := top
+		if y >= side/2 {
+			pixel = bottom
+		}
+		for x := range side {
+			img.SetRGBA(x, y, pixel)
+		}
+	}
+	a := New()
+	var pane filePreviewPanel
+	preview := &filemanager.Preview{
+		Kind: filemanager.PreviewImage, Name: "photo.png", Path: "/photo.png",
+		Image: img, Format: "png", Width: side, Height: side,
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.filePreviewView(c, ui.Column(c).Fill(), &pane, preview, filePreviewActions{})
+	}, 480, 400)
+	tt.Frame()
+	imageArea, ok := tt.Find(a.T("Image preview of %s", "photo.png"))
+	if !ok || imageArea.W < imageArea.H || imageArea.H <= 0 {
+		t.Fatalf("image preview did not fill its viewport: %+v", imageArea)
+	}
+	x, y := imageArea.X+imageArea.W/2, imageArea.Y+imageArea.H/4
+	boundary := imageArea.Y + imageArea.H*0.53
+	pixel := func(want color.RGBA) {
+		t.Helper()
+		frame := tt.Image()
+		if got := color.RGBAModel.Convert(frame.At(int(x), int(boundary))); got != want {
+			t.Fatalf("expected %v at the preview's color boundary, got %v", want, got)
+		}
+	}
+	pixel(bottom)
+	tt.Wheel(x, y, 0, -48)
+	pixel(top) // The image grew around the pointer, moving the color boundary down.
+	tt.Wheel(x, y, 0, 48)
+	pixel(bottom)
+
+	doubleClick := func() {
+		tt.Advance(time.Second)
+		tt.ClickAt(x, y)
+		tt.ClickAt(x, y)
+	}
+	doubleClick()
+	pixel(top)
+	tt.Press(x, y)
+	tt.Move(x, imageArea.Y-16)
+	tt.Release(x, imageArea.Y-16)
+	pixel(bottom)
+	if fit, ok := tt.Access(a.T("Fit to window")); !ok || fit.Disabled {
+		t.Fatal("dragging ended the zoom instead of moving the enlarged image")
+	}
+	doubleClick()
+	pixel(bottom)
+	if fit, ok := tt.Access(a.T("Fit to window")); !ok || !fit.Disabled {
+		t.Fatal("the second double click did not fit the image to its viewport")
+	}
+
+	tt.Pinch(x, y, 2)
+	pixel(top)
+	if err := tt.Click(a.T("Fit to window")); err != nil {
+		t.Fatal(err)
+	}
+	pixel(bottom)
+	for _, label := range []string{"Zoom in", "Zoom out"} {
+		if err := tt.Click(a.T(label)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fit, ok := tt.Access(a.T("Fit to window")); !ok || !fit.Disabled {
+		t.Fatal("the zoom buttons did not return the image to fit")
+	}
+	tt.Wheel(x, y, 0, -48)
+	next := *preview
+	next.Path, next.Name = "/other.png", "other.png"
+	preview = &next
+	tt.Frame()
+	if fit, ok := tt.Access(a.T("Fit to window")); !ok || !fit.Disabled {
+		t.Fatal("the next image inherited zoom from the previous file")
+	}
+	pixel(bottom)
+}
+
 func waitFilePreview(t *testing.T, tt *ui.Tester, pane *fileManagerPane, kind filemanager.PreviewKind) *filemanager.Preview {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

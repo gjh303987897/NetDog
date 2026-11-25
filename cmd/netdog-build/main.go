@@ -15,7 +15,7 @@ func main() {
 	flag.StringVar(&opts.Root, "root", ".", "project root")
 	flag.StringVar(&opts.Out, "out", "dist/cross", "output directory (a version subdirectory is created)")
 	flag.StringVar(&opts.Version, "version", "", "package version, defaults to mygo.json; does not edit the source")
-	flag.StringVar(&opts.Targets, "targets", release.DefaultTargets, "comma-separated GOOS/GOARCH targets (amd64=x86_64, arm64=ARM64)")
+	flag.StringVar(&opts.Targets, "targets", release.DefaultTargets(), "comma-separated GOOS/GOARCH targets (amd64=x86_64, arm64=ARM64)")
 	flag.StringVar(&opts.LinuxFormats, "linux-formats", "appimage,flatpak", "comma-separated Linux formats: appimage,flatpak")
 	flag.StringVar(&opts.AppImageTool, "appimagetool", "appimagetool", "path to the host's appimagetool executable or AppImage")
 	flag.StringVar(&opts.AppImageRuntimeDir, "appimage-runtime-dir", "", "optional directory containing runtime-x86_64 and runtime-aarch64 for offline AppImage packaging")

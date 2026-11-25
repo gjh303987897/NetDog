@@ -37,6 +37,12 @@ func (a *App) shell(c *ui.Context) {
 	a.syncWindowButtonsTheme(dark)
 
 	ui.Column(c).Fill().Children(func() {
+		if a.desktopImmersive() {
+			if session, ok := a.session(a.Active); ok {
+				a.remoteDesktopView(c, session)
+				return
+			}
+		}
 		a.integratedHeader(c, colors)
 		a.workspace(c, colors)
 	})
@@ -914,7 +920,7 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 			if ui.Button(c, a.T("Cancel")).Clicked() {
 				a.CancelHostEditor()
 			}
-			if a.mobile == nil && ui.Button(c, a.T("Test connection")).
+			if (a.mobile == nil || a.hostDraft.Protocol.IsRemoteDesktop()) && ui.Button(c, a.T("Test connection")).
 				Disabled(editor.importing || a.hostTesting || a.hostDraft.Hostname == "" || a.hostDraft.Protocol == domain.ProtocolLocal).Clicked() {
 				a.TestHostDraft()
 			}
@@ -935,7 +941,13 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
 				a.field(c, "Label", &a.hostDraft.Label, "Production gateway")
 				a.field(c, "Hostname", &a.hostDraft.Hostname, "server.example.net")
-				a.field(c, "Username", &a.hostDraft.Username, "root")
+				if a.hostDraft.Protocol != domain.ProtocolVNC {
+					placeholder := "root"
+					if a.hostDraft.Protocol == domain.ProtocolRDP {
+						placeholder = ""
+					}
+					a.field(c, "Username", &a.hostDraft.Username, placeholder)
+				}
 				ui.Row(c).Gap(12).Children(func() {
 					portWidth := float32(150)
 					if a.mobile != nil {
@@ -955,26 +967,21 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 					})
 				})
 				ui.Row(c).FillWidth().AlignItems(ui.End).Gap(12).Children(func() {
-					if a.mobile == nil {
-						ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-							ui.Text(c, a.T("Protocol")).FontSize(12).TextColor(c.Theme().TextMuted)
-							protocol := string(a.hostDraft.Protocol)
-							if a.selectValue(c, &protocol, []string{"ssh", "local", "telnet", "serial", "mosh", "et"},
-								[]string{"SSH", "Local terminal", "Telnet", "Serial", "Mosh", "ET"}, "Protocol").FillWidth().MinWidth(0).Changed() {
-								if protocol != "ssh" {
-									a.hostDraft.JumpHostID = ""
-								}
-								if protocol == "telnet" && a.hostDraft.Port == 22 {
-									a.hostDraft.Port = 23
-								}
-							}
-							a.hostDraft.Protocol = domain.Protocol(protocol)
-						})
-					}
+					a.hostProtocolSelector(c)
 					a.hostIconSelector(c)
 				})
-				if a.hostDraft.Protocol == domain.ProtocolSSH {
+				if a.hostDraft.Protocol == domain.ProtocolSSH || a.hostDraft.Protocol == domain.ProtocolVNC {
 					a.jumpHostSelector(c)
+				}
+				if a.hostDraft.Protocol == domain.ProtocolRDP {
+					a.field(c, "Windows domain", &a.hostDraft.RDPDomain, "")
+					a.field(c, "Server certificate SHA-256", &a.hostDraft.RDPCertificate, "")
+					ui.Text(c, a.T("For a self-signed RDP certificate, enter the fingerprint obtained from the server administrator.")).
+						FontSize(11).TextColor(c.Theme().TextMuted)
+				}
+				if a.hostDraft.Protocol == domain.ProtocolVNC && a.hostDraft.JumpHostID == "" {
+					ui.Text(c, a.T("Direct VNC is unencrypted. Choose an SSH jump host for an encrypted route.")).
+						FontSize(11).TextColor(c.Theme().TextMuted)
 				}
 				if a.hostDraft.Protocol == domain.ProtocolET {
 					ui.Column(c).Width(150).Children(func() {
@@ -1019,12 +1026,16 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 						})
 					})
 				}
-				a.hostIdentitySelector(c)
+				if !a.hostDraft.Protocol.IsRemoteDesktop() {
+					a.hostIdentitySelector(c)
+				}
 				ui.Column(c).Children(func() {
 					ui.Text(c, a.T("Password")).FontSize(12).TextColor(c.Theme().TextMuted)
 					ui.TextInput(c, &a.hostDraft.Password).Label(a.T("Password")).Password()
 				})
-				a.hostPrivateKeyFields(c)
+				if !a.hostDraft.Protocol.IsRemoteDesktop() {
+					a.hostPrivateKeyFields(c)
+				}
 				if a.hostDraft.Protocol == domain.ProtocolSSH || a.hostDraft.Protocol == domain.ProtocolLocal {
 					a.terminalHostLogSettings(c)
 				}
@@ -1042,6 +1053,43 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 				}
 			})
 		})
+	})
+}
+
+func (a *App) hostProtocolSelector(c *ui.Context) {
+	ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+		ui.Text(c, a.T("Protocol")).FontSize(12).TextColor(c.Theme().TextMuted)
+		values := []string{"ssh", "vnc", "rdp"}
+		labels := []string{"SSH", "VNC", "RDP"}
+		if a.mobile == nil {
+			values = append(values, "local", "telnet", "serial", "mosh", "et")
+			labels = append(labels, "Local terminal", "Telnet", "Serial", "Mosh", "ET")
+		}
+		previous := a.hostDraft.Protocol
+		value := string(previous)
+		if !a.selectValue(c, &value, values, labels, "Protocol").FillWidth().MinWidth(0).Changed() {
+			return
+		}
+		next := domain.Protocol(value)
+		a.hostDraft.Protocol = next
+		a.hostTestStatus = i18n.Message{}
+		if next != domain.ProtocolSSH && next != domain.ProtocolVNC {
+			a.hostDraft.JumpHostID = ""
+		}
+		// Carry the default across protocols without overriding a custom port.
+		defaultPort := func(protocol domain.Protocol) int {
+			switch protocol {
+			case domain.ProtocolSSH:
+				return 22
+			case domain.ProtocolTelnet:
+				return 23
+			default:
+				return protocol.DesktopPort()
+			}
+		}
+		if a.hostDraft.Port == 0 || a.hostDraft.Port == defaultPort(previous) {
+			a.hostDraft.Port = defaultPort(next)
+		}
 	})
 }
 
@@ -1102,6 +1150,8 @@ func (a *App) sessionTabs(c *ui.Context) {
 						icon := iconHosts
 						if session.Local {
 							icon = iconTerminal
+						} else if session.Desktop != "" {
+							icon = iconDesktop
 						}
 						ui.Box(c).Size(18, 18).Shrink(0).Radius(4).Center().
 							Background(c.Theme().Selection).Children(func() {
@@ -1119,13 +1169,15 @@ func (a *App) sessionTabs(c *ui.Context) {
 				tab.ContextMenu(func(m *ui.Menu) {
 					target := a.tabPaneTarget(session.ID)
 					owner := a.paneOwner(target)
-					a.monitorMenu(m, owner)
-					a.fileManagerMenu(m, owner)
-					m.Separator()
-					a.splitMenu(m, target)
-					a.terminalHighlightMenu(m, owner)
-					a.terminalPluginMenu(m, owner)
-					m.Separator()
+					if session.Desktop == "" {
+						a.monitorMenu(m, owner)
+						a.fileManagerMenu(m, owner)
+						m.Separator()
+						a.splitMenu(m, target)
+						a.terminalHighlightMenu(m, owner)
+						a.terminalPluginMenu(m, owner)
+						m.Separator()
+					}
 					if m.Item(a.T("Rename tab…")).ID("rename-tab").Chosen() {
 						a.tabRename = &tabRenameDialog{id: session.ID, name: title}
 					}
@@ -1206,6 +1258,10 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 	session, ok := a.session(id)
 	if !ok {
 		a.emptyWorkSurface(c, colors)
+		return
+	}
+	if session.Desktop != "" && a.remoteDesktops[id] != nil {
+		a.remoteDesktopView(c, session)
 		return
 	}
 	surface := ui.Column(c).Fill().Background(colors.Panel)

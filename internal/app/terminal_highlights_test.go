@@ -235,6 +235,19 @@ func TestTerminalHintsSSH(t *testing.T) {
 			if !hasHintsAction() || !tester.HasText("WARN after enabling") || !tester.HasText("Exit code 5") {
 				t.Fatalf("enhanced rendering did not return to the live session: %v", tester.Texts())
 			}
+
+			// Some remote shells mark the prompt and input boundary without
+			// reporting when a command starts. The input echo is not a log.
+			writeOutput("\x1b]633;A\aWARN in prompt\r\nremote# \x1b]633;B\a", func() bool {
+				return highlight.output.State().AtPrompt
+			})
+			writeOutput("printf 'WARN example\\n'\r\nWARN example\r\n", func() bool {
+				state := highlight.output.State()
+				return len(state.Logs) == 2 && state.Logs[1].Line == "WARN example"
+			})
+			if !tester.HasText("WARN example") {
+				t.Fatal("the newest plain log was not highlighted below the terminal")
+			}
 		})
 	}
 }

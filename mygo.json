@@ -12,7 +12,7 @@
   "ios": {
     "minimumSystemVersion": "17.0",
     "infoPlist": {
-      "NSLocalNetworkUsageDescription": "NetDog connects to the SSH hosts, databases, and Proxmox servers you select on your local network."
+      "NSLocalNetworkUsageDescription": "NetDog connects to the SSH hosts, remote desktops, databases, and Proxmox servers you select on your local network."
     }
   },
   "linux": {

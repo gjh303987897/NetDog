@@ -17,6 +17,8 @@ import (
 	"testing"
 )
 
+const allDesktopTargets = "windows/amd64,windows/arm64,darwin/amd64,darwin/arm64,linux/amd64,linux/arm64"
+
 func fixture(t *testing.T) (Options, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -36,7 +38,7 @@ func fixture(t *testing.T) (Options, string) {
 			t.Fatal(err)
 		}
 	}
-	return Options{Root: root, Out: "dist/cross", Targets: DefaultTargets, LinuxFormats: "appimage,flatpak",
+	return Options{Root: root, Out: "dist/cross", Targets: allDesktopTargets, LinuxFormats: "appimage,flatpak",
 		AppImageTool: "appimagetool", Flatpak: "flatpak", RuntimeVersion: "25.08"}, root
 }
 
@@ -61,7 +63,7 @@ func TestPlanAndDryRun(t *testing.T) {
 			t.Errorf("accepted invalid targets %q", invalid)
 		}
 	}
-	opts.Targets = DefaultTargets
+	opts.Targets = allDesktopTargets
 	for _, invalid := range []string{"../escape", "1.2.3/../../escape", "invalid"} {
 		opts.Version = invalid
 		if _, err := plan(opts, io.Discard); err == nil {

@@ -1,7 +1,9 @@
 package app
 
 import (
+	"math"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -16,6 +18,9 @@ type filePreviewPanel struct {
 	previewPDF    applepreview.DocumentView
 	markdown      markdown.Options
 	previewUI     filePreviewState
+	imageViewport ui.Handle
+	imageState    filePreviewImageState
+	pdfWheel      filePreviewPDFWheel
 }
 
 type filePreviewActions struct {
@@ -24,12 +29,13 @@ type filePreviewActions struct {
 	setLogTail                func(bool)
 }
 
-func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane) {
+func (a *App) fileManagerPreviewView(c *ui.Context, pane *fileManagerPane, cancel func()) {
 	// The file-manager body owns the viewport. Intrinsic table column widths
 	// scroll inside it instead of widening the terminal workspace.
 	surface := ui.Column(c.Key("file-manager-preview")).Absolute().Left(0).Right(0).Top(0).Bottom(0)
 	a.filePreviewView(c, surface, &pane.filePreviewPanel, pane.session.CurrentPreview(), filePreviewActions{
 		refresh:    pane.session.Refresh,
+		cancel:     cancel,
 		showPage:   pane.session.ShowPDFPage,
 		setLogTail: pane.session.SetLogPreviewTail,
 	})
@@ -39,6 +45,8 @@ func (a *App) filePreviewView(c *ui.Context, surface ui.Element, pane *filePrevi
 	if preview != pane.preview {
 		pane.closePreviewPDF()
 		pane.preview, pane.previewBitmap = preview, nil
+		pane.imageState = filePreviewImageState{zoom: 1}
+		pane.pdfWheel = filePreviewPDFWheel{}
 		pane.markdown.WrapCode = true
 		pane.previewUI.load(preview)
 		if preview != nil && preview.Image != nil {
@@ -75,6 +83,9 @@ func (a *App) filePreviewView(c *ui.Context, surface ui.Element, pane *filePrevi
 				if preview.Kind == filemanager.PreviewImage {
 					ui.Text(c, a.T("%s image · %d × %d pixels", strings.ToUpper(preview.Format), preview.Width, preview.Height)).
 						FontSize(11).TextColor(c.Theme().TextMuted)
+					if pane.previewBitmap != nil {
+						a.filePreviewImageControls(c, pane)
+					}
 				}
 				if preview.Kind == filemanager.PreviewArchive {
 					ui.Text(c, a.T("%s archive · %d entries shown", strings.ToUpper(preview.Format), len(preview.Archive))).
@@ -100,17 +111,17 @@ func (a *App) filePreviewView(c *ui.Context, surface ui.Element, pane *filePrevi
 		case preview.Kind == filemanager.PreviewLoading || (preview.Kind == filemanager.PreviewPDF && pane.previewPDF == nil && pane.previewBitmap == nil && preview.Message == ""):
 			ui.Column(c).Grow(1).FillWidth().Padding(16).Center().Gap(12).Children(func() {
 				a.filePreviewLoading(c, preview)
-				if actions.cancel != nil && ui.Button(c, a.T("Cancel")).Clicked() {
+				if actions.cancel != nil && ui.Button(c, a.T("Cancel")).MinHeight(44).Clicked() {
 					actions.cancel()
 				}
 			})
 		case preview.Kind == filemanager.PreviewImage && pane.previewBitmap != nil:
-			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Padding(12).Children(func() {
-				ui.Image(c, pane.previewBitmap).Fill().MinWidth(0).MinHeight(0).Fit(ui.Contain).
-					Label(a.T("Image preview of %s", preview.Name))
-			})
+			a.filePreviewImageView(c, pane, preview)
 		case preview.Kind == filemanager.PreviewPDF && pane.previewBitmap != nil:
-			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Padding(12).Children(func() {
+			ui.Box(c.Key("file-preview-pdf-page")).Grow(1).FillWidth().MinHeight(0).Padding(12).
+				HandleInput(func(event ui.InputEvent) bool {
+					return a.handleFilePreviewPDFScroll(pane, preview, actions.showPage, event)
+				}).Children(func() {
 				ui.Image(c, pane.previewBitmap).Fill().MinWidth(0).MinHeight(0).Fit(ui.Contain).
 					Label(a.T("Page %d of %d", preview.PDFPage+1, preview.PDFPageCount))
 			})
@@ -193,7 +204,49 @@ func (pane *filePreviewPanel) closePreviewPDF() {
 
 func (pane *filePreviewPanel) resetPreview() {
 	pane.closePreviewPDF()
-	*pane = filePreviewPanel{}
+	*pane = filePreviewPanel{imageViewport: pane.imageViewport}
+}
+
+type filePreviewPDFWheel struct {
+	delta     float32
+	last      time.Time
+	requested bool
+}
+
+func (a *App) handleFilePreviewPDFScroll(pane *filePreviewPanel, preview *filemanager.Preview, showPage func(*filemanager.Preview, int), event ui.InputEvent) bool {
+	if event.Kind != ui.InputScroll || event.DY == 0 || math.Abs(float64(event.DX)) > math.Abs(float64(event.DY)) {
+		return false
+	}
+	if event.Momentum {
+		return true
+	}
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	wheel := &pane.pdfWheel
+	if pane.preview != preview || wheel.requested {
+		return true
+	}
+	if event.Precise {
+		// Touchpads send several small deltas for a single turn.
+		if event.Time.Sub(wheel.last) > 250*time.Millisecond || (wheel.delta < 0) != (event.DY < 0) {
+			wheel.delta = 0
+		}
+		wheel.last = event.Time
+		wheel.delta += event.DY
+		if math.Abs(float64(wheel.delta)) < 48 {
+			return true
+		}
+	}
+	wheel.delta = 0
+	page := preview.PDFPage + 1
+	if event.DY < 0 {
+		page = preview.PDFPage - 1
+	}
+	if page >= 0 && page < preview.PDFPageCount {
+		wheel.requested = true
+		showPage(preview, page)
+	}
+	return true
 }
 
 func (a *App) filePreviewPDFControls(c *ui.Context, preview *filemanager.Preview, showPage func(*filemanager.Preview, int)) {

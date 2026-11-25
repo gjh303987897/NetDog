@@ -24,6 +24,7 @@ Android、iOS 和 iPadOS 支持、WASM 沙箱插件、原生文件管理器和�
 - 原生窗口、菜单、托盘、深链、Vault 导航和主机搜索
 - Ghostty 本地终端标签页、标题更新和关闭时释放资源
 - SSH PTY，支持密码、私钥和 SSH Agent 认证
+- [原生 VNC、RDP 和 Proxmox QEMU 控制台](docs/features/remote-desktop.md)
 - Telnet、可配置串口，以及使用系统客户端的 Mosh/ET
 - 水平/垂直分屏，拖拽和键盘调整比例，保存与恢复布局，关闭时折叠
 - 原生 SFTP 浏览、文件预览、上传/下载和覆盖确认
@@ -94,8 +95,8 @@ GitHub Actions 工作流已移除，检查与打包在本地执行。
 更新私钥 `mygo-update.key` 不得入库，发布环境使用 `MYGO_UPDATER_PRIVATE_KEY`。
 平台签名和发布检查见 [release-signing.md](docs/features/release-signing.md)。
 
-在 Linux 本地一次交叉编译 Windows/macOS 的 x86_64、ARM64 包，以及两种架构的
-Linux AppImage、Flatpak：
+本地打包命令按构建主机选择目标。Linux 主机生成 x86_64 和 ARM64 的 Windows ZIP、
+Linux AppImage 和 Flatpak。macOS 主机生成两种架构的 Windows ZIP 和 macOS 应用包。
 
 ```sh
 go run ./cmd/netdog-build

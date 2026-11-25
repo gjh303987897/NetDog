@@ -62,7 +62,11 @@ func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, comp
 		}
 		box.Role(ui.RoleGroup).Label(a.T(label))
 	} else if session, ok := a.session(id); ok {
-		box.Role(ui.RoleGroup).Label(a.T("Terminal pane %s", session.Title))
+		label := "Terminal pane %s"
+		if session.Desktop != "" {
+			label = "Remote desktop %s"
+		}
+		box.Role(ui.RoleGroup).Label(a.T(label, session.Title))
 	}
 	motion := ui.ElementTransition{
 		Position: true, Size: true, Animation: &workspacePaneAnimation,

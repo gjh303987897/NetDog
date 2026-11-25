@@ -315,6 +315,9 @@ func (a *App) proxmoxResourceView(c *ui.Context, session *proxmoxSession, resour
 					if host, ok := a.savedSSHHost(linked); ok {
 						a.proxmoxSSHButtons(c, host)
 					}
+					if resource.Type == "qemu" && ui.Button(c, a.T("Open native console")).Height(44).Clicked() {
+						a.openPVEConsole(session.config, resource)
+					}
 					if ui.Button(c, a.T("Open console in browser")).Height(44).Clicked() {
 						link, err := proxmox.ConsoleURL(session.config.Endpoint, resource)
 						if err != nil {

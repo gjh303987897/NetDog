@@ -34,6 +34,7 @@ sandboxed WASM plugin system, and native file and database workspaces.
 - native window, menus, vault navigation and host search
 - local terminal tabs with Ghostty, title updates and clean shutdown
 - SSH PTY sessions with password, private key or SSH agent authentication
+- native [VNC, RDP and Proxmox QEMU consoles](docs/features/remote-desktop.md)
 - Telnet sessions, configurable serial devices, Mosh and ET
 - native split panes with drag/keyboard resizing, saved proportions and close/collapse
 - native SFTP directory browsing and file preview
@@ -122,8 +123,9 @@ calling `mygo build`. It accepts MyGo options, for example
 Checks and releases run locally. Release builds can be configured to publish
 signed update manifests. See the [release signing guide](docs/features/release-signing.md).
 
-Cross-compile local Windows/macOS packages for x86_64 and ARM64, plus Linux
-AppImage and Flatpak packages for both architectures, from a Linux host:
+Use the local packager to build the desktop targets supported by your host.
+Linux builds Windows ZIPs, AppImages and Flatpaks for x86_64 and ARM64.
+macOS builds Windows ZIPs and macOS app bundles for both architectures.
 
 ```sh
 go run ./cmd/netdog-build

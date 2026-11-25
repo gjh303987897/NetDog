@@ -34,11 +34,6 @@ func (a *App) sshRoute(host domain.Host) ([]domain.Host, error) {
 }
 
 func (a *App) validateHostRoute(host domain.Host) error {
-	if host.Protocol == domain.ProtocolSSH || host.JumpHostID != "" {
-		if _, err := domain.SSHRoute(host, a.Hosts); err != nil {
-			return err
-		}
-	}
 	// Editing a jump host must not break the protocol/route of its dependents.
 	hosts := append([]domain.Host(nil), a.Hosts...)
 	for i := range hosts {
@@ -46,12 +41,27 @@ func (a *App) validateHostRoute(host domain.Host) error {
 			hosts[i] = host
 		}
 	}
+	if err := connectionRouteError(host, hosts); err != nil {
+		return err
+	}
 	for _, dependent := range hosts {
 		if dependent.JumpHostID == host.ID && host.ID != "" {
-			if _, err := domain.SSHRoute(dependent, hosts); err != nil {
+			if err := connectionRouteError(dependent, hosts); err != nil {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func connectionRouteError(host domain.Host, hosts []domain.Host) error {
+	if host.Protocol == domain.ProtocolVNC && host.JumpHostID != "" {
+		_, err := domain.SSHJumpRoute(host.JumpHostID, hosts)
+		return err
+	}
+	if host.Protocol == domain.ProtocolSSH || host.JumpHostID != "" {
+		_, err := domain.SSHRoute(host, hosts)
+		return err
 	}
 	return nil
 }

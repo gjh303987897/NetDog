@@ -20,14 +20,14 @@ func (a *App) mobileFilesView(c *ui.Context, id string) bool {
 		pane.session.Refresh()
 	}
 	ui.Column(c.Key("mobile-files-" + id)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
-		ui.Row(c).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Wrap().Padding(6, 12).Gap(6).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 			label := "Back to terminal"
 			if pane.previewOpen || pane.transfersOpen {
 				label = "Back to files"
 			}
 			if ui.Button(c, a.T(label)).Height(44).Clicked() {
 				if pane.previewOpen {
-					pane.setPreviewOpen(false)
+					a.setFileManagerPreview(id, pane, false)
 				} else if pane.transfersOpen {
 					pane.transfersOpen = false
 				} else {
@@ -35,13 +35,14 @@ func (a *App) mobileFilesView(c *ui.Context, id string) bool {
 				}
 			}
 			if !pane.previewOpen && !pane.transfersOpen {
-				ui.Spacer(c)
-				a.fileManagerTransfersButton(c, pane)
-				a.fileManagerPreviewButton(c, id)
+				ui.Row(c.Key("file-manager-toolbar")).Wrap().MinWidth(0).MaxWidthPercent(100).
+					Gap(6).Shrink(0).Children(func() { a.fileManagerToolbar(c, id, pane, 44, true) })
 			}
 		})
 		if pane.previewOpen {
-			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Children(func() { a.fileManagerPreviewView(c, pane) })
+			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+				a.fileManagerPreviewView(c, pane, func() { a.setFileManagerPreview(id, pane, false) })
+			})
 			return
 		}
 		if pane.transfersOpen {

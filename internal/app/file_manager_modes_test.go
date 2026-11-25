@@ -92,9 +92,18 @@ func TestFileManagerModesPreserveDirectoryAndSelection(t *testing.T) {
 			if !mobile {
 				click("Terminal mode")
 				click("Graphical mode")
-				click("Open")
-			} else {
-				click("documents")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Open"); ok {
+				t.Fatal("graphical mode still shows an Open button")
+			}
+			actions, actionsOK := tt.Find("File actions")
+			preview, previewOK := tt.Find("Show preview")
+			if !actionsOK || !previewOK || actions.X+actions.W > preview.X || actions.Y != preview.Y {
+				t.Fatalf("file actions and preview are not on the same toolbar: %+v and %+v", actions, preview)
+			}
+			click("documents")
+			if !mobile {
+				tt.Key(0, ui.KeyEnter)
 			}
 			wait(func(s filemanager.State) bool { return s.Path == folder })
 			click("Select readme.md")

@@ -136,10 +136,12 @@ func (a *App) terminalShortcuts(c *ui.Context, surface ui.Element) {
 	if a.shortcutEdit.Open || a.sshClose != nil || a.sshConfigImport != nil || a.persistentSSH.draft != nil {
 		return
 	}
+	session, _ := a.session(a.Active)
 	bindings := a.shortcuts()
 	for _, definition := range domain.ShortcutDefinitions() {
 		action := definition.Action
-		if action == domain.ShortcutSidebar || action == domain.ShortcutNewTerminal {
+		if action == domain.ShortcutSidebar || action == domain.ShortcutNewTerminal ||
+			session.Desktop != "" && action != domain.ShortcutClosePane {
 			continue
 		}
 		mods, key := shortcutKey(bindings[action])
@@ -150,7 +152,7 @@ func (a *App) terminalShortcuts(c *ui.Context, surface ui.Element) {
 }
 
 func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
-	if _, ok := a.session(a.Active); !ok {
+	if session, ok := a.session(a.Active); !ok || session.Desktop != "" && action != domain.ShortcutClosePane {
 		return
 	}
 	switch action {

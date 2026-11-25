@@ -44,11 +44,15 @@ func TestLocalBashTerminalHints(t *testing.T) {
 	}
 	waitSSHState(t, a, func() bool { return highlight.output.State().AtPrompt })
 	term := a.terminals[id]
-	term.Send([]byte("printf 'ER%s disk check\\n' ROR; (exit 19)\r"))
+	folder := filepath.Join(dir, "文档 #100%")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	term.Send([]byte("cd '" + strings.ReplaceAll(folder, "'", "'\\''") + "' && printf 'ER%s disk check\\n' ROR; (exit 19)\r"))
 	waitSSHState(t, a, func() bool {
 		state := highlight.output.State()
 		return state.AtPrompt && state.Command.HasExitCode && state.Command.ExitCode == 19 &&
-			strings.Contains(term.Text(), "prior-status:19")
+			strings.Contains(term.Text(), "prior-status:19") && term.Dir() == folder
 	})
 	waitSSHState(t, a, func() bool { return len(highlight.output.State().Logs) > 0 })
 	tester.Frame()

@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -14,6 +16,8 @@ import (
 	"netdog/internal/mobileterm"
 	"netdog/internal/theme"
 )
+
+const fileManagerToolbarPadding = 8
 
 type fileManagerPane struct {
 	filePreviewPanel
@@ -52,11 +56,7 @@ func (a *App) openFileManager(id string) {
 		return
 	}
 	session, _ := a.session(id)
-	directory := ""
 	mobile := a.mobile != nil
-	if !mobile {
-		directory = a.terminals[id].Dir()
-	}
 	// Capture the connected route, including its final target and credentials,
 	// instead of looking up a potentially edited vault host.
 	var route []domain.Host
@@ -85,7 +85,7 @@ func (a *App) openFileManager(id string) {
 	graphical := a.Settings.ResolvedFileManagerMode(mobile) == domain.FileManagerGraphical
 	a.fileManagers[id] = pane
 	options := filemanager.Options{
-		Title: session.Title, Directory: directory, CacheDir: cache, Translate: a.T,
+		Title: session.Title, Directory: a.fileManagerDirectory(session), CacheDir: cache, Translate: a.T,
 		NativePreview: true, Graphical: graphical, PreviewDisabled: true, OnChange: a.refresh,
 		Connect: func(context.Context) (*filemanager.FS, error) {
 			return filemanager.Local(), nil
@@ -145,6 +145,24 @@ func (a *App) openFileManager(id string) {
 	}
 	go filemanager.CleanOpenCache(cache, time.Now())
 	a.refresh()
+}
+
+func (a *App) fileManagerDirectory(session domain.Session) string {
+	if !session.Local {
+		if highlight := a.terminalHighlights[session.ID]; highlight != nil {
+			return highlight.output.Dir()
+		}
+		return ""
+	}
+	dir := a.terminals[session.ID].Dir()
+	// MyGo decodes file URLs, leaving the leading slash of /C:/... on Windows.
+	if runtime.GOOS == "windows" && strings.HasPrefix(dir, "/") && filepath.VolumeName(dir[1:]) != "" {
+		dir = dir[1:]
+	}
+	if filepath.IsAbs(dir) && !strings.ContainsRune(dir, 0) {
+		return dir
+	}
+	return localShellDirectory(session.ID)
 }
 
 func (a *App) prepareFileManagerTerminal(id string, pane *fileManagerPane) {
@@ -237,16 +255,22 @@ func (a *App) SetFilePreviewEnabled(enabled bool) error {
 func (pane *fileManagerPane) setPreviewOpen(open bool) {
 	pane.previewOpen = open
 	pane.session.SetPreviewEnabled(open)
-	if !open {
+	if open {
+		pane.transfersOpen = false
+	} else {
 		pane.resetPreview()
 	}
 }
 
-func (a *App) fileManagerPreviewButton(c *ui.Context, id string) {
-	pane := a.fileManagers[id]
-	if pane == nil {
-		return
+func (a *App) setFileManagerPreview(id string, pane *fileManagerPane, open bool) {
+	pane.setPreviewOpen(open)
+	if paneID := a.toolPaneID(id, toolFiles); paneID != "" {
+		a.requestPaneFocus(paneID)
 	}
+	a.refresh()
+}
+
+func (a *App) fileManagerPreviewButton(c *ui.Context, id string, pane *fileManagerPane, height float32) {
 	label := a.T("Show preview")
 	if pane.previewOpen {
 		label = a.T("Hide preview")
@@ -255,13 +279,18 @@ func (a *App) fileManagerPreviewButton(c *ui.Context, id string) {
 	if a.Settings.FilePreviewDisabled {
 		tooltip = a.T("Enable file previews in Settings.")
 	}
-	if ui.Button(c, label).Tooltip(tooltip).Disabled(a.Settings.FilePreviewDisabled).Shrink(0).KeepFocus().Clicked() {
-		pane.setPreviewOpen(!pane.previewOpen)
-		if paneID := a.toolPaneID(id, toolFiles); paneID != "" {
-			a.requestPaneFocus(paneID)
-		}
-		a.refresh()
+	if ui.Button(c, label).Tooltip(tooltip).Disabled(a.Settings.FilePreviewDisabled).
+		PaddingX(fileManagerToolbarPadding).Height(height).Shrink(0).KeepFocus().Clicked() {
+		a.setFileManagerPreview(id, pane, !pane.previewOpen)
 	}
+}
+
+func (a *App) fileManagerToolbar(c *ui.Context, id string, pane *fileManagerPane, height float32, mobile bool) {
+	if !pane.previewOpen && !pane.transfersOpen && a.Settings.ResolvedFileManagerMode(mobile) == domain.FileManagerGraphical {
+		a.fileManagerActionsButton(c, id, pane, height)
+	}
+	a.fileManagerTransfersButton(c, pane, height)
+	a.fileManagerPreviewButton(c, id, pane, height)
 }
 
 func (a *App) tabPaneTarget(id string) string {
@@ -306,16 +335,17 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 	surface.Children(func() {
 		ui.Row(c).FillWidth().Padding(7, 10).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("Files")).Bold().SingleLine().Grow(1).MinWidth(0)
-			if session, ok := a.session(id); ok && session.Local {
-				if entry, found := pane.session.CurrentEntry(); found {
-					if !entry.Mode.IsDir() && isSQLiteDatabaseFile(entry.Name) &&
-						ui.Button(c, a.T("Open in Databases")).Shrink(0).KeepFocus().Clicked() {
-						a.openLocalSQLiteFile(entry.Path)
+			ui.Row(c.Key("file-manager-toolbar")).Wrap().Gap(6).MinWidth(0).Shrink(1).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+				if session, ok := a.session(id); ok && session.Local {
+					if entry, found := pane.session.CurrentEntry(); found {
+						if !entry.Mode.IsDir() && isSQLiteDatabaseFile(entry.Name) &&
+							ui.Button(c, a.T("Open in Databases")).Shrink(0).KeepFocus().Clicked() {
+							a.openLocalSQLiteFile(entry.Path)
+						}
 					}
 				}
-			}
-			a.fileManagerTransfersButton(c, pane)
-			a.fileManagerPreviewButton(c, id)
+				a.fileManagerToolbar(c, id, pane, 36, false)
+			})
 			if ui.ButtonBase(c).Label(a.T("Close file manager")).Tooltip(a.T("Close file manager")).
 				KeepFocus().Size(26, 26).Shrink(0).Radius(5).Children(func() {
 				ui.Icon(c, iconClose).FontSize(12)
@@ -329,10 +359,10 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 			content := ui.Box(c.Key("file-manager-preview-body-" + id)).Grow(1).FillWidth().MinWidth(0).MinHeight(0).
 				Focusable().FocusRing(false).Label(a.T("File preview surface"))
 			a.toolPaneFocus(content, paneID)
-			content.Children(func() { a.fileManagerPreviewView(c, pane) })
+			hide := func() { a.setFileManagerPreview(id, pane, false) }
+			content.Children(func() { a.fileManagerPreviewView(c, pane, hide) })
 			if content.Shortcut(0, ui.KeyEscape) {
-				pane.setPreviewOpen(false)
-				a.requestPaneFocus(paneID)
+				hide()
 			}
 		} else if pane.transfersOpen {
 			a.transferList(c, pane.transferRoute, 0, paneID)

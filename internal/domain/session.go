@@ -27,6 +27,7 @@ type Session struct {
 	ExitCode       *int          `json:"exitCode,omitempty"`
 	Error          string        `json:"error,omitempty"`
 	SSHSessionName string        `json:"sshSessionName,omitempty"`
+	Desktop        Protocol      `json:"desktop,omitempty"`
 }
 
 // NormalizeSession applies safe display defaults.

@@ -32,8 +32,8 @@ func TestMobileSSHWorkspace(t *testing.T) {
 	if err := tt.Click("Add host"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.hostEditor || a.hostDraft.Protocol != domain.ProtocolSSH || tt.HasText("Protocol") {
-		t.Fatal("mobile editor should start with an SSH host and hide the desktop protocol selector")
+	if !a.hostEditor || a.hostDraft.Protocol != domain.ProtocolSSH || !tt.HasText("Protocol") {
+		t.Fatal("mobile editor should default to SSH and allow switching to a remote desktop")
 	}
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)

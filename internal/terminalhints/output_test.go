@@ -70,6 +70,37 @@ func TestTerminalPromptAndReconnect(t *testing.T) {
 	}
 }
 
+func TestTerminalDirectoryReports(t *testing.T) {
+	output := NewOutput()
+	for _, part := range []string{"\x1b]7;file://target/work/", "%E6%96%87%20a%25", "%23\x1b", "\\"} {
+		output.Feed([]byte(part))
+	}
+	if dir := output.Dir(); dir != "/work/文 a%#" {
+		t.Fatalf("decoded directory = %q", dir)
+	}
+	for _, invalid := range []string{
+		"file://target", "file:///wrong%GG", "file:///wrong%00", "file:///wrong#fragment",
+		"relative", "https://elsewhere/work", "file:///" + strings.Repeat("a", maxOSCBytes),
+	} {
+		output.Feed([]byte("\x1b]7;" + invalid + "\a"))
+	}
+	if dir := output.Dir(); dir != "/work/文 a%#" {
+		t.Fatalf("invalid report overwrote the directory: %q", dir)
+	}
+	output.Feed([]byte("\x1b]7;kitty-shell-cwd://target/work/100%\a\x1bc"))
+	if dir := output.Dir(); dir != "/work/100%" {
+		t.Fatalf("terminal reset lost Kitty's directory report: %q", dir)
+	}
+	output.Feed([]byte("\x1b]9;9;\"C:\\Work Files\"\a"))
+	if dir := output.Dir(); dir != `C:\Work Files` {
+		t.Fatalf("Windows directory = %q", dir)
+	}
+	output.Reset()
+	if output.Dir() != "" {
+		t.Fatal("reconnect retained the old shell directory")
+	}
+}
+
 func TestCommandResultsDoNotGuessExitStatus(t *testing.T) {
 	for _, mark := range []string{"D", "D;", "D;nan", "D;0;1", "D;9999999999"} {
 		t.Run(mark, func(t *testing.T) {

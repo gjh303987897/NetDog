@@ -29,6 +29,7 @@ Node.js、npm 和前端构建不属于当前工具链。
 | 主机、密钥、片段、设置和导入 | `internal/domain`、`internal/app`、`internal/store` | Domain/Store/View 测试 |
 | 英文和简体中文、系统语言匹配、即时切换和持久化 | `internal/i18n`、`internal/app/i18n.go`、`main.go` | 资源和格式一致性、配置兼容、原生切换、状态更新及中文快照；见 [国际化说明](i18n.md) |
 | SSH、本地终端、Telnet、Serial | `internal/transport`、`internal/app/app.go` | 本地协议服务器、模拟串口和终端测试 |
+| 原生 VNC、PVE QEMU 控制台、RDP | `internal/transport/{vnc,proxmox,rdp}`、`internal/app/remote_desktop*.go` | 本地画面与输入、SSH 跳板、HTTPS 票据及移动端原生查看器测试；见 [远程桌面](remote-desktop.md) |
 | SSH 跳板机与多级跳转 | `internal/domain/ssh_route.go`、`internal/transport/ssh/route.go`、`internal/app/ssh_route.go` | 路由与存储、原生编辑交互、真实本地 SSH 单/多级握手、SFTP、转发和清理测试；见 [跳板机说明](ssh-jump-hosts.md) |
 | SSH 断线重连与 tmux 会话恢复 | `internal/app/ssh_reconnect.go`、`internal/transport/ssh/terminal.go` | 本地 SSH 断线、跳板重连、等待和次数上限、取消、正常退出、终端输出保留以及 tmux 会话名复用；见 [重连与会话恢复](ssh-reconnect.md) |
 | Mosh、ET | `internal/transport/external` | 命令构造与依赖缺失测试；需系统客户端 |
@@ -95,32 +96,4 @@ go install github.com/egoist/mygo/cmd/mygo@v0.10.0
 go run ./cmd/netdog-maint package
 ```
 
-## 历史工作区验证记录（2026-11-14）
-
-以下保留当时实际运行的命令和结果。其中 npm 包装入口和 GitHub Actions
-工作流现已删除，当前验证请使用上方的 Go 命令；历史结果不代表自动 CI 仍在运行。
-
-- `go test ./...`、`go test -race ./...`、`go vet ./...` 和原生约束检查通过。
-- `npm run build`、`npm run fmt:check`、`git diff --check` 通过。
-- GitHub 工作流通过 actionlint 静态检查；未在本地触发远端发布或 Issue 操作。
-- Linux、macOS、Windows 的 amd64/arm64 六个目标均通过无 WebView 编译。
-- `npm run package -- -platform linux/amd64,linux/arm64` 通过；产物位于 `dist/`。
-- 两种 Linux 架构的更新归档均通过 Ed25519 签名、大小和 SHA-256 校验；
-  二进制构建信息包含 `mygo_nowebview`，并随包携带 `libghostty-vt.so`。
-- DEB 依赖为 GTK 和 Ayatana，不包含 WebKitGTK；RPM/PKGBUILD 也声明托盘依赖。
-- 解包后的 amd64 应用在 Xvfb/DBus 中通过窗口启动检查；提供 Ayatana 库后，
-  托盘初始化没有缺库降级。该检查不等同于真实桌面托盘交互或干净机安装验收。
-
-## WASM 插件验证记录（2026-11-15）
-
-- Extism Go SDK v1.7.1 / wazero v1.12.0 接入后，全量测试、竞态、vet、
-  格式、原生架构和 `git diff --check` 通过；`npm run build` 通过。
-- 真实编译 Go WASM 示例，覆盖安装、授权、原生面板、按钮事件、独立存储、
-  停止重启恢复和并发调用；验证 WASM trap/超时、启动取消和直接 HTTP 拒绝。
-- 包校验覆盖路径穿越、符号链接、大小写重复、包大小/数量、API 版本、
-  运行时、校验和及安装预览变更；原生安装、授权和卸载通过 `ui.NewTester`。
-- Linux/macOS/Windows 的 amd64/arm64 六目标均通过无 WebView 编译。
-- Linux amd64 的 DEB、RPM、tar.gz 和更新清单打包通过；打包后的应用使用
-  临时用户目录，在 Xvfb/DBus 中运行 8 秒，无启动崩溃。
-- 可安装计数器示例由 `cmd/netdog-plugin` 生成。插件开发和当前分发、
-  沙箱及移动端限制见 [WASM 插件指南](wasm-plugins.md)。
+早期迁移和插件验收记录可在 Git 历史中查阅。

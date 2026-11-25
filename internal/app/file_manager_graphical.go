@@ -20,8 +20,6 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 	state := pane.session.Snapshot()
 	view := &pane.graphical
 	canAct := !state.Busy && state.Path != "" && state.Prompt == ""
-	current, hasCurrent := pane.session.CurrentEntry()
-	session, _ := a.session(id)
 	surface := ui.Column(c.Key("graphical-files")).Grow(1).FillWidth().MinHeight(0).MinWidth(0).Gap(5).Padding(6, 10)
 	surface.Children(func() {
 		ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
@@ -36,16 +34,7 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 				pane.session.Act(filemanager.ReloadDirectory, "")
 			}
 		})
-		if !a.fileManagerPrompt(c, pane, state) {
-			ui.Row(c).FillWidth().Gap(5).Children(func() {
-				if ui.Button(c, a.T("Open")).Height(40).MinWidth(0).Disabled(!canAct || !hasCurrent).Clicked() {
-					pane.session.Act(filemanager.ActivateEntry, current.Path)
-				}
-				ui.PopoverMenuButton(c, a.T("File actions"), func(m *ui.Menu) {
-					a.graphicalFileMenu(m, pane, state, hasCurrent, !session.Local)
-				}).Height(40).Grow(1).MinWidth(0).Disabled(!canAct)
-			})
-		}
+		a.fileManagerPrompt(c, pane, state)
 		if state.Busy {
 			ui.Spinner(c).Label(a.T("Working…"))
 		}
@@ -127,7 +116,19 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 	})
 }
 
-func (a *App) graphicalFileMenu(m *ui.Menu, pane *fileManagerPane, state filemanager.State, hasCurrent, remote bool) {
+func (a *App) fileManagerActionsButton(c *ui.Context, id string, pane *fileManagerPane, height float32) {
+	state := pane.session.Snapshot()
+	session, _ := a.session(id)
+	ui.PopoverMenuButton(c, a.T("File actions"), func(m *ui.Menu) {
+		a.graphicalFileMenu(m, pane, state, !session.Local)
+	}).PaddingX(fileManagerToolbarPadding).Height(height).Shrink(0).Disabled(state.Busy || state.Path == "" || state.Prompt != "")
+}
+
+func (a *App) graphicalFileMenu(m *ui.Menu, pane *fileManagerPane, state filemanager.State, remote bool) {
+	hasCurrent := state.Cursor >= 0 && state.Cursor < len(state.Entries)
+	if m.Item(a.T("Open")).Disabled(!hasCurrent).Chosen() && hasCurrent {
+		pane.session.Act(filemanager.ActivateEntry, state.Entries[state.Cursor].Path)
+	}
 	action := func(label string, kind filemanager.FileAction, enabled bool) {
 		if m.Item(a.T(label)).Disabled(!enabled).Chosen() {
 			pane.session.Act(kind, "")

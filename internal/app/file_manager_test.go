@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/crypto/ssh"
 
 	"netdog/internal/domain"
 	"netdog/internal/filemanager"
@@ -211,7 +213,14 @@ func TestFileManagerMenuAndQuit(t *testing.T) {
 }
 
 func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
-	target := sshtest.Start(t, "file-target", nil)
+	const directory = "/Project 文件 #100%"
+	const document = directory + "/final-target.md"
+	target := sshtest.StartWithTerminal(t, "file-target", nil, func(_ string, channel ssh.Channel) uint32 {
+		report := (&url.URL{Scheme: "file", Host: "target", Path: directory}).String()
+		_, _ = io.WriteString(channel, "\x1b]7;"+report+"\x1b\\")
+		_, _ = io.Copy(io.Discard, channel)
+		return 0
+	})
 	jump := sshtest.Start(t, "file-jump", map[string]string{
 		"files.internal:22": net.JoinHostPort(target.Host.Hostname, strconv.Itoa(target.Host.Port)),
 	})
@@ -223,50 +232,90 @@ func TestFileManagerUsesConnectedJumpTargetAfterVaultEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.Write("/final-target.md", []byte("# Final target\n\nRemote Markdown.")); err != nil {
+	if err := client.Mkdir(directory); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Write(document, []byte("# Final target\n\nRemote Markdown.")); err != nil {
 		t.Fatal(err)
 	}
 	_ = client.Close()
-	a := New()
-	a.Settings.VerifyHostKeys = false
-	a.Hosts = []domain.Host{jump.Host, host}
-	a.OpenHost(host)
-	id := a.Active
-	t.Cleanup(a.CloseAll)
-	waitSSHState(t, a, func() bool { return a.sessionConns[id] != nil })
-	// Editing the vault to a different server must not redirect this tab.
-	changed := host
-	changed.Hostname, changed.Port = "127.0.0.1", 1
-	a.Hosts = []domain.Host{jump.Host, changed}
-	a.openFileManager(id)
-	pane := waitManager(t, a, id)
-	state := pane.session.Snapshot()
-	if len(state.Entries) != 1 || state.Entries[0].Name != "final-target.md" {
-		t.Fatalf("wrong SSH target: %+v", state)
-	}
-	tt := ui.NewTester(a.View, 1180, 760)
-	showFilePreview(t, tt, pane)
-	preview := waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
-	if preview.Path != "/final-target.md" || !tt.HasText("Final target") || !tt.HasText("Remote Markdown.") {
-		t.Fatal("native preview did not read Markdown from the connected final target")
-	}
-	if err := a.SetFilePreviewEnabled(false); err != nil {
-		t.Fatal(err)
-	}
-	waitFilePreviewDisabled(t, pane)
-	if err := a.SetFilePreviewEnabled(true); err != nil {
-		t.Fatal(err)
-	}
-	showFilePreview(t, tt, pane)
-	preview = waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
-	if preview.Path != "/final-target.md" || !tt.HasText("Remote Markdown.") {
-		t.Fatal("preview setting lost the connected jump target")
-	}
-	a.CloseSession(id)
-	select {
-	case <-pane.session.Done():
-	case <-time.After(3 * time.Second):
-		t.Fatal("closing the tab left the file connection running")
+	for _, platform := range []string{"linux", "android", "ios"} {
+		t.Run(platform, func(t *testing.T) {
+			a := New()
+			width := 1180
+			if platform != "linux" {
+				a.MobileWindowOptions(platform)
+				a.mobile.page = mobileSessions
+				width = 360
+			}
+			a.Settings.VerifyHostKeys = false
+			a.Settings.TerminalEnhancementsDisabled = true
+			a.Hosts = []domain.Host{jump.Host, host}
+			a.OpenHost(host)
+			id := a.Active
+			t.Cleanup(a.CloseAll)
+			waitSSHState(t, a, func() bool {
+				return a.sessionConns[id] != nil && a.terminalHighlights[id].output.Dir() == directory
+			})
+			// Editing the vault to a different server must not redirect this tab.
+			changed := host
+			changed.Hostname, changed.Port = "127.0.0.1", 1
+			a.Hosts = []domain.Host{jump.Host, changed}
+			tt := ui.NewTester(a.View, width, 760)
+			if a.mobile != nil {
+				if err := tt.Click("SFTP"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				a.openFileManager(id)
+			}
+			pane := waitManager(t, a, id)
+			state := pane.session.Snapshot()
+			if state.Path != directory || len(state.Entries) != 1 || state.Entries[0].Path != document {
+				t.Fatalf("file manager did not inherit the final target's shell directory: %+v", state)
+			}
+			if a.mobile != nil {
+				tt.Frame()
+				actions, actionsOK := tt.AccessByRole(ui.RoleMenuButton, a.T("File actions"))
+				transfers, transfersOK := tt.AccessByRole(ui.RoleButton, a.T("Transfers"))
+				preview, previewOK := tt.AccessByRole(ui.RoleButton, a.T("Show preview"))
+				if !actionsOK || !transfersOK || !previewOK || actions.Bounds.Y != preview.Bounds.Y ||
+					transfers.Bounds.Y != preview.Bounds.Y || preview.Bounds.X+preview.Bounds.W > float32(width) {
+					t.Fatalf("mobile file toolbar did not fit together in %d DIPs: %v / %v / %v",
+						width, actions.Bounds, transfers.Bounds, preview.Bounds)
+				}
+				if err := tt.Click(a.T("File actions")); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Contains(tt.Menu(), a.T("Open")) {
+					t.Fatal("file actions did not offer to open the selected file")
+				}
+				tt.Key(0, ui.KeyEscape)
+			}
+			checkPreview := func() {
+				t.Helper()
+				showFilePreview(t, tt, pane)
+				preview := waitFilePreview(t, tt, pane, filemanager.PreviewMarkdown)
+				if preview.Path != document || !tt.HasText("Final target") || !tt.HasText("Remote Markdown.") {
+					t.Fatal("native preview did not read Markdown from the connected final target")
+				}
+			}
+			checkPreview()
+			if err := a.SetFilePreviewEnabled(false); err != nil {
+				t.Fatal(err)
+			}
+			waitFilePreviewDisabled(t, pane)
+			if err := a.SetFilePreviewEnabled(true); err != nil {
+				t.Fatal(err)
+			}
+			checkPreview()
+			a.CloseSession(id)
+			select {
+			case <-pane.session.Done():
+			case <-time.After(3 * time.Second):
+				t.Fatal("closing the tab left the file connection running")
+			}
+		})
 	}
 }
 

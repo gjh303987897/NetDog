@@ -2,16 +2,21 @@ module netdog
 
 go 1.27.4
 
+// Keep the native FreeRDP Shadow compatibility fixes with the protocol source.
+replace github.com/hq0101/rdp-go => ./third_party/rdp-go
+
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20260303162955-0b88c25f3fff
 	github.com/charmbracelet/x/ansi v0.11.7
 	github.com/charmbracelet/x/vt v0.1.0
+	github.com/coder/websocket v1.8.15
 	github.com/ebitengine/purego v0.11.1
 	github.com/egoist/mygo v0.10.0
 	github.com/extism/go-sdk v1.7.1
 	github.com/gen2brain/h265 v0.2.5
 	github.com/go-compressions/xz v0.3.1
 	github.com/go-sql-driver/mysql v1.10.2
+	github.com/hq0101/rdp-go v0.3.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/klauspost/compress v1.20.4
 	github.com/klippa-app/go-pdfium v1.21.5

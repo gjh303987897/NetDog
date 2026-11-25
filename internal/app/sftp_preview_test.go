@@ -156,11 +156,31 @@ func TestSFTPBrowserPDFPreviewWithSlowRead(t *testing.T) {
 	if err := writer.Remove("/report.PDF", false); err != nil {
 		t.Fatal(err)
 	}
-	click("Next page")
+	wheel := func(page, dy int) {
+		t.Helper()
+		image, ok := tt.AccessByRole(ui.RoleImage, a.T("Page %d of %d", page, 2))
+		if !ok || image.Bounds.W <= 0 || image.Bounds.H <= 0 {
+			t.Fatalf("page %d has no preview image", page)
+		}
+		tt.Wheel(image.Bounds.X+image.Bounds.W/2, image.Bounds.Y+image.Bounds.H/2, 0, float32(dy))
+	}
+	wheel(1, -48)
+	if current := waitPreview(func(*filemanager.Preview) bool { return true }); current != first {
+		t.Fatal("scrolling up from the first page changed the preview")
+	}
+	wheel(1, 48)
 	second := waitPreview(func(p *filemanager.Preview) bool { return p.Kind != filemanager.PreviewLoading })
 	if second.Image == nil || second.PDFPage != 1 || second.PDFPageCount != 2 ||
 		second.Image.Bounds().Dx() <= second.Image.Bounds().Dy() || !tt.HasText(a.T("Page %d of %d", 2, 2)) {
-		t.Fatal("next page was not rendered from the already downloaded PDF")
+		t.Fatal("scrolling down did not render the next page from the already downloaded PDF")
+	}
+	wheel(2, 48)
+	if current := waitPreview(func(*filemanager.Preview) bool { return true }); current != second {
+		t.Fatal("scrolling down from the last page changed the preview")
+	}
+	wheel(2, -48)
+	if previous := waitPreview(func(p *filemanager.Preview) bool { return p.Kind != filemanager.PreviewLoading }); previous.PDFPage != 0 || previous.Image == nil {
+		t.Fatal("scrolling up did not restore the previous page")
 	}
 
 	click("broken.pdf")
@@ -238,4 +258,78 @@ func TestFileManagerShortcutPreviewsSlowRemotePDF(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("remote PDF preview remained in the loading state")
+}
+
+func TestFileManagerCancelSlowRemotePreviewReturnsToFileList(t *testing.T) {
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	files := sftp.InMemHandler()
+	files.FileGet = previewTestFiles{FileReader: files.FileGet, started: started, release: release}
+	server := sshtest.StartWithSFTP(t, "file-manager-cancel", files)
+	t.Cleanup(func() { close(release) })
+	writer, err := sftptransport.Dial(t.Context(), server.Host, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = writer.Close() })
+	for name, data := range map[string][]byte{
+		"/report.PDF": pdftest.Document(0), "/notes.txt": []byte("Preview after canceling."),
+	} {
+		if err := writer.Write(name, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	a := New()
+	a.Settings.VerifyHostKeys = false
+	a.Settings.FileManagerMode = domain.FileManagerGraphical
+	a.Hosts = []domain.Host{server.Host}
+	a.OpenHost(server.Host)
+	t.Cleanup(a.CloseAll)
+	id := a.Active
+	waitSSHState(t, a, func() bool { return a.sessionConns[id] != nil })
+	terminal := a.sessionConns[id]
+	a.openFileManager(id)
+	pane := waitManager(t, a, id)
+	tt := ui.NewTester(a.View, 1320, 820)
+	tt.Frame()
+	actions, actionsOK := tt.Find(a.T("File actions"))
+	transfers, transfersOK := tt.Find(a.T("Transfers"))
+	preview, previewOK := tt.Find(a.T("Show preview"))
+	if !actionsOK || !transfersOK || !previewOK || actions.Y != transfers.Y || transfers.Y != preview.Y ||
+		actions.X+actions.W > transfers.X || transfers.X+transfers.W > preview.X {
+		t.Fatalf("file actions, transfers and preview are not beside each other: %+v, %+v, %+v", actions, transfers, preview)
+	}
+	if err := tt.Click(a.T("Select %s", "report.PDF")); err != nil {
+		t.Fatal(err)
+	}
+	waitSSHState(t, a, func() bool { return pane.session.Snapshot().Selected["/report.PDF"] })
+	showFilePreview(t, tt, pane)
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("file manager did not start reading the remote PDF")
+	}
+	tt.Frame()
+	if err := tt.Click(a.T("Cancel")); err != nil {
+		t.Fatal(err)
+	}
+	waitFilePreviewDisabled(t, pane)
+	tt.Frame()
+	if state := pane.session.Snapshot(); pane.previewOpen || !state.Selected["/report.PDF"] ||
+		!tt.Focused(a.T("File list")) || a.sessionConns[id] != terminal {
+		t.Fatalf("canceling did not restore the selected file list and leave SSH connected: %+v", state)
+	}
+	if err := tt.Click("notes.txt"); err != nil {
+		t.Fatal(err)
+	}
+	waitSSHState(t, a, func() bool {
+		entry, ok := pane.session.CurrentEntry()
+		return ok && entry.Path == "/notes.txt"
+	})
+	// The original PDF is still stalled on the server. A new preview can
+	// complete only after the old read has been interrupted on the client.
+	showFilePreview(t, tt, pane)
+	if p := waitFilePreview(t, tt, pane, filemanager.PreviewText); p.Text != "Preview after canceling." {
+		t.Fatalf("a new preview did not complete after canceling: %+v", p)
+	}
 }

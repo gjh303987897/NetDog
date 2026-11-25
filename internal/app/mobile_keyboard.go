@@ -48,10 +48,10 @@ func (a *App) mobileKeyboardShortcuts(c *ui.Context) {
 		}
 		a.CloseSession(session.ID)
 		a.pendingTerminalFocus = a.Active
-	case session.Status == domain.SessionConnected && pressed(domain.ShortcutFileManager):
+	case session.Desktop == "" && session.Status == domain.SessionConnected && pressed(domain.ShortcutFileManager):
 		a.monitorOpen = false
 		a.toggleFileManager(session.ID)
-	case session.Status == domain.SessionConnected && pressed(domain.ShortcutMonitor):
+	case session.Desktop == "" && session.Status == domain.SessionConnected && pressed(domain.ShortcutMonitor):
 		a.ToggleMonitor()
 	}
 }

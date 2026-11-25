@@ -17,8 +17,11 @@ not a dependency on the old runtime; preserve them when editing persistence.
 - `internal/app/`: application state, commands and MyGo frame builders.
 - `internal/transport/ssh`: SSH client, host-key verification and PTY sessions.
 - `internal/transport/sftp`: SFTP listing and transfers.
-- `internal/transport/proxmox`: read-only PVE inventory and task logs, with
-  HTTPS certificate validation and optional routing through saved SSH hosts.
+- `internal/transport/proxmox`: PVE inventory, task logs and short-lived QEMU
+  console tickets. HTTPS verifies certificates and can route through saved SSH hosts.
+- `internal/transport/vnc`, `rdp`, `remotedesktop`: native viewer protocol
+  adapters and shared input/frame contract. Keep certificate verification and
+  bounded frame sizes. See `docs/features/remote-desktop.md`.
 - `internal/filemanager/`: built-in terminal file manager, Go filesystem and SFTP
   backends, bounded previews and desktop file staging. This is a core capability.
 - `internal/transport/telnet`, `serial`, `external`: Telnet, serial and Mosh/ET.

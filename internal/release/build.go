@@ -22,7 +22,18 @@ import (
 	"netdog/internal/maintenance"
 )
 
-const DefaultTargets = "windows/amd64,windows/arm64,darwin/amd64,darwin/arm64,linux/amd64,linux/arm64"
+// DefaultTargets returns the desktop targets that can be packaged on this host.
+func DefaultTargets() string {
+	const windows = "windows/amd64,windows/arm64"
+	switch runtime.GOOS {
+	case "darwin":
+		return windows + ",darwin/amd64,darwin/arm64"
+	case "linux":
+		return windows + ",linux/amd64,linux/arm64"
+	default:
+		return windows
+	}
+}
 
 type Options struct {
 	Root, Out, Version, Targets, LinuxFormats string
@@ -243,11 +254,19 @@ func plan(opts Options, log io.Writer) (*builder, error) {
 
 func (b *builder) preflight() error {
 	for _, t := range b.targets {
+		if t.OS == "darwin" {
+			if runtime.GOOS != "darwin" {
+				return fmt.Errorf("packaging %s requires a macOS host with Xcode or its Command Line Tools to build NetDog's Swift preview module", t)
+			}
+			if _, err := exec.LookPath("swift"); err != nil {
+				return fmt.Errorf("packaging %s requires Swift from Xcode or its Command Line Tools", t)
+			}
+		}
 		if t.OS != "linux" {
 			continue
 		}
 		if runtime.GOOS != "linux" {
-			return fmt.Errorf("AppImage/Flatpak packaging requires a Linux build host; use -targets windows/amd64,windows/arm64,darwin/amd64,darwin/arm64 on this host")
+			return fmt.Errorf("packaging %s as AppImage or Flatpak requires a Linux build host", t)
 		}
 		for _, format := range b.formats {
 			tool := b.opts.Flatpak

@@ -400,7 +400,7 @@ func (s *Session) loop() {
 			}
 			s.requestPreview(m)
 		case r := <-s.previews:
-			if r.sequence == m.previewSequence && !m.PreviewDisabled {
+			if r.sequence == m.previewSequence && !s.previewDisabled.Load() {
 				m.previewCancel()
 				m.previewCancel = nil
 				m.PreviewContent, m.Preview = r.content, r.content.Text

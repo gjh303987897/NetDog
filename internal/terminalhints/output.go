@@ -3,6 +3,7 @@ package terminalhints
 
 import (
 	"bytes"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,6 +22,7 @@ const (
 	maxLineBytes = 2048
 	maxLogs      = 24
 	snapshotTail = 24 << 10
+	maxOSCBytes  = 16 << 10
 )
 
 type Level uint8
@@ -70,19 +72,21 @@ type Output struct {
 	now     func() time.Time
 	started time.Time
 	source  int
+	dir     string
 
-	logsOn bool
-	rules  []*regexp.Regexp
-	line   []byte
-	cr     bool
-	drop   bool
-	tail   []string
+	logsOn      bool
+	rules       []*regexp.Regexp
+	line        []byte
+	cr          bool
+	drop        bool
+	promptInput bool
+	tail        []string
 }
 
 func NewOutput() *Output {
 	out := &Output{now: time.Now}
 	out.parser.SetParamsSize(32)
-	out.parser.SetDataSize(256)
+	out.parser.SetDataSize(maxOSCBytes)
 	out.parser.SetHandler(ansi.Handler{
 		Print: out.print, Execute: out.control, HandleOsc: out.osc,
 		HandleCsi: out.csi,
@@ -124,6 +128,13 @@ func (out *Output) State() State {
 	return state
 }
 
+// Dir returns the last directory reported by this terminal's shell.
+func (out *Output) Dir() string {
+	out.mu.Lock()
+	defer out.mu.Unlock()
+	return out.dir
+}
+
 func (out *Output) AlternateScreen() bool {
 	out.mu.Lock()
 	defer out.mu.Unlock()
@@ -146,6 +157,7 @@ func (out *Output) Reset() {
 	out.mu.Lock()
 	defer out.mu.Unlock()
 	out.parser.Reset()
+	out.dir = ""
 	out.reset()
 }
 
@@ -154,11 +166,12 @@ func (out *Output) reset() {
 	out.state.Command = Command{}
 	out.state.AtPrompt, out.state.Alternate, out.state.HasShellMarks = false, false, false
 	out.started, out.source = time.Time{}, 0
+	out.promptInput = false
 	out.clearLine()
 }
 
 func (out *Output) print(r rune) {
-	if !out.logsOn || out.state.Alternate || out.state.AtPrompt {
+	if !out.logsOn || out.state.Alternate || out.state.AtPrompt || out.promptInput {
 		return
 	}
 	if out.cr {
@@ -181,6 +194,13 @@ func (out *Output) control(b byte) {
 	switch b {
 	case '\n', '\v', '\f':
 		out.finishLine()
+		if b == '\n' && out.promptInput && !out.state.Alternate {
+			// The echo after a prompt-end marker has finished. Even if the
+			// shell never sends C, subsequent lines can be command output.
+			out.promptInput = false
+			out.changed = out.changed || out.state.AtPrompt
+			out.state.AtPrompt = false
+		}
 	case '\r':
 		out.cr = true
 	case '\t':
@@ -204,6 +224,18 @@ func (out *Output) csi(cmd ansi.Cmd, params ansi.Params) {
 }
 
 func (out *Output) osc(cmd int, data []byte) {
+	switch cmd {
+	case 7:
+		if dir, ok := bytes.CutPrefix(data, []byte("7;")); ok && len(data) < maxOSCBytes {
+			out.reportDirectory(string(dir))
+		}
+		return
+	case 9:
+		if dir, ok := bytes.CutPrefix(data, []byte("9;9;")); ok && len(data) < maxOSCBytes {
+			out.reportDirectory(strings.Trim(string(dir), `"`))
+		}
+		return
+	}
 	if len(data) > 128 {
 		return
 	}
@@ -218,6 +250,37 @@ func (out *Output) osc(cmd int, data []byte) {
 			out.marker(777, string(body))
 		}
 	}
+}
+
+func (out *Output) reportDirectory(report string) {
+	if report == "" {
+		out.dir = ""
+		return
+	}
+	switch {
+	case strings.HasPrefix(report, "file://"):
+		uri, err := url.Parse(report)
+		if err != nil || uri.User != nil || uri.RawQuery != "" || uri.ForceQuery || strings.Contains(report, "#") {
+			return
+		}
+		report = uri.Path
+	case strings.HasPrefix(report, "kitty-shell-cwd://"):
+		_, path, ok := strings.Cut(strings.TrimPrefix(report, "kitty-shell-cwd://"), "/")
+		if !ok {
+			return
+		}
+		report = "/" + path
+	}
+	// The report supplies a path only. The original SSH connection owns the
+	// destination, even when the report names a different host.
+	if !strings.ContainsRune(report, 0) && (strings.HasPrefix(report, "/") || windowsDirectory(report)) {
+		out.dir = report
+	}
+}
+
+func windowsDirectory(dir string) bool {
+	return len(dir) >= 3 && ('A' <= dir[0] && dir[0] <= 'Z' || 'a' <= dir[0] && dir[0] <= 'z') &&
+		dir[1] == ':' && (dir[2] == '/' || dir[2] == '\\')
 }
 
 // Notify accepts the app's marker fallback for a desktop local shell. The MyGo
@@ -238,6 +301,7 @@ func (out *Output) marker(source int, body string) {
 	switch kind {
 	case "A", "B":
 		out.clearLine()
+		out.promptInput = kind == "B"
 		out.changed = out.changed || !out.state.AtPrompt || !out.state.HasShellMarks
 		out.state.AtPrompt, out.state.HasShellMarks = true, true
 		if out.state.Command.Running {
@@ -250,6 +314,7 @@ func (out *Output) marker(source int, body string) {
 			return
 		}
 		out.clearLine()
+		out.promptInput = false
 		out.state.AtPrompt, out.state.HasShellMarks = false, true
 		out.state.Command = Command{Running: true}
 		out.started, out.source = out.now(), source

@@ -2,6 +2,8 @@ package domain
 
 import (
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 )
 
@@ -15,6 +17,8 @@ const (
 	ProtocolSerial Protocol = "serial"
 	ProtocolMosh   Protocol = "mosh"
 	ProtocolET     Protocol = "et"
+	ProtocolVNC    Protocol = "vnc"
+	ProtocolRDP    Protocol = "rdp"
 )
 
 // Host is a saved connection. The store encrypts its credentials at rest.
@@ -49,6 +53,8 @@ type Host struct {
 	ETPort     int    `json:"etPort,omitempty"`
 
 	TerminalLogRules string `json:"terminalLogRules,omitempty"`
+	RDPDomain        string `json:"rdpDomain,omitempty"`
+	RDPCertificate   string `json:"rdpCertificate,omitempty"`
 }
 
 // NormalizeHost applies connection defaults to saved and imported hosts.
@@ -67,6 +73,14 @@ func NormalizeHost(host Host) Host {
 	if host.Protocol == ProtocolSSH && host.Port == 0 {
 		host.Port = 22
 	}
+	if host.Protocol.IsRemoteDesktop() {
+		host.Hostname = strings.TrimSuffix(strings.TrimPrefix(host.Hostname, "["), "]")
+		if host.Port == 0 {
+			host.Port = host.Protocol.DesktopPort()
+		}
+	}
+	host.RDPDomain = strings.TrimSpace(host.RDPDomain)
+	host.RDPCertificate = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(host.RDPCertificate), ":", ""))
 	if host.Protocol != ProtocolSSH {
 		host.SSHUseTmux = false
 	}
@@ -102,6 +116,9 @@ func (h Host) Address() string {
 		return "localhost"
 	case ProtocolSerial:
 		return h.Hostname
+	case ProtocolVNC, ProtocolRDP:
+		h = NormalizeHost(h)
+		return net.JoinHostPort(h.Hostname, strconv.Itoa(h.Port))
 	}
 	user := h.Username
 	if user == "" {
