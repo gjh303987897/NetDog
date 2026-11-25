@@ -309,7 +309,7 @@ func (b *builder) snapshot() error {
 			}
 		}
 	}
-	for _, name := range []string{"internal", "public", "sdk", "cmd", "examples", "resources"} {
+	for _, name := range []string{"internal", "public", "sdk", "cmd", "examples", "resources", "third_party/rdp-go"} {
 		src := filepath.Join(b.root, name)
 		if _, err := os.Stat(src); os.IsNotExist(err) {
 			continue
