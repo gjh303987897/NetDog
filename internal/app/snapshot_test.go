@@ -245,7 +245,7 @@ func TestWriteSnapshots(t *testing.T) {
 			tt.Scroll(1100, 380, 0, 10000)
 		}
 		if tc.hoverTabs {
-			tabs, _ := tt.Find("Terminal tabs")
+			tabs, _ := tt.Find("Session tabs")
 			tt.Move(tabs.X+tabs.W/2, tabs.Y+tabs.H-4)
 			tt.Advance(time.Second)
 		}

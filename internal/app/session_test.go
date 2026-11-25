@@ -14,6 +14,23 @@ import (
 	"netdog/internal/domain"
 )
 
+func pickSessionTab(t *testing.T, tt *ui.Tester, a *App, title string) {
+	t.Helper()
+	if a.mobile == nil {
+		if err := tt.Click(title); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := tt.Click(a.T("Switch session")); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.ChooseMenuItem(title); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt.Frame()
+}
+
 func TestSplitFocusFollowsTerminalInput(t *testing.T) {
 	app := New()
 	app.OpenLocalTerminal()

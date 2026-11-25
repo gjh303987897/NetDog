@@ -19,32 +19,44 @@ func (a *App) proxmoxView(c *ui.Context, mobile bool) {
 	workspace := &a.proxmox
 	ui.Column(c.Key("proxmox-workspace")).Fill().MinHeight(0).MinWidth(0).Children(func() {
 		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			if mobile && workspace.session == nil && workspace.draft == nil &&
+			if mobile && workspace.draft == nil &&
 				ui.Button(c, a.T("Back")).Height(44).Clicked() {
 				a.showMobilePage(mobileHosts)
 			}
-			title := a.T("Proxmox VE")
-			if workspace.session != nil {
-				title = workspace.session.config.Name
-			}
-			ui.Text(c, title).Bold().FontSize(20).Grow(1).MinWidth(0).SingleLine()
-			if workspace.session != nil && ui.Button(c, a.T("Disconnect")).Height(44).Clicked() {
-				a.disconnectProxmox()
-			}
+			ui.Text(c, a.T("Proxmox VE")).Bold().FontSize(20).Grow(1).MinWidth(0).SingleLine()
 		})
 		ui.Divider(c)
 		if !workspace.notice.Empty() {
 			ui.Text(c, workspace.notice.Text(a.Locale())).Padding(8, 12).TextColor(c.Theme().Danger)
 		}
-		switch {
-		case workspace.session != nil && workspace.session.client != nil:
-			a.proxmoxSessionView(c, workspace.session)
-		case workspace.session != nil:
-			ui.Text(c, a.T("Connecting to Proxmox…")).Padding(12)
-		case workspace.draft != nil:
+		if workspace.draft != nil {
 			a.proxmoxEditor(c, workspace.draft)
-		default:
+		} else {
 			a.proxmoxConnectionsView(c)
+		}
+	})
+}
+
+func (a *App) proxmoxTab(c *ui.Context, session *proxmoxSession) {
+	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
+		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, session.config.Name).Bold().FontSize(20).Grow(1).MinWidth(0).SingleLine()
+			if ui.Button(c, a.T("Disconnect")).Height(44).Clicked() {
+				a.CloseSession(session.id)
+				c.Invalidate()
+			}
+		})
+		ui.Divider(c)
+		if a.proxmox.sessions[session.id] != session {
+			return
+		}
+		switch {
+		case session.client != nil:
+			a.proxmoxSessionView(c, session)
+		case !session.notice.Empty():
+			ui.Text(c, session.notice.Text(a.Locale())).Padding(8, 12).TextColor(c.Theme().Danger)
+		default:
+			ui.Text(c, a.T("Connecting to Proxmox…")).Padding(12)
 		}
 	})
 }
@@ -86,6 +98,7 @@ func (a *App) proxmoxConnectionsView(c *ui.Context) {
 						}
 						if ui.PrimaryButton(c, a.T("Connect")).Height(44).Clicked() {
 							a.connectProxmox(connection)
+							c.Invalidate()
 						}
 						if ui.Button(c, a.T("Edit")).Height(44).Clicked() {
 							workspace.draft, workspace.notice, workspace.deleteID = &connection, i18n.Message{}, ""
@@ -358,7 +371,7 @@ func (a *App) openProxmoxBrowser(c *ui.Context, session *proxmoxSession, address
 	c.OpenURLThen(address, func(err error) {
 		if err != nil {
 			a.update(func() {
-				if a.proxmox.session == session {
+				if a.proxmox.sessions[session.id] == session {
 					session.notice = i18n.M("Could not open Proxmox in the browser.")
 				}
 			})

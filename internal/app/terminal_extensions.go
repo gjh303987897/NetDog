@@ -269,7 +269,7 @@ func (a *App) previewMarkdownText(id, name, text string) error {
 	if !a.defaultPluginActive(builtin.MarkdownID) {
 		return fmt.Errorf("Markdown preview plugin is disabled.")
 	}
-	if _, ok := a.session(id); !ok {
+	if session, ok := a.session(id); !ok || !session.IsTerminal() {
 		return fmt.Errorf("Terminal session no longer exists.")
 	}
 	if len(text) > builtin.MaxText || !utf8.ValidString(text) {
@@ -319,7 +319,7 @@ func (a *App) openMarkdownFile(id, file string) {
 		return
 	}
 	session, ok := a.session(id)
-	if !ok {
+	if !ok || !session.IsTerminal() {
 		return
 	}
 	extra := a.extension(id)

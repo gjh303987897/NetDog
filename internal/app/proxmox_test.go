@@ -88,7 +88,11 @@ func TestProxmoxWorkspace(t *testing.T) {
 			}
 			click("Proxmox VE")
 			click("Connect")
-			waitSSHState(t, a, func() bool { return a.proxmox.session != nil && a.proxmox.session.client != nil })
+			var session *proxmoxSession
+			waitSSHState(t, a, func() bool {
+				session = a.proxmox.sessions[a.Active]
+				return session != nil && session.client != nil
+			})
 			tt.Frame()
 			click("101 · NAS")
 			click("None")
@@ -112,13 +116,34 @@ func TestProxmoxWorkspace(t *testing.T) {
 				t.Fatalf("console action did not use the selected guest: %v", err)
 			}
 			click("Recent tasks")
-			waitSSHState(t, a, func() bool { return len(a.proxmox.session.tasks) == 1 })
+			waitSSHState(t, a, func() bool { return len(session.tasks) == 1 })
 			tt.Frame()
 			click(a.T("View task log for %s", "vzdump · 101"))
-			waitSSHState(t, a, func() bool { return len(a.proxmox.session.log.Lines) == 1 })
+			waitSSHState(t, a, func() bool { return len(session.log.Lines) == 1 })
 			tt.Frame()
 			if !tt.HasText("ERROR: backup target is full") {
 				t.Fatal("the selected backup log does not appear in the native view")
+			}
+			secondConfig := config
+			secondConfig.Name = "PVE Backup"
+			a.stateMu.Lock()
+			a.connectProxmox(secondConfig)
+			other := a.proxmox.sessions[a.Active]
+			a.stateMu.Unlock()
+			waitSSHState(t, a, func() bool { return other.client != nil })
+			tt.Frame()
+			if tt.HasText("ERROR: backup target is full") || !tt.HasText("101 · NAS") {
+				t.Fatal("the second PVE tab did not open its own inventory")
+			}
+			pickSessionTab(t, tt, a, config.Name)
+			if !tt.HasText("ERROR: backup target is full") {
+				t.Fatal("switching tabs lost the first session's open task log")
+			}
+			pickSessionTab(t, tt, a, secondConfig.Name)
+			click("Disconnect")
+			tt.Frame()
+			if !tt.HasText("ERROR: backup target is full") {
+				t.Fatal("closing one PVE connection affected the other")
 			}
 		})
 	}
@@ -151,7 +176,8 @@ func TestProxmoxAPIThroughSSHJump(t *testing.T) {
 	a.Hosts = []domain.Host{outer.Host, savedJump}
 	config.Endpoint, config.JumpHostID = "https://"+apiAddress, savedJump.ID
 	a.connectProxmox(config)
-	waitSSHState(t, a, func() bool { return a.proxmox.session != nil && len(a.proxmox.session.resources) == 3 })
+	id := a.Active
+	waitSSHState(t, a, func() bool { return len(a.proxmox.sessions[id].resources) == 3 })
 	for _, want := range []struct {
 		server  *sshtest.Server
 		address string
@@ -165,10 +191,33 @@ func TestProxmoxAPIThroughSSHJump(t *testing.T) {
 			t.Fatalf("route did not reach %s", want.address)
 		}
 	}
-	a.stateMu.Lock()
-	a.disconnectProxmox()
-	a.stateMu.Unlock()
+	a.CloseSession(id)
 	waitSSHState(t, a, func() bool { return outer.Active.Load() == 0 && jump.Active.Load() == 0 })
+}
+
+func TestProxmoxFailedConnectionStaysInTab(t *testing.T) {
+	config := startProxmoxTestAPI(t)
+	config.TokenSecret = "invalid"
+	a := New()
+	a.Settings.Language = domain.LanguageEnglish
+	t.Cleanup(a.CloseAll)
+	a.addSessionTab(domain.Session{ID: "shell", Title: "Existing shell", Local: true})
+	a.connectProxmox(config)
+	id := a.Active
+	waitSSHState(t, a, func() bool {
+		session, found := a.session(id)
+		return found && session.Status == domain.SessionClosed && session.StatusLabel() == "Failed"
+	})
+	tt := ui.NewTester(a.View, 1120, 760)
+	if !tt.HasText("Proxmox rejected the API token.") {
+		t.Fatal("the failed tab did not display its connection error")
+	}
+	if err := tt.Click("Close " + config.Name); err != nil {
+		t.Fatal(err)
+	}
+	if a.Active != "shell" || len(a.Sessions) != 1 {
+		t.Fatal("closing the failed tab did not return to the terminal")
+	}
 }
 
 func TestProxmoxRedetectSavedHostThroughJump(t *testing.T) {
@@ -211,10 +260,10 @@ func TestProxmoxSFTPUsesSavedGuestRoute(t *testing.T) {
 	a.MobileWindowOptions("android")
 	a.Settings.VerifyHostKeys = false
 	a.Hosts = []domain.Host{jump.Host, saved}
-	a.Section = SectionProxmox
 	config.GuestHosts = map[string]string{"qemu/101": saved.ID}
 	a.connectProxmox(config)
-	waitSSHState(t, a, func() bool { return a.proxmox.session != nil && a.proxmox.session.client != nil })
+	pveID := a.Active
+	waitSSHState(t, a, func() bool { return a.proxmox.sessions[pveID].client != nil })
 	tt := ui.NewTester(a.View, 400, 800)
 	for _, label := range []string{"101 · NAS", "Open SFTP"} {
 		if err := tt.Click(a.T(label)); err != nil {
@@ -224,7 +273,9 @@ func TestProxmoxSFTPUsesSavedGuestRoute(t *testing.T) {
 	waitSSHState(t, a, func() bool { return a.fileManagers[a.Active] != nil })
 	a.stateMu.Lock()
 	defer a.stateMu.Unlock()
-	if a.mobile.page != mobileSessions || a.Section != SectionHosts || a.Sessions[0].HostID != saved.ID {
+	session, exists := a.session(a.Active)
+	if a.mobile.page != mobileSessions || a.Section != SectionHosts || !exists || session.HostID != saved.ID ||
+		a.proxmox.sessions[pveID] == nil {
 		t.Fatal("PVE SFTP did not open the file manager for the saved SSH target")
 	}
 }

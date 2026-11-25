@@ -35,11 +35,13 @@ type fileManagerPane struct {
 
 func (a *App) canOpenFileManager(id string) bool {
 	session, ok := a.session(id)
-	if a.mobile != nil {
-		return ok && session.Status == domain.SessionConnected && a.sessionConns[id] != nil
+	if !ok || !session.IsTerminal() || session.Status != domain.SessionConnected {
+		return false
 	}
-	return ok && session.Status == domain.SessionConnected && a.terminals[id] != nil &&
-		(session.Local || a.sessionConns[id] != nil)
+	if a.mobile != nil {
+		return a.sessionConns[id] != nil
+	}
+	return a.terminals[id] != nil && (session.Local || a.sessionConns[id] != nil)
 }
 
 func (a *App) toggleFileManager(id string) {
@@ -341,6 +343,7 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 						if !entry.Mode.IsDir() && isSQLiteDatabaseFile(entry.Name) &&
 							ui.Button(c, a.T("Open in Databases")).Shrink(0).KeepFocus().Clicked() {
 							a.openLocalSQLiteFile(entry.Path)
+							c.Invalidate()
 						}
 					}
 				}

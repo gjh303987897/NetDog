@@ -18,6 +18,10 @@ func (a *App) closePane(id string) {
 		a.closeToolPane(id)
 		return
 	}
+	if session, ok := a.session(id); ok && !session.IsTerminal() {
+		a.requestSessionClose(id)
+		return
+	}
 	if !a.confirmSSHClose(id, true) {
 		a.closeTerminalPane(id)
 	}
@@ -88,21 +92,7 @@ func (a *App) closeTerminalPane(id string) {
 		if len(remaining) > 0 {
 			active = a.paneOwner(remaining[min(focusIndex, len(remaining)-1)])
 		} else {
-			// Select a neighboring top-level tab, skipping its child panes.
-			for i := closedIndex; i < len(sessions); i++ {
-				if sessions[i].RootID == "" {
-					active = sessions[i].ID
-					break
-				}
-			}
-			if active == "" {
-				for i := min(closedIndex-1, len(sessions)-1); i >= 0; i-- {
-					if sessions[i].RootID == "" {
-						active = sessions[i].ID
-						break
-					}
-				}
-			}
+			active = neighborSessionTab(sessions, closedIndex)
 		}
 		nextFocus = active
 		if len(remaining) > 0 {
@@ -118,7 +108,7 @@ func (a *App) closeTerminalPane(id string) {
 	}
 	// Commit the layout before releasing resources so a save failure leaves
 	// every live session usable, and a late connection cannot reopen this pane.
-	a.closeTerminal(id)
+	a.releaseSession(id)
 	if a.focusedTerminal == id {
 		a.focusedTerminal = ""
 	}

@@ -463,7 +463,7 @@ func TestTerminalOSCMarkdownAndFFmpegObserver(t *testing.T) {
 	})
 	waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg != nil })
 	a.stateMu.Lock()
-	a.closeTerminal("one")
+	a.releaseSession("one")
 	a.stateMu.Unlock()
 	if a.terminalExtensions["one"] != nil {
 		t.Fatal("terminal close retained plugin state")

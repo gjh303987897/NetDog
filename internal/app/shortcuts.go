@@ -116,7 +116,8 @@ func (a *App) windowShortcuts(c *ui.Context) {
 		a.shortcutError = i18n.Message{}
 	}
 	// The recorder owns every key until it is dismissed.
-	if a.shortcutEdit.Open || a.sshClose != nil || a.sshConfigImport != nil || a.persistentSSH.draft != nil {
+	if a.shortcutEdit.Open || a.sshClose != nil || a.sshConfigImport != nil || a.persistentSSH.draft != nil ||
+		a.database.closeID != "" || a.tabRename != nil {
 		return
 	}
 	bindings := a.shortcuts()
@@ -125,6 +126,14 @@ func (a *App) windowShortcuts(c *ui.Context) {
 		_ = a.ToggleSidebar()
 	}
 	if a.Section == SectionHosts && !a.hostEditor && !a.sftpOpen {
+		// A database or PVE tab can close even if focus is still in the title bar.
+		if session, ok := a.session(a.Active); ok && session.Kind != "" {
+			if mods, key := shortcutKey(bindings[domain.ShortcutClosePane]); key != ui.KeyUnknown &&
+				c.Shortcut(mods, key) && !c.ShortcutRepeated() {
+				a.CloseSession(session.ID)
+				return
+			}
+		}
 		if mods, key := shortcutKey(bindings[domain.ShortcutNewTerminal]); key != ui.KeyUnknown &&
 			c.Shortcut(mods, key) && !c.ShortcutRepeated() {
 			a.OpenLocalTerminal()
@@ -133,15 +142,19 @@ func (a *App) windowShortcuts(c *ui.Context) {
 }
 
 func (a *App) terminalShortcuts(c *ui.Context, surface ui.Element) {
-	if a.shortcutEdit.Open || a.sshClose != nil || a.sshConfigImport != nil || a.persistentSSH.draft != nil {
+	if a.shortcutEdit.Open || a.sshClose != nil || a.sshConfigImport != nil || a.persistentSSH.draft != nil ||
+		a.database.closeID != "" || a.tabRename != nil {
 		return
 	}
-	session, _ := a.session(a.Active)
+	session, ok := a.session(a.Active)
+	if !ok || session.Kind != "" {
+		return
+	}
 	bindings := a.shortcuts()
 	for _, definition := range domain.ShortcutDefinitions() {
 		action := definition.Action
 		if action == domain.ShortcutSidebar || action == domain.ShortcutNewTerminal ||
-			session.Desktop != "" && action != domain.ShortcutClosePane {
+			!session.IsTerminal() && action != domain.ShortcutClosePane {
 			continue
 		}
 		mods, key := shortcutKey(bindings[action])
@@ -152,7 +165,7 @@ func (a *App) terminalShortcuts(c *ui.Context, surface ui.Element) {
 }
 
 func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
-	if session, ok := a.session(a.Active); !ok || session.Desktop != "" && action != domain.ShortcutClosePane {
+	if session, ok := a.session(a.Active); !ok || !session.IsTerminal() && action != domain.ShortcutClosePane {
 		return
 	}
 	switch action {

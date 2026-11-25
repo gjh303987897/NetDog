@@ -264,12 +264,12 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 								})
 							})
 						}).Clicked() {
-							a.openMobileSSHHost(host, false)
+							a.openHost(host, false)
 						}
 						ui.PopoverMenuButton(c, "…", func(m *ui.Menu) {
 							if host.Protocol == domain.ProtocolSSH {
 								if m.Item(a.T("Open persistent SSH session")).Chosen() {
-									a.openMobileSSHHost(host, true)
+									a.openHost(host, true)
 								}
 								if m.Item(a.T("Run persistent task")).Chosen() {
 									a.beginPersistentTask(host)
@@ -298,12 +298,6 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 	})
 }
 
-func (a *App) openMobileSSHHost(host domain.Host, persistent bool) {
-	a.monitorOpen = false
-	a.openHost(host, persistent)
-	a.mobile.page = mobileSessions
-}
-
 func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool) {
 	ui.Column(c).Fill().Children(func() {
 		session, active := a.session(a.Active)
@@ -317,27 +311,32 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 			return
 		}
 		ui.Row(c).Gap(8).Padding(6, 12).AlignItems(ui.Center).Children(func() {
-			tabs := make([]string, len(a.Sessions))
-			selected := 0
-			for i, item := range a.Sessions {
-				tabs[i] = fmt.Sprintf("%d. %s", i+1, item.Title)
-				if item.ID == a.Active {
-					selected = i
+			ui.Icon(c, sessionTabIcon(session)).FontSize(16).Shrink(0)
+			ui.Box(c).Size(8, 8).Shrink(0).Radius(4).Background(sessionTabStatusColor(c.Theme(), session))
+			title := session.TabTitle()
+			ui.PopoverMenuButton(c.Key("session-picker"), title, func(m *ui.Menu) {
+				counts := make(map[string]int, len(a.Sessions))
+				for _, tab := range a.Sessions {
+					counts[tab.TabTitle()]++
 				}
-			}
-			value := tabs[selected]
-			if ui.Select(c, &value, tabs).Label(a.T("Sessions")).Grow(1).MinWidth(0).Height(44).Changed() {
-				for i, tab := range tabs {
-					if value == tab {
-						a.SelectSession(a.Sessions[i].ID)
-						break
+				for i, tab := range a.Sessions {
+					label := tab.TabTitle()
+					if counts[label] > 1 {
+						label = fmt.Sprintf("%d. %s", i+1, label)
+					}
+					if m.Item(label).ID(tab.ID).Subtitle(a.sessionStatusLabel(tab)).Radio(tab.ID == session.ID).Chosen() {
+						a.SelectSession(tab.ID)
 					}
 				}
-				return
-			}
-			if ui.Button(c, a.T("Close session")).Height(44).Clicked() {
+				m.Separator()
+				if m.Item(a.T("Rename tab…")).ID("rename-tab").Chosen() {
+					a.tabRename = &tabRenameDialog{id: session.ID, name: title}
+				}
+			}).Label(a.T("Switch session")).Description(title + " · " + a.sessionStatusLabel(session)).
+				Grow(1).MinWidth(0).Height(44).Justify(ui.SpaceBetween)
+			if ui.Button(c, a.T("Close session")).Height(44).Disabled(!a.canCloseSession(session.ID)).Clicked() {
 				a.CloseSession(session.ID)
-				return
+				c.Invalidate()
 			}
 		})
 		if a.Active != session.ID {
@@ -346,8 +345,13 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 		if _, exists := a.session(session.ID); !exists {
 			return
 		}
-		if session.Desktop != "" && a.remoteDesktops[session.ID] != nil {
-			a.remoteDesktopView(c, session)
+		width, _ := c.Size()
+		_, right, _, left := c.SafeArea()
+		width -= left + right
+		if wide {
+			width -= 265
+		}
+		if a.connectionSessionView(c, session, width) {
 			return
 		}
 		a.sshReconnectStatus(c, session)

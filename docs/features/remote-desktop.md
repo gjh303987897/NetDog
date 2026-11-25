@@ -1,7 +1,7 @@
 # 原生远程桌面
 
 NetDog 在 Windows、macOS、Linux、Android、iOS 和 iPadOS 共用 MyGo
-远程桌面查看器。VNC、Proxmox VE 的 QEMU 控制台和 RDP 各自打开一个会话。
+远程桌面查看器。VNC、Proxmox VE 的 QEMU 控制台和 RDP 都在独立的会话标签内打开，可与终端、数据库和 Proxmox 管理会话切换。
 
 ## VNC
 

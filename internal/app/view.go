@@ -50,7 +50,8 @@ func (a *App) shell(c *ui.Context) {
 
 func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
-		inTerminal := a.Section == SectionHosts && !a.hostEditor && !a.sftpOpen && len(a.Sessions) > 0
+		session, active := a.session(a.Active)
+		inTerminal := active && session.Kind == "" && a.Section == SectionHosts && !a.hostEditor && !a.sftpOpen
 		if !inTerminal {
 			a.terminalFullNavigation = false
 		}
@@ -1101,7 +1102,7 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 }
 
 func (a *App) sessionTabs(c *ui.Context) {
-	tabs := ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Terminal tabs")).Grow(1).
+	tabs := ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Session tabs")).Grow(1).
 		TrackScroll(&a.sessionTabScroll).HandleInput(a.scrollSessionTabs)
 	if a.glassAppearance() {
 		tabs.Height(32).Radius(16)
@@ -1147,19 +1148,14 @@ func (a *App) sessionTabs(c *ui.Context) {
 				}
 				tab.Children(func() {
 					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-						icon := iconHosts
-						if session.Local {
-							icon = iconTerminal
-						} else if session.Desktop != "" {
-							icon = iconDesktop
-						}
 						ui.Box(c).Size(18, 18).Shrink(0).Radius(4).Center().
 							Background(c.Theme().Selection).Children(func() {
-							ui.Icon(c, icon).FontSize(14).TextColor(c.Theme().Text)
+							ui.Icon(c, sessionTabIcon(session)).FontSize(14).TextColor(c.Theme().Text)
 						})
 						ui.Text(c, title).SingleLine().MaxWidth(180)
 						ui.Box(c).Size(8, 8).Shrink(0).Radius(4).Background(sessionTabStatusColor(c.Theme(), session))
-						if ui.ButtonBase(c).Label(a.T("Close %s", title)).Tooltip(a.T("Close")).Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
+						if ui.ButtonBase(c).Label(a.T("Close %s", title)).Tooltip(a.T("Close")).Disabled(!a.canCloseSession(session.ID)).
+							Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
 							ui.Icon(c, iconClose).FontSize(11)
 						}).Clicked() {
 							a.CloseSession(session.ID)
@@ -1169,7 +1165,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 				tab.ContextMenu(func(m *ui.Menu) {
 					target := a.tabPaneTarget(session.ID)
 					owner := a.paneOwner(target)
-					if session.Desktop == "" {
+					if session.IsTerminal() {
 						a.monitorMenu(m, owner)
 						a.fileManagerMenu(m, owner)
 						m.Separator()
@@ -1181,14 +1177,23 @@ func (a *App) sessionTabs(c *ui.Context) {
 					if m.Item(a.T("Rename tab…")).ID("rename-tab").Chosen() {
 						a.tabRename = &tabRenameDialog{id: session.ID, name: title}
 					}
-					closePane := m.Item(a.T(shortcutLabel(domain.ShortcutClosePane))).ID(string(domain.ShortcutClosePane))
-					if mods, key := shortcutKey(a.shortcuts()[domain.ShortcutClosePane]); key != ui.KeyUnknown {
-						closePane.Shortcut(mods, key)
+					disabled := !a.canCloseSession(session.ID)
+					if session.IsTerminal() {
+						closePane := m.Item(a.T(shortcutLabel(domain.ShortcutClosePane))).ID(string(domain.ShortcutClosePane))
+						if mods, key := shortcutKey(a.shortcuts()[domain.ShortcutClosePane]); key != ui.KeyUnknown {
+							closePane.Shortcut(mods, key)
+						}
+						if closePane.Chosen() {
+							a.closePane(target)
+						}
 					}
-					if closePane.Chosen() {
-						a.closePane(target)
+					closeTab := m.Item(a.T("Close tab")).ID("close-tab").Disabled(disabled)
+					if !session.IsTerminal() {
+						if mods, key := shortcutKey(a.shortcuts()[domain.ShortcutClosePane]); key != ui.KeyUnknown {
+							closeTab.Shortcut(mods, key)
+						}
 					}
-					if m.Item(a.T("Close tab")).ID("close-tab").Chosen() {
+					if closeTab.Chosen() {
 						a.CloseSession(session.ID)
 					}
 				})
@@ -1199,6 +1204,19 @@ func (a *App) sessionTabs(c *ui.Context) {
 			a.revealedTab = activeRoot
 		})
 	})
+}
+
+func sessionTabIcon(session domain.Session) *ui.SVG {
+	switch {
+	case session.Kind == domain.SessionDatabase:
+		return iconDatabase
+	case session.Desktop != "":
+		return iconDesktop
+	case session.Local:
+		return iconTerminal
+	default:
+		return iconHosts
+	}
 }
 
 func sessionTabStatusColor(t *ui.Theme, session domain.Session) ui.Color {
@@ -1254,14 +1272,13 @@ func (a *App) activeTerminal(c *ui.Context, colors theme.Palette) {
 	a.workspacePane(c, a.Active, colors, false)
 }
 
-func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool) {
+func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool) {
 	session, ok := a.session(id)
 	if !ok {
 		a.emptyWorkSurface(c, colors)
 		return
 	}
-	if session.Desktop != "" && a.remoteDesktops[id] != nil {
-		a.remoteDesktopView(c, session)
+	if a.connectionSessionView(c, session, a.paneViewport.size.width) {
 		return
 	}
 	surface := ui.Column(c).Fill().Background(colors.Panel)
@@ -1296,6 +1313,25 @@ func (a *App) sessionTerminal(c *ui.Context, colors theme.Palette, id string, au
 			term.Send([]byte(command + "\r"))
 		})
 	})
+}
+
+// connectionSessionView renders the connection types shared by the desktop and mobile shells.
+func (a *App) connectionSessionView(c *ui.Context, tab domain.Session, width float32) bool {
+	switch {
+	case tab.Kind == domain.SessionDatabase:
+		if session := a.database.sessions[tab.ID]; session != nil {
+			a.databaseTab(c.Key(tab.ID), session, width >= 760)
+		}
+	case tab.Kind == domain.SessionProxmox:
+		if session := a.proxmox.sessions[tab.ID]; session != nil {
+			a.proxmoxTab(c.Key(tab.ID), session)
+		}
+	case tab.Desktop != "":
+		a.remoteDesktopView(c.Key(tab.ID), tab)
+	default:
+		return false
+	}
+	return true
 }
 
 func (a *App) markdownReplacesTerminal(id string) bool {

@@ -188,6 +188,8 @@ type App struct {
 // New returns an empty shell. Saved data is restored by AttachStore.
 func New() *App {
 	return &App{
+		database:           databaseWorkspace{sessions: make(map[string]*databaseSession)},
+		proxmox:            proxmoxWorkspace{sessions: make(map[string]*proxmoxSession)},
 		Section:            SectionHosts,
 		Settings:           domain.DefaultSettings(),
 		windowPlatform:     runtime.GOOS,
@@ -222,7 +224,7 @@ func (a *App) VisibleHosts() []domain.Host {
 	return out
 }
 
-// OpenHost creates a native terminal session for a host.
+// OpenHost opens a session for a saved host.
 func (a *App) OpenHost(host domain.Host) {
 	a.openHost(host, false)
 }
@@ -235,27 +237,42 @@ func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) s
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
 	host = a.resolveHostCredentials(domain.NormalizeHost(host))
-	a.paneLimit = paneLimitNotice{}
 	id := a.newSessionID()
-	session := domain.NormalizeSession(domain.Session{
+	session := domain.Session{
 		ID:     id,
 		HostID: host.ID,
 		Title:  host.Label,
 		Status: domain.SessionConnecting,
 		Local:  host.Protocol == domain.ProtocolLocal,
-	})
+	}
 	if persistent && host.Protocol == domain.ProtocolSSH {
 		if name == "" {
 			name = a.newTmuxSessionName()
 		}
 		session.SSHSessionName = name
 	}
-	a.Sessions = append(a.Sessions, session)
-	a.focusNewPane(id)
-	a.Section = SectionHosts
+	a.addSessionTab(session)
 	a.startHostSession(id, host)
 	a.persist()
 	return id
+}
+
+func (a *App) addSessionTab(session domain.Session) {
+	a.paneLimit = paneLimitNotice{}
+	a.Sessions = append(a.Sessions, domain.NormalizeSession(session))
+	a.focusNewPane(session.ID)
+	a.monitorOpen = false
+	a.showSessionWorkspace()
+}
+
+func (a *App) showSessionWorkspace() {
+	if a.sftpOpen {
+		a.CloseSFTP()
+	}
+	a.Section = SectionHosts
+	if a.mobile != nil {
+		a.showMobilePage(mobileSessions)
+	}
 }
 
 // newSessionID also checks restored tabs, whose IDs predate this process.
@@ -325,7 +342,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 		return
 	}
 	session, ok := a.session(a.paneOwner(id))
-	if !ok || session.Desktop != "" {
+	if !ok || !session.IsTerminal() {
 		return
 	}
 	host, found := a.hostForSession(session)
@@ -461,11 +478,15 @@ func (a *App) OpenLocalTerminal() {
 	a.OpenHost(domain.NormalizeHost(domain.Host{ID: "local", Label: a.T("Local Terminal"), Protocol: domain.ProtocolLocal}))
 }
 
-// CloseSession closes a native terminal and chooses the nearest remaining tab.
+// CloseSession closes a session and chooses the nearest remaining tab.
 func (a *App) CloseSession(id string) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
-	if !a.confirmSSHClose(id, false) {
+	a.requestSessionClose(id)
+}
+
+func (a *App) requestSessionClose(id string) {
+	if !a.confirmDatabaseClose(id) && !a.confirmSSHClose(id, false) {
 		a.closeSession(id)
 	}
 }
@@ -486,7 +507,7 @@ func (a *App) closeSession(id string) {
 	if root := a.splitTrees[id]; root != nil {
 		for _, childID := range domain.PaneSessions(root) {
 			if childID != id && a.toolPanes[childID].owner == "" {
-				a.closeTerminal(childID)
+				a.releaseSession(childID)
 				a.removeSession(childID)
 			}
 		}
@@ -502,26 +523,42 @@ func (a *App) closeSession(id string) {
 	if index < 0 {
 		return
 	}
-	a.closeTerminal(id)
+	a.releaseSession(id)
 	a.Sessions = append(a.Sessions[:index], a.Sessions[index+1:]...)
 	if activeInWorkspace {
-		switch {
-		case len(a.Sessions) == 0:
-			a.Active = ""
-		case index >= len(a.Sessions):
-			a.Active = a.Sessions[len(a.Sessions)-1].ID
-		default:
-			a.Active = a.Sessions[index].ID
+		a.requestPaneFocus(neighborSessionTab(a.Sessions, index))
+		if a.Active == "" && a.Section == SectionHosts {
+			switch session.Kind {
+			case domain.SessionDatabase:
+				a.Section = SectionDatabase
+			case domain.SessionProxmox:
+				a.Section = SectionProxmox
+			}
 		}
-		a.requestPaneFocus(a.Active)
 	}
 	a.reconcileMonitor()
 	_ = a.persist()
 }
 
-func (a *App) closeTerminal(id string) {
+func neighborSessionTab(sessions []domain.Session, index int) string {
+	for _, session := range sessions[index:] {
+		if session.RootID == "" {
+			return session.ID
+		}
+	}
+	for i := index - 1; i >= 0; i-- {
+		if sessions[i].RootID == "" {
+			return sessions[i].ID
+		}
+	}
+	return ""
+}
+
+func (a *App) releaseSession(id string) {
 	delete(a.openingPanes, id)
 	delete(a.terminalHighlights, id)
+	a.disconnectDatabase(id)
+	a.disconnectProxmox(id)
 	a.closeRemoteDesktop(id)
 	a.closeSSHSession(id)
 	if a.mobile != nil {
@@ -556,7 +593,7 @@ func (a *App) removeSession(id string) {
 	}
 }
 
-// CloseAll releases every terminal when the window goes away.
+// CloseAll releases every session when the window goes away.
 func (a *App) CloseAll() {
 	if !a.inView.Load() {
 		a.stateMu.Lock()
@@ -568,8 +605,12 @@ func (a *App) CloseAll() {
 	a.StopAllPortForwards()
 	a.StopAutoSync()
 	a.StopBridge()
-	a.disconnectDatabase()
-	a.disconnectProxmox()
+	for id := range a.database.sessions {
+		a.disconnectDatabase(id)
+	}
+	for id := range a.proxmox.sessions {
+		a.disconnectProxmox(id)
+	}
 	for id := range a.remoteDesktops {
 		a.closeRemoteDesktop(id)
 	}
@@ -1347,15 +1388,22 @@ func (a *App) setSFTPError(err error) {
 	})
 }
 
-// SelectSession changes the active terminal tab.
+// SelectSession changes the active tab.
 func (a *App) SelectSession(id string) {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
+	session, ok := a.session(a.paneOwner(id))
+	if !ok {
+		return
+	}
 	if a.workspaceRoot(id) != a.workspaceRoot(a.Active) {
 		a.paneLimit = paneLimitNotice{}
 	}
 	a.requestPaneFocus(id)
-	a.Section = SectionHosts
+	if !session.IsTerminal() {
+		a.monitorOpen = false
+	}
+	a.showSessionWorkspace()
 	a.reconcileMonitor()
 }
 
@@ -1432,7 +1480,7 @@ func (a *App) AttachStore(s *store.Store) error {
 		a.restorePersistentSSHRecords(state.OpenTabs)
 		if a.mobile == nil && state.Settings.RestoreSessions && len(state.OpenTabs) > 0 {
 			for _, session := range state.OpenTabs {
-				if session.Desktop != domain.DesktopProxmox {
+				if session.Restorable() {
 					a.Sessions = append(a.Sessions, session)
 				}
 			}
@@ -1552,7 +1600,7 @@ func (a *App) persist() error {
 	}
 	var tabs []domain.Session
 	for _, session := range a.Sessions {
-		if session.Desktop != domain.DesktopProxmox {
+		if session.Restorable() {
 			tabs = append(tabs, session)
 		}
 	}
@@ -1618,6 +1666,8 @@ func (a *App) View(c *ui.Context) {
 	a.releaseInactiveDesktopInput()
 	if a.mobile != nil {
 		a.mobileView(c)
+		a.tabRenameView(c)
+		a.databaseCloseView(c)
 		a.sshConfigImportView(c)
 		a.sshCloseView(c)
 		a.persistentTaskDialog(c)
@@ -1628,6 +1678,7 @@ func (a *App) View(c *ui.Context) {
 	a.reconcileMonitor()
 	a.shell(c)
 	a.tabRenameView(c)
+	a.databaseCloseView(c)
 	a.sshConfigImportView(c)
 	a.sshCloseView(c)
 	a.persistentTaskDialog(c)

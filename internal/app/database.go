@@ -30,19 +30,20 @@ type databaseWorkspace struct {
 	editFiles     bool
 	pickerVersion uint64
 	notice        i18n.Message
-	session       *databaseSession
+	sessions      map[string]*databaseSession
+	closeID       string
 }
 
 type databaseSession struct {
+	id            string
 	ctx           context.Context
-	close         context.CancelFunc
+	cancel        context.CancelFunc
 	operation     context.CancelFunc
 	config        domain.DatabaseConnection
 	client        *database.Client
 	tunnel        *ssh.Client
 	temporaryFile string
 	copyChanged   bool
-	discardCopy   bool
 	savingRow     bool
 
 	objects                   []database.Object
@@ -119,14 +120,16 @@ func (a *App) saveDatabaseDraft() {
 	}
 }
 
-func (a *App) disconnectDatabase() {
-	workspace := &a.database
-	session := workspace.session
-	workspace.session = nil
+func (a *App) disconnectDatabase(id string) {
+	session := a.database.sessions[id]
 	if session == nil {
 		return
 	}
-	session.close()
+	delete(a.database.sessions, id)
+	if a.database.closeID == id {
+		a.database.closeID = ""
+	}
+	session.cancel()
 	// A connection still being opened is owned by the worker until it is handed off.
 	if session.client != nil {
 		client, tunnel, file := session.client, session.tunnel, session.temporaryFile
@@ -149,43 +152,52 @@ func closeDatabaseResources(client *database.Client, tunnel *ssh.Client, file st
 func (a *App) connectDatabase(config domain.DatabaseConnection, temporaryFile string) {
 	workspace := &a.database
 	config, err := config.Normalize()
+	if config.Name == "" {
+		config.Name = a.T("Databases (Beta)")
+		if config.File != "" {
+			config.Name = filepath.Base(config.File)
+		}
+	}
+	id := a.newSessionID()
+	ctx, cancel := context.WithCancel(context.Background())
+	session := &databaseSession{id: id, ctx: ctx, cancel: cancel, config: config, temporaryFile: temporaryFile, row: -1}
+	workspace.sessions[id], workspace.notice = session, i18n.Message{}
+	a.addSessionTab(domain.Session{ID: id, Kind: domain.SessionDatabase, Title: config.Name})
+	fail := func(notice i18n.Message) {
+		session.operation = nil
+		session.notice, session.failed = notice, true
+		cancel()
+		a.setSessionError(id, notice.Text("en"))
+	}
 	if err != nil {
-		workspace.notice = i18n.M(err.Error())
+		fail(i18n.M(err.Error()))
 		closeDatabaseResources(nil, nil, temporaryFile)
 		return
 	}
 	var route []domain.Host
 	if config.JumpHostID != "" {
-		index := slices.IndexFunc(a.Hosts, func(host domain.Host) bool {
-			return host.ID == config.JumpHostID && domain.NormalizeHost(host).Protocol == domain.ProtocolSSH
-		})
-		if index < 0 {
-			workspace.notice = i18n.M("Unavailable jump host")
+		host, available := a.savedSSHHost(config.JumpHostID)
+		if !available {
+			fail(i18n.M("Unavailable jump host"))
 			closeDatabaseResources(nil, nil, temporaryFile)
 			return
 		}
-		route, err = a.sshRoute(a.Hosts[index])
+		route, err = a.sshRoute(host)
 		if err != nil {
-			workspace.notice = i18n.M("Could not connect to database: %s", err)
+			fail(i18n.M("Could not connect to database: %s", err))
 			closeDatabaseResources(nil, nil, temporaryFile)
 			return
 		}
 	}
-	a.disconnectDatabase()
-	ctx, cancel := context.WithCancel(context.Background())
 	opCtx, done := context.WithCancel(ctx)
-	if config.Name == "" {
-		config.Name = filepath.Base(config.File)
-	}
+	session.operation = done
 	known, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
-	session := &databaseSession{ctx: ctx, close: cancel, operation: done, config: config, temporaryFile: temporaryFile, row: -1}
 	example := "SELECT 1;"
 	if config.Engine == domain.Oracle {
 		example = "SELECT 1 FROM DUAL;"
 	}
 	session.sql.Buffer = editor.NewBuffer(example)
 	session.sql.Buffer.SetLanguage(editor.LanguageFor("query.sql"))
-	workspace.session, workspace.notice = session, i18n.Message{}
 	go func() {
 		defer done()
 		var tunnel *ssh.Client
@@ -208,22 +220,21 @@ func (a *App) connectDatabase(config domain.DatabaseConnection, temporaryFile st
 		}
 		handedOff := false
 		a.update(func() {
-			canceled := opCtx.Err() != nil
-			if workspace.session != session || canceled || connectErr != nil {
-				if workspace.session == session {
-					workspace.session = nil
-					cancel()
-					if canceled {
-						workspace.notice = i18n.M("Connection canceled.")
-					} else {
-						workspace.notice = i18n.M("Could not connect to database: %s", connectErr)
-					}
-				}
+			if workspace.sessions[id] != session {
+				return
+			}
+			if opCtx.Err() != nil {
+				fail(i18n.M("Connection canceled."))
+				return
+			}
+			if connectErr != nil {
+				fail(i18n.M("Could not connect to database: %s", connectErr))
 				return
 			}
 			handedOff = true
 			session.operation = nil
 			session.client, session.tunnel, session.objects, session.moreObjects = client, tunnel, objects, more
+			a.setSessionStatus(id, domain.SessionConnected)
 		})
 		if !handedOff {
 			closeDatabaseResources(client, tunnel, temporaryFile)
@@ -287,7 +298,7 @@ func (a *App) runDatabaseOperation(session *databaseSession, work func(context.C
 		defer cancel()
 		apply, err := work(ctx)
 		a.update(func() {
-			if a.database.session != session {
+			if a.database.sessions[session.id] != session {
 				return
 			}
 			session.operation = nil
@@ -381,7 +392,5 @@ func isSQLiteDatabaseFile(name string) bool {
 }
 
 func (a *App) openLocalSQLiteFile(path string) {
-	a.Section = SectionDatabase
-	a.database.draft = nil
 	a.connectDatabase(domain.DatabaseConnection{Engine: domain.SQLite, File: path, AllowEdits: a.database.editFiles}, "")
 }

@@ -166,9 +166,20 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 			}
 			click("Databases (Beta)")
 			click("Connect")
-			wait(func() bool { return a.database.session != nil && a.database.session.client != nil })
+			var session *databaseSession
+			wait(func() bool {
+				session = a.database.sessions[a.Active]
+				return session != nil && session.client != nil
+			})
+			// The mobile picker supplies a private copy to the same session.
+			if a.mobile != nil {
+				a.stateMu.Lock()
+				session.temporaryFile = path
+				a.stateMu.Unlock()
+				tt.Frame()
+			}
 			click("main.records")
-			wait(func() bool { return a.database.session.object != nil })
+			wait(func() bool { return session.object != nil })
 			if !tt.HasText("Sample row") {
 				t.Fatal("the browser did not display table data")
 			}
@@ -178,7 +189,7 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 			}
 			click("SQL query")
 			click("Run query")
-			wait(func() bool { return len(a.database.session.queryResult.Rows) > 0 })
+			wait(func() bool { return len(session.queryResult.Rows) > 0 })
 			if !tt.HasText("Export CSV") {
 				t.Fatal("query toolbar is missing")
 			}
@@ -186,10 +197,40 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 			if !tt.HasText("Row order · 0 to 1") {
 				t.Fatal("numeric chart did not open")
 			}
+			// A second database and a terminal can be opened without
+			// replacing the first connection or its result.
+			a.stateMu.Lock()
+			a.addSessionTab(domain.Session{ID: "shell", Title: "Existing shell", HostID: "local", Local: true})
+			a.connectDatabase(domain.DatabaseConnection{Engine: domain.SQLite, File: path, Name: "Other database"}, "")
+			other := a.database.sessions[a.Active]
+			a.stateMu.Unlock()
+			wait(func() bool { return other.client != nil })
+			if tt.HasText("Row order · 0 to 1") || !tt.HasText("main.records") {
+				t.Fatal("the second tab did not open its own database view")
+			}
+			pickSessionTab(t, tt, a, "Example")
+			if !tt.HasText("Row order · 0 to 1") {
+				t.Fatal("switching tabs lost the first query and chart")
+			}
+			pickSessionTab(t, tt, a, "Existing shell")
+			if !tt.HasText("Connecting...") && a.mobile == nil {
+				t.Fatal("the terminal tab was replaced by the database view")
+			}
+			pickSessionTab(t, tt, a, "Other database")
+			click("Disconnect")
+			saved, _, err := s.Load()
+			if err != nil || len(saved.OpenTabs) != 1 || saved.OpenTabs[0].ID != "shell" {
+				t.Fatalf("the vault should restore only the terminal tab: %v", err)
+			}
+			a.CloseSession("shell")
+			tt.Frame()
+			if !tt.HasText("Row order · 0 to 1") {
+				t.Fatal("closing other sessions did not return to the original chart")
+			}
 			click("Back to results")
 			click("Tables and views")
 			click("main.records")
-			wait(func() bool { return a.database.session.browse && a.database.session.operation == nil })
+			wait(func() bool { return session.browse && session.operation == nil })
 			cell, ok := tt.Find("Sample row")
 			if !ok {
 				t.Fatal("the record cell is missing")
@@ -200,13 +241,37 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 			click("Set NULL")
 			click("Save changes")
 			wait(func() bool {
-				session := a.database.session
 				return session.operation == nil && session.rowEdit == nil && len(session.result.Rows) == 1 && session.result.Rows[0][1].Null
 			})
 			if !tt.HasText("Row saved.") {
 				t.Fatal("the row editor did not confirm the save")
 			}
-			click("Disconnect")
+			switch layout.name {
+			case "desktop":
+				click("Close Example")
+			case "ipad":
+				tt.Key(ui.Super|ui.Shift, ui.KeyW)
+				tt.Frame()
+			case "ios":
+				click("Close session")
+			default:
+				click("Disconnect")
+			}
+			if a.mobile != nil {
+				if !tt.HasText("Close the edited SQLite copy?") {
+					t.Fatal("closing the SQLite tab did not protect edited data")
+				}
+				click("Cancel")
+				if _, err := os.Stat(path); err != nil || !tt.HasText("Row saved.") {
+					t.Fatalf("canceling the close did not retain the SQLite copy and edits: %v", err)
+				}
+				click("Close session")
+				click("Discard copy changes")
+				wait(func() bool {
+					_, err := os.Stat(path)
+					return os.IsNotExist(err)
+				})
+			}
 			if !tt.HasText("Example") {
 				t.Fatal("the connection list did not return")
 			}

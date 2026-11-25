@@ -157,17 +157,13 @@ func (a *App) testDesktopHost(ctx context.Context, host domain.Host, known strin
 }
 
 func (a *App) openPVEConsole(config domain.ProxmoxConnection, guest proxmox.Resource) {
-	route, err := a.snapshotJump(config.JumpHostID)
-	if err != nil {
-		a.proxmox.notice = i18n.M(err.Error())
-		if session := a.proxmox.session; session != nil {
-			session.notice = a.proxmox.notice
-		}
-		return
-	}
+	route, routeErr := a.snapshotJump(config.JumpHostID)
 	// The tab owns its own API connection and SSH route. Closing or switching
 	// the inventory panel does not disconnect remote desktops.
 	open := func(ctx context.Context) (remotedesktop.Client, error) {
+		if routeErr != nil {
+			return nil, routeErr
+		}
 		var jump *ssh.Client
 		var dial func(context.Context, string, string) (net.Conn, error)
 		if route != nil {
@@ -198,17 +194,10 @@ func (a *App) openPVEConsole(config domain.ProxmoxConnection, guest proxmox.Reso
 		}
 		return vnc.Open(ctx, &desktopStream{ReadWriteCloser: stream, closeRoute: cleanup}, password)
 	}
-	a.CloseSFTP()
 	id := a.newSessionID()
-	a.Sessions = append(a.Sessions, domain.NormalizeSession(domain.Session{
+	a.addSessionTab(domain.Session{
 		ID: id, Title: guest.Label(), Desktop: domain.DesktopProxmox,
-	}))
-	a.focusNewPane(id)
-	a.Section = SectionHosts
-	if a.mobile != nil {
-		a.mobile.page = mobileSessions
-		a.monitorOpen = false
-	}
+	})
 	a.addRemoteDesktop(id, open)
 }
 

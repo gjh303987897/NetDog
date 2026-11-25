@@ -40,6 +40,9 @@ func (a *App) MonitorOpen() bool {
 func (a *App) ToggleMonitor() {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
+	if session, ok := a.session(a.Active); !ok || !session.IsTerminal() {
+		return
+	}
 	if a.mobile == nil {
 		a.toggleSessionMonitor(a.Active)
 		return
@@ -53,7 +56,7 @@ func (a *App) ToggleMonitor() {
 }
 
 func (a *App) toggleSessionMonitor(id string) {
-	if _, ok := a.session(id); !ok {
+	if session, ok := a.session(id); !ok || !session.IsTerminal() {
 		return
 	}
 	if paneID := a.toolPaneID(id, toolMonitor); paneID != "" {
@@ -100,7 +103,7 @@ func (a *App) reconcileMonitor() {
 
 func (a *App) ensureMonitor(id string) {
 	session, exists := a.session(id)
-	if !exists || !a.monitorVisible(id) || a.monitorRuns[id] != nil {
+	if !exists || !session.IsTerminal() || !a.monitorVisible(id) || a.monitorRuns[id] != nil {
 		return
 	}
 	conn := a.sessionConns[session.ID]

@@ -63,10 +63,15 @@ func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, comp
 		box.Role(ui.RoleGroup).Label(a.T(label))
 	} else if session, ok := a.session(id); ok {
 		label := "Terminal pane %s"
-		if session.Desktop != "" {
+		switch {
+		case session.Kind == domain.SessionDatabase:
+			label = "Database session %s"
+		case session.Kind == domain.SessionProxmox:
+			label = "Proxmox session %s"
+		case session.Desktop != "":
 			label = "Remote desktop %s"
 		}
-		box.Role(ui.RoleGroup).Label(a.T(label, session.Title))
+		box.Role(ui.RoleGroup).Label(a.T(label, session.TabTitle()))
 	}
 	motion := ui.ElementTransition{
 		Position: true, Size: true, Animation: &workspacePaneAnimation,
@@ -89,7 +94,7 @@ func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, comp
 	box.Children(func() {
 		switch {
 		case !isTool:
-			a.sessionTerminal(c, colors, id, active, compact)
+			a.sessionPane(c, colors, id, active, compact)
 		case tool.kind == toolFiles:
 			a.fileManagerView(c, tool.owner, colors)
 		case tool.kind == toolMonitor:

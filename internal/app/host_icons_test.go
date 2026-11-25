@@ -112,6 +112,9 @@ func TestHostOSProbeThroughJump(t *testing.T) {
 		t.Fatal("icon detection did not use the final SSH target")
 	}
 	tt := ui.NewTester(a.View, 420, 800)
+	if err := tt.Click(a.T("Hosts")); err != nil {
+		t.Fatal(err)
+	}
 	assertHostIconDescription(t, tt, savedTarget.Label, "Debian")
 
 	// Editing a jump may send the same private address to another machine.

@@ -22,7 +22,7 @@ func (a *App) exportDatabaseCSV(session *databaseSession) {
 	go func() {
 		destination, err := saveDatabaseCSV(result)
 		a.update(func() {
-			if a.database.session != session {
+			if a.database.sessions[session.id] != session {
 				return
 			}
 			session.exporting = false

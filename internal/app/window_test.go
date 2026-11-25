@@ -126,7 +126,7 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 				tt.Frame()
 				// Tester.Find returns window coordinates even when content is zoomed.
 				width := float32(tc.width)
-				for _, label := range []string{"Application title", "Terminal tabs", "New local terminal", "Drag window", "Hide sidebar"} {
+				for _, label := range []string{"Application title", "Session tabs", "New local terminal", "Drag window", "Hide sidebar"} {
 					r, ok := tt.Find(label)
 					if !ok || r.W <= 0 || r.X < tc.bar.Left || r.X+r.W > width-tc.bar.Right {
 						t.Fatalf("%s overlaps the native buttons: %+v (width=%v insets=%+v)", label, r, width, tc.bar)
@@ -186,7 +186,7 @@ func TestIntegratedTitleBarOverflow(t *testing.T) {
 	tt := ui.NewTester(app.View, 860, 560)
 	tt.SetTitleBar(ui.TitleBar{Height: 44, Right: 138})
 	tt.Frame()
-	tabs, _ := tt.Find("Terminal tabs")
+	tabs, _ := tt.Find("Session tabs")
 	drag, ok := tt.Find("Drag window")
 	add, _ := tt.Find("New local terminal")
 	if !ok || drag.W < 64 || add.X+add.W > tabs.X || tabs.X+tabs.W > drag.X {
@@ -360,7 +360,7 @@ func TestTitleBarBlankSpaceRemainsAWindowDragHandle(t *testing.T) {
 				}, 1180, 760)
 				tt.SetTitleBar(tc.bar)
 				tt.Frame()
-				tabs, _ := tt.Find("Terminal tabs")
+				tabs, _ := tt.Find("Session tabs")
 				tab, _ := tt.Find("Terminal")
 				x, y := tabs.X+tabs.W*0.75, tabs.Y+tabs.H/2
 				if x <= tab.X+tab.W || x >= tabs.X+tabs.W {
@@ -411,7 +411,7 @@ func TestTitleBarOverflowScrollingInputs(t *testing.T) {
 				tt := ui.NewTester(app.View, 860, 560)
 				tt.SetTitleBar(tc.bar)
 				tt.Frame()
-				tabs, _ := tt.Find("Terminal tabs")
+				tabs, _ := tt.Find("Session tabs")
 				x, y := tabs.X+tabs.W/2, tabs.Y+tabs.H/2
 				assertVisible := func(index int) {
 					t.Helper()
@@ -498,7 +498,7 @@ func assertTitleBarEdges(t *testing.T, tt *ui.Tester, side titleBarSide, bar ui.
 			t.Fatalf("sidebar toggle overlaps the new-terminal button or drag area: %+v", sidebar)
 		}
 	}
-	tabs, ok := tt.Find("Terminal tabs")
+	tabs, ok := tt.Find("Session tabs")
 	if ok != hasTabs {
 		t.Fatalf("terminal strip present=%v, want %v", ok, hasTabs)
 	}

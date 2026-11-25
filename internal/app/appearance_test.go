@@ -286,7 +286,7 @@ func TestGlassSelectionRecedesWithoutLosingTabInteraction(t *testing.T) {
 					Dark: dark, Preferences: ui.Preferences{ReduceMotion: true},
 				})
 				tab, _ := tt.Find("First terminal")
-				tabs, _ := tt.Find("Terminal tabs")
+				tabs, _ := tt.Find("Session tabs")
 				contrast := func() int {
 					t.Helper()
 					img := tt.Image()

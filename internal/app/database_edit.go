@@ -117,25 +117,75 @@ func (a *App) databaseCopyActions(c *ui.Context, session *databaseSession) {
 			label = "Save the edited copy to keep your changes."
 		}
 		ui.Text(c, a.T(label)).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Row(c).Gap(6).FillWidth().Children(func() {
-			if ui.Button(c, a.T("Save database copy")).Height(40).
-				Disabled(session.operation != nil || session.exporting || session.rowEdit != nil || !session.copyChanged).Clicked() {
-				a.saveDatabaseCopy(session)
-			}
-			if session.discardCopy && ui.Button(c, a.T("Discard copy changes")).Height(40).Disabled(session.exporting || session.operation != nil).Clicked() {
-				a.disconnectDatabase()
-			}
-		})
+		if ui.Button(c, a.T("Save database copy")).Height(40).
+			Disabled(session.operation != nil || session.exporting || session.rowEdit != nil || !session.copyChanged).Clicked() {
+			a.saveDatabaseCopy(session, false)
+		}
 	})
 }
 
-func (a *App) saveDatabaseCopy(session *databaseSession) {
-	session.exporting, session.discardCopy = true, false
+func (s *databaseSession) canClose() bool {
+	return !s.savingRow && !s.exporting
+}
+
+func (a *App) canCloseSession(id string) bool {
+	session := a.database.sessions[id]
+	return session == nil || session.canClose()
+}
+
+func (a *App) confirmDatabaseClose(id string) bool {
+	session := a.database.sessions[id]
+	if session == nil {
+		return false
+	}
+	if !session.canClose() || a.database.closeID != "" {
+		return true
+	}
+	if !session.copyChanged {
+		return false
+	}
+	a.database.closeID = id
+	a.refresh()
+	return true
+}
+
+func (a *App) databaseCloseView(c *ui.Context) {
+	session := a.database.sessions[a.database.closeID]
+	if session == nil {
+		return
+	}
+	open := true
+	title := a.T("Close the edited SQLite copy?")
+	ui.Modal(c.Key("database-copy-close"), &open, func() {
+		ui.Column(c).Width(360).Gap(10).Children(func() {
+			ui.Text(c, title).FontSize(20).Bold()
+			ui.Text(c, a.T("Save the database copy to keep your changes after closing this tab."))
+			if ui.PrimaryButton(c, a.T("Save and close")).FillWidth().Height(44).Disabled(session.operation != nil).Clicked() && open {
+				a.saveDatabaseCopy(session, true)
+				open = false
+			}
+			if ui.Button(c, a.T("Discard copy changes")).FillWidth().Height(44).Clicked() && open {
+				a.closeSession(session.id)
+				open = false
+			}
+			if ui.Button(c, a.T("Cancel")).FillWidth().Height(44).Clicked() {
+				open = false
+			}
+		})
+	}).Label(title)
+	if !open {
+		a.database.closeID = ""
+		c.Invalidate()
+	}
+}
+
+func (a *App) saveDatabaseCopy(session *databaseSession, closeTab bool) {
+	session.exporting = true
 	client, ctx, name := session.client, session.ctx, filepath.Base(session.config.File)
 	go func() {
 		destination, err := exportSQLiteCopy(ctx, client, name)
 		a.update(func() {
-			if a.database.session != session {
+			if a.database.sessions[session.id] != session {
 				return
 			}
 			session.exporting = false
@@ -143,6 +193,10 @@ func (a *App) saveDatabaseCopy(session *databaseSession) {
 				session.notice, session.failed = i18n.M("Could not save the database copy: %s", err), true
 			} else if destination != "" {
 				session.copyChanged = false
+				if closeTab {
+					a.closeSession(session.id)
+					return
+				}
 				session.notice, session.failed = i18n.M("Database copy saved."), false
 			}
 		})

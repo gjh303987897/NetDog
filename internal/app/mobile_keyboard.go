@@ -11,18 +11,18 @@ import (
 
 func (a *App) mobileKeyboardShortcuts(c *ui.Context) {
 	if !a.mobile.apple || a.hostEditor || a.keyEditor || a.sshClose != nil || a.sshConfigImport != nil ||
-		a.persistentSSH.draft != nil || a.Section == SectionPersistentSSH || a.mobile.page == mobileSettings {
+		a.database.closeID != "" || a.tabRename != nil || a.persistentSSH.draft != nil ||
+		a.Section == SectionPersistentSSH || a.mobile.page == mobileSettings {
 		return
 	}
 	for i := range min(len(a.Sessions), 9) {
 		if c.Shortcut(ui.Super, ui.Key1+ui.Key(i)) && !c.ShortcutRepeated() {
 			a.SelectSession(a.Sessions[i].ID)
-			a.showMobilePage(mobileSessions)
 			return
 		}
 	}
 	session, ok := a.session(a.Active)
-	if !ok || a.mobile.page != mobileSessions || a.Section == SectionProxmox {
+	if !ok || a.mobile.page != mobileSessions || a.Section != SectionHosts {
 		return
 	}
 	// The iPad uses the same Command bindings and device-local overrides as
@@ -48,10 +48,10 @@ func (a *App) mobileKeyboardShortcuts(c *ui.Context) {
 		}
 		a.CloseSession(session.ID)
 		a.pendingTerminalFocus = a.Active
-	case session.Desktop == "" && session.Status == domain.SessionConnected && pressed(domain.ShortcutFileManager):
+	case session.IsTerminal() && session.Status == domain.SessionConnected && pressed(domain.ShortcutFileManager):
 		a.monitorOpen = false
 		a.toggleFileManager(session.ID)
-	case session.Desktop == "" && session.Status == domain.SessionConnected && pressed(domain.ShortcutMonitor):
+	case session.IsTerminal() && session.Status == domain.SessionConnected && pressed(domain.ShortcutMonitor):
 		a.ToggleMonitor()
 	}
 }

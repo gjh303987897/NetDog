@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// SessionStatus is the lifecycle of a terminal tab.
+// SessionStatus is the lifecycle of an open session.
 type SessionStatus string
 
 const (
@@ -15,9 +15,18 @@ const (
 	SessionClosed       SessionStatus = "closed"
 )
 
-// Session is a terminal tab owned by the native shell.
+// SessionKind identifies workspaces that open independently of a saved host.
+type SessionKind string
+
+const (
+	SessionDatabase SessionKind = "database"
+	SessionProxmox  SessionKind = "proxmox"
+)
+
+// Session is a tab or terminal pane owned by the native shell.
 type Session struct {
 	ID             string        `json:"id"`
+	Kind           SessionKind   `json:"kind,omitempty"`
 	HostID         string        `json:"hostId"`
 	Title          string        `json:"title"`
 	CustomTitle    string        `json:"customTitle,omitempty"`
@@ -28,6 +37,15 @@ type Session struct {
 	Error          string        `json:"error,omitempty"`
 	SSHSessionName string        `json:"sshSessionName,omitempty"`
 	Desktop        Protocol      `json:"desktop,omitempty"`
+}
+
+func (s Session) IsTerminal() bool {
+	return s.Kind == "" && s.Desktop == ""
+}
+
+// Restorable reports whether the tab can be reopened from the host vault.
+func (s Session) Restorable() bool {
+	return s.Kind == "" && s.Desktop != DesktopProxmox
 }
 
 // NormalizeSession applies safe display defaults.

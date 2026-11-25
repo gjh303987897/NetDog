@@ -16,55 +16,53 @@ import (
 func (a *App) databaseView(c *ui.Context, mobile bool) {
 	a.loadDatabaseConnections()
 	workspace := &a.database
-	width, _ := c.Size()
-	if !mobile && !a.Settings.SidebarHidden {
-		width -= sidebarWidth
-	}
-	_, right, _, left := c.SafeArea()
-	wide := width-left-right >= 760
 	ui.Column(c.Key("database-workspace")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		session := workspace.session
 		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			if mobile && session == nil && workspace.draft == nil && ui.Button(c, a.T("Back")).Height(44).Clicked() {
-				a.Section = SectionHosts
+			if mobile && workspace.draft == nil && ui.Button(c, a.T("Back")).Height(44).Clicked() {
+				a.showMobilePage(mobileHosts)
 			}
-			title := a.T("Databases (Beta)")
-			if session != nil {
-				title = session.config.Name
-			}
-			ui.Text(c, title).Bold().FontSize(20).SingleLine().Grow(1).MinWidth(0)
-			if session != nil {
-				if session.operation != nil && !session.savingRow && ui.Button(c, a.T("Cancel request")).Height(40).Clicked() {
-					session.operation()
-				}
-				if ui.Button(c, a.T("Disconnect")).Height(40).Disabled(session.savingRow || session.exporting).Clicked() {
-					if session.copyChanged {
-						session.discardCopy = true
-					} else {
-						a.disconnectDatabase()
-					}
-				}
-			}
+			ui.Text(c, a.T("Databases (Beta)")).Bold().FontSize(20).SingleLine().Grow(1).MinWidth(0)
 		})
 		ui.Divider(c)
 		if !workspace.notice.Empty() {
 			ui.Text(c, workspace.notice.Text(a.Locale())).TextColor(c.Theme().Danger).Padding(8, 12)
 		}
-		if session != nil && session.client != nil && session.temporaryFile != "" && session.config.AllowEdits {
-			a.databaseCopyActions(c, session)
-			if workspace.session != session {
-				return
+		if workspace.draft != nil {
+			a.databaseEditor(c, mobile)
+		} else {
+			a.databaseConnectionsView(c, mobile)
+		}
+	})
+}
+
+func (a *App) databaseTab(c *ui.Context, session *databaseSession, wide bool) {
+	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
+		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, session.config.Name).Bold().FontSize(20).SingleLine().Grow(1).MinWidth(0)
+			if session.operation != nil && !session.savingRow && ui.Button(c, a.T("Cancel request")).Height(40).Clicked() {
+				session.operation()
 			}
+			if ui.Button(c, a.T("Disconnect")).Height(40).Disabled(!session.canClose()).Clicked() {
+				a.CloseSession(session.id)
+				c.Invalidate()
+			}
+		})
+		ui.Divider(c)
+		if a.database.sessions[session.id] != session {
+			return
 		}
 		switch {
-		case session != nil && session.client == nil:
-			ui.Text(c, a.T("Connecting to %s…", string(session.config.Engine))).Padding(12)
-		case session != nil:
-			a.databaseSessionView(c, session, wide)
-		case workspace.draft != nil:
-			a.databaseEditor(c, mobile)
+		case session.client == nil:
+			if session.notice.Empty() {
+				ui.Text(c, a.T("Connecting to %s…", string(session.config.Engine))).Padding(12)
+			} else {
+				ui.Text(c, session.notice.Text(a.Locale())).TextColor(c.Theme().Danger).Padding(12)
+			}
 		default:
-			a.databaseConnectionsView(c, mobile)
+			if session.temporaryFile != "" && session.config.AllowEdits {
+				a.databaseCopyActions(c, session)
+			}
+			a.databaseSessionView(c, session, wide)
 		}
 	})
 }
@@ -122,6 +120,7 @@ func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 						if supported {
 							if ui.PrimaryButton(c, a.T("Connect")).Height(44).Disabled(workspace.picking).Clicked() {
 								a.connectDatabase(config, "")
+								c.Invalidate()
 							}
 							if ui.Button(c, a.T("Edit")).Height(44).Disabled(workspace.picking).Clicked() {
 								workspace.draft = &config

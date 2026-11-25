@@ -28,3 +28,22 @@ func TestTabTitlePrefersCustomName(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionCapabilities(t *testing.T) {
+	for _, tc := range []struct {
+		session    Session
+		terminal   bool
+		restorable bool
+	}{
+		{Session{HostID: "ssh"}, true, true},
+		{Session{HostID: "saved-vnc", Desktop: ProtocolVNC}, false, true},
+		{Session{HostID: "saved-rdp", Desktop: ProtocolRDP}, false, true},
+		{Session{Desktop: DesktopProxmox}, false, false},
+		{Session{Kind: SessionProxmox}, false, false},
+		{Session{Kind: SessionDatabase}, false, false},
+	} {
+		if tc.session.IsTerminal() != tc.terminal || tc.session.Restorable() != tc.restorable {
+			t.Errorf("unexpected capabilities for %+v", tc.session)
+		}
+	}
+}
