@@ -166,7 +166,7 @@ func TestFrameFitsTerminalAndCannotEmitPreviewCommands(t *testing.T) {
 	}
 }
 
-func TestNativeFileListActions(t *testing.T) {
+func TestGraphicalFileListActions(t *testing.T) {
 	root := t.TempDir()
 	child := filepath.Join(root, "child")
 	if err := os.Mkdir(child, 0o755); err != nil {
@@ -175,7 +175,7 @@ func TestNativeFileListActions(t *testing.T) {
 	note := filepath.Join(child, "note.md")
 	writeFixture(t, note, "# Touch preview")
 	s := New(Options{
-		Directory: root, NativePreview: true, NativeList: true, PreviewDisabled: true,
+		Directory: root, NativePreview: true, Graphical: true, PreviewDisabled: true,
 		Connect: func(context.Context) (*FS, error) { return Local(), nil },
 	})
 	t.Cleanup(func() { _ = s.Close(); <-s.Done() })

@@ -103,8 +103,6 @@ func (a *App) mobileView(c *ui.Context) {
 			a.databaseView(c, true)
 		case a.Section == SectionProxmox:
 			a.proxmoxView(c, true)
-		case a.Section == SectionStorage:
-			a.storageView(c, true)
 		case a.Section == SectionPersistentSSH:
 			a.persistentSSHView(c, true)
 		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
@@ -216,9 +214,6 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 		})
 		if wide && a.mobileGlassEnabled() {
 			a.mobileGlassNavigation(c, true, background)
-		}
-		if ui.Button(c, a.T("Storage")).Height(44).FillWidth().Clicked() {
-			a.Section = SectionStorage
 		}
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			if ui.Button(c, a.T("Databases (Beta)")).Height(44).Grow(1).MinWidth(0).Clicked() {

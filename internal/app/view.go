@@ -151,8 +151,6 @@ func (a *App) paneLimitFeedback(c *ui.Context, rootID string) {
 
 func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 	switch a.Section {
-	case SectionStorage:
-		a.storageView(c, false)
 	case SectionDatabase:
 		a.databaseView(c, false)
 	case SectionProxmox:
@@ -756,7 +754,6 @@ func (a *App) sidebarNavigation(c *ui.Context) {
 		ui.SidebarSection(c, a.T("Vault"), nil, func() {
 			ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts"))
 			ui.SidebarItem(c, string(SectionPersistentSSH), iconTerminal, a.T("Persistent sessions"))
-			ui.SidebarItem(c, string(SectionStorage), iconFolderClosed, a.T("Storage"))
 			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases (Beta)"))
 			ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
 			ui.SidebarItem(c, string(SectionSnippets), iconSnippets, a.T("Snippets"))
@@ -1417,8 +1414,6 @@ func sectionTitle(section Section) string {
 		return "Port Forwarding"
 	case SectionKnownHosts:
 		return "Known Hosts"
-	case SectionStorage:
-		return "Storage"
 	case SectionDatabase:
 		return "Databases (Beta)"
 	case SectionProxmox:
@@ -1436,7 +1431,7 @@ func sectionTitle(section Section) string {
 
 func parseSection(value string) Section {
 	switch Section(value) {
-	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionStorage, SectionDatabase, SectionProxmox, SectionPersistentSSH:
+	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionDatabase, SectionProxmox, SectionPersistentSSH:
 		return Section(value)
 	default:
 		return SectionHosts

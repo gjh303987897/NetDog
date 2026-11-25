@@ -26,6 +26,9 @@ func TestMobileSSHWorkspace(t *testing.T) {
 	if !tt.HasText("Edge Gateway") || tt.HasText("Local Terminal") {
 		t.Fatal("mobile host list should show SSH targets only")
 	}
+	if tt.HasText("Storage") {
+		t.Fatal("mobile host list contains the removed storage workspace")
+	}
 	if err := tt.Click("Add host"); err != nil {
 		t.Fatal(err)
 	}

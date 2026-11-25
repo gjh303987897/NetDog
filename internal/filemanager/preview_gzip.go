@@ -29,7 +29,7 @@ func isCompressedLog(name string) bool {
 }
 
 func (f *FS) compressedLogPreview(ctx context.Context, p *Preview) (*Preview, error) {
-	in, err := f.openContext(ctx, p.Path)
+	in, err := f.Open(p.Path)
 	if err != nil {
 		return p, err
 	}

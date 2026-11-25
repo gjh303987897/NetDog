@@ -28,11 +28,8 @@ type Options struct {
 	ConnectPreview func(context.Context) (*FS, error)
 	// NativePreview leaves the right-hand column to the host's native renderer.
 	NativePreview bool
-	// NativeList exposes directory state to a touch UI and skips ANSI rendering.
-	NativeList bool
 	// Graphical starts a switchable session with its terminal renderer paused.
-	Graphical  bool
-	ShowHidden bool
+	Graphical bool
 	// PreviewDisabled skips preview reads while preserving file operations.
 	PreviewDisabled bool
 }
@@ -300,7 +297,7 @@ func (s *Session) Resize(cols, rows int) error {
 func (s *Session) loop() {
 	m := &model{State: State{
 		Title: s.options.Title, Selected: map[string]bool{},
-		PreviewDisabled: s.previewDisabled.Load(), Hidden: s.options.ShowHidden,
+		PreviewDisabled: s.previewDisabled.Load(),
 	}, cols: 80, rows: 24}
 	defer close(s.done)
 	defer close(s.frames)
@@ -347,10 +344,7 @@ func (s *Session) loop() {
 			_ = fs.Close()
 			return nil, err
 		}
-		var parent []domain.FileEntry
-		if !s.options.NativeList {
-			parent, _ = fs.List(fs.Parent(dir))
-		}
+		parent, _ := fs.List(fs.Parent(dir))
 		return func(m *model) {
 			m.fs, m.Path, m.all, m.Parent = fs, dir, entries, parent
 			if fallback {
@@ -421,7 +415,7 @@ func (s *Session) loop() {
 
 func (s *Session) job(m *model, f func(context.Context) (func(*model), error)) {
 	m.Busy = true
-	if s.options.NativeList || s.terminalPaused.Load() {
+	if s.terminalPaused.Load() {
 		s.notice(m, "Working…")
 	} else {
 		s.notice(m, "Working… Press q to close and cancel.")
@@ -447,7 +441,7 @@ func (s *Session) publish(m *model) {
 	if s.options.OnChange != nil {
 		s.options.OnChange()
 	}
-	if s.options.NativeList || s.terminalPaused.Load() {
+	if s.terminalPaused.Load() {
 		return
 	}
 	frame := []byte(s.render(m))
@@ -503,10 +497,7 @@ func (s *Session) navigate(m *model, directory, selected string) {
 		if err != nil {
 			return nil, err
 		}
-		var parent []domain.FileEntry
-		if !s.options.NativeList {
-			parent, _ = fs.List(fs.Parent(dir))
-		}
+		parent, _ := fs.List(fs.Parent(dir))
 		return func(m *model) {
 			m.Path, m.all, m.Parent = dir, entries, parent
 			m.Filter, m.Cursor, m.offset = "", 0, 0
@@ -628,10 +619,7 @@ func (s *Session) open(m *model) {
 			if err != nil {
 				return nil, err
 			}
-			var parent []domain.FileEntry
-			if !s.options.NativeList {
-				parent, _ = fs.List(fs.Parent(entry.Path))
-			}
+			parent, _ := fs.List(fs.Parent(entry.Path))
 			return func(m *model) {
 				m.Path, m.all, m.Parent = entry.Path, entries, parent
 				m.Filter, m.Cursor, m.offset, m.Selected = "", 0, 0, map[string]bool{}

@@ -17,7 +17,6 @@ import (
 
 	"netdog/internal/domain"
 	sftptransport "netdog/internal/transport/sftp"
-	cloudstorage "netdog/internal/transport/storage"
 )
 
 const PreviewLimit = 256 << 10
@@ -25,23 +24,15 @@ const PreviewLimit = 256 << 10
 // FS wraps local file access or owns a dedicated remote file connection.
 // Closing it never closes the terminal's SSH transport.
 type FS struct {
-	remote   *sftptransport.Client
-	cloud    cloudstorage.Client
-	cloudCtx context.Context
-	once     sync.Once
+	remote *sftptransport.Client
+	once   sync.Once
 }
 
 func Local() *FS                              { return &FS{} }
 func Remote(client *sftptransport.Client) *FS { return &FS{remote: client} }
-func Cloud(ctx context.Context, client cloudstorage.Client) *FS {
-	return &FS{cloud: client, cloudCtx: ctx}
-}
-func (f *FS) IsRemote() bool { return f.remote != nil || f.cloud != nil }
+func (f *FS) IsRemote() bool                  { return f.remote != nil }
 func (f *FS) Close() error {
 	f.once.Do(func() {
-		if f.cloud != nil {
-			f.cloud.Close()
-		}
 		if f.remote != nil {
 			_ = f.remote.Close()
 		}
@@ -49,9 +40,6 @@ func (f *FS) Close() error {
 	return nil
 }
 func (f *FS) Home() (string, error) {
-	if f.cloud != nil {
-		return "/", nil
-	}
 	if f.remote != nil {
 		home, err := f.remote.Home()
 		if remoteDrive(home) {
@@ -62,18 +50,12 @@ func (f *FS) Home() (string, error) {
 	return os.UserHomeDir()
 }
 func (f *FS) Join(base, name string) string {
-	if f.cloud != nil {
-		return strings.TrimRight(base, "/") + "/" + name
-	}
 	if f.remote != nil {
 		return cleanRemote(base + "/" + name)
 	}
 	return filepath.Join(base, name)
 }
 func (f *FS) Parent(name string) string {
-	if f.cloud != nil {
-		return strings.TrimRight(path.Dir(strings.TrimSuffix(name, "/")), "/") + "/"
-	}
 	if f.remote != nil {
 		parent := path.Dir(name)
 		if remoteDrive(parent) && strings.HasSuffix(parent, ":") {
@@ -84,26 +66,12 @@ func (f *FS) Parent(name string) string {
 	return filepath.Dir(name)
 }
 func (f *FS) Base(name string) string {
-	if f.cloud != nil {
-		return path.Base(name)
-	}
 	if f.remote != nil {
 		return path.Base(name)
 	}
 	return filepath.Base(name)
 }
 func (f *FS) Resolve(base, name string) (string, error) {
-	if f.cloud != nil {
-		if !strings.HasPrefix(name, "/") {
-			name = f.Join(base, name)
-		}
-		for _, part := range strings.Split(name, "/") {
-			if part == "." || part == ".." {
-				return "", os.ErrInvalid
-			}
-		}
-		return name, nil
-	}
 	if name == "~" || strings.HasPrefix(name, "~/") || (!f.IsRemote() && strings.HasPrefix(name, `~\`)) {
 		home, err := f.Home()
 		if err != nil {
@@ -146,27 +114,18 @@ func cleanRemote(name string) string {
 	return path.Clean(name)
 }
 func (f *FS) Stat(name string) (os.FileInfo, error) {
-	if f.cloud != nil {
-		return f.cloud.Stat(f.cloudCtx, name)
-	}
 	if f.remote != nil {
 		return f.remote.Stat(name)
 	}
 	return os.Stat(name)
 }
 func (f *FS) Lstat(name string) (os.FileInfo, error) {
-	if f.cloud != nil {
-		return f.cloud.Stat(f.cloudCtx, name)
-	}
 	if f.remote != nil {
 		return f.remote.Lstat(name)
 	}
 	return os.Lstat(name)
 }
 func (f *FS) List(name string) ([]domain.FileEntry, error) {
-	if f.cloud != nil {
-		return f.cloud.List(f.cloudCtx, name)
-	}
 	if f.remote != nil {
 		entries, err := f.remote.List(name)
 		out := make([]domain.FileEntry, 0, len(entries))
@@ -195,18 +154,12 @@ func (f *FS) List(name string) ([]domain.FileEntry, error) {
 	return out, nil
 }
 func (f *FS) Mkdir(name string) error {
-	if f.cloud != nil {
-		return os.ErrInvalid
-	}
 	if f.remote != nil {
 		return f.remote.Mkdir(name)
 	}
 	return os.Mkdir(name, 0o755)
 }
 func (f *FS) Rename(old, name string) error {
-	if f.cloud != nil {
-		return os.ErrInvalid
-	}
 	if old == name {
 		return nil
 	}
@@ -222,31 +175,18 @@ func (f *FS) Rename(old, name string) error {
 	return renameExclusive(old, name)
 }
 func (f *FS) Open(name string) (io.ReadCloser, error) {
-	return f.openContext(f.cloudCtx, name)
-}
-
-func (f *FS) openContext(ctx context.Context, name string) (io.ReadCloser, error) {
-	if f.cloud != nil {
-		return f.cloud.Open(ctx, name)
-	}
 	if f.remote != nil {
 		return f.remote.Open(name)
 	}
 	return os.Open(name)
 }
 func (f *FS) Create(name string, mode os.FileMode) (io.WriteCloser, error) {
-	if f.cloud != nil {
-		return nil, os.ErrInvalid
-	}
 	if f.remote != nil {
 		return f.remote.CreateExclusive(name, mode)
 	}
 	return os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode.Perm())
 }
 func (f *FS) remove(name string, directory bool) error {
-	if f.cloud != nil {
-		return os.ErrInvalid
-	}
 	if f.remote != nil {
 		return f.remote.Remove(name, directory)
 	}
@@ -309,9 +249,6 @@ func Copy(ctx context.Context, src *FS, from string, dst *FS, to string) error {
 	return copyTree(ctx, src, from, dst, to, 0)
 }
 func (f *FS) realPath(name string) (string, error) {
-	if f.cloud != nil {
-		return name, nil
-	}
 	if f.remote != nil {
 		name, err := f.remote.RealPath(name)
 		if remoteDrive(name) {
@@ -353,21 +290,11 @@ func copyTree(ctx context.Context, src *FS, from string, dst *FS, to string, dep
 	case !info.Mode().IsRegular():
 		return fmt.Errorf("copying symbolic links and special files is not supported: %s", from)
 	default:
-		in, err := src.openContext(ctx, from)
+		in, err := src.Open(from)
 		if err != nil {
 			return err
 		}
 		defer in.Close()
-		if dst.cloud != nil {
-			seeker, ok := in.(io.ReadSeeker)
-			if !ok || src.IsRemote() {
-				return errors.New("Storage uploads require a local file.")
-			}
-			return dst.cloud.Upload(ctx, to, seeker, info.Size())
-		}
-		if src.cloud != nil && !dst.IsRemote() {
-			return saveCloudDownload(ctx, in, to)
-		}
 		out, err := dst.Create(to, info.Mode())
 		if err != nil {
 			return err
@@ -376,20 +303,6 @@ func copyTree(ctx context.Context, src *FS, from string, dst *FS, to string, dep
 		closeErr := out.Close()
 		return errors.Join(err, closeErr)
 	}
-}
-
-// Keep a cancelled or failed transfer out of the user's destination filename.
-func saveCloudDownload(ctx context.Context, src io.Reader, destination string) error {
-	out, err := os.CreateTemp(filepath.Dir(destination), ".netdog-download-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(out.Name())
-	_, copyErr := io.Copy(out, &contextReader{ctx: ctx, reader: src})
-	if err := errors.Join(copyErr, out.Close(), ctx.Err()); err != nil {
-		return err
-	}
-	return renameExclusive(out.Name(), destination)
 }
 
 type contextReader struct {

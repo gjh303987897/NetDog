@@ -39,7 +39,6 @@ const (
 	SectionKnownHosts    Section = "known-hosts"
 	SectionPlugins       Section = "plugins"
 	SectionSettings      Section = "settings"
-	SectionStorage       Section = "storage"
 	SectionDatabase      Section = "database"
 	SectionProxmox       Section = "proxmox"
 	SectionPersistentSSH Section = "persistent-ssh"
@@ -47,7 +46,6 @@ const (
 
 // App is the native shell state. It lives for the lifetime of the window.
 type App struct {
-	storage  storageWorkspace
 	database databaseWorkspace
 	proxmox  proxmoxWorkspace
 	Window   *mygo.Window
@@ -557,7 +555,6 @@ func (a *App) CloseAll() {
 	a.StopAllPortForwards()
 	a.StopAutoSync()
 	a.StopBridge()
-	a.disconnectStorage()
 	a.disconnectDatabase()
 	a.disconnectProxmox()
 	a.proxmox.draft, a.proxmox.picking = nil, false

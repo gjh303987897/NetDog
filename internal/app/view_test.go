@@ -108,6 +108,9 @@ func TestCloseSessionSelectsNeighbor(t *testing.T) {
 func TestSidebarNavigation(t *testing.T) {
 	app := New()
 	tt := ui.NewTester(app.View, 1000, 680)
+	if tt.HasText("Storage") {
+		t.Fatal("sidebar contains the removed storage workspace")
+	}
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}

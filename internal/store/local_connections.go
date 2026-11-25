@@ -7,20 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"netdog/internal/domain"
 )
-
-// Storage connections stay device-local, outside the sync snapshot and revisions.
-func (s *Store) LoadStorageConnections() ([]domain.StorageConnection, error) {
-	var connections []domain.StorageConnection
-	err := s.loadLocalConnections("storage-connections.enc", &connections)
-	return connections, err
-}
-
-func (s *Store) SaveStorageConnections(connections []domain.StorageConnection) error {
-	return s.saveLocalConnections("storage-connections.enc", connections)
-}
 
 func (s *Store) loadLocalConnections(name string, connections any) error {
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(s.path), name))
@@ -31,14 +18,14 @@ func (s *Store) loadLocalConnections(name string, connections any) error {
 		return err
 	}
 	if !strings.HasPrefix(string(data), encryptedPrefix) {
-		return errors.New("unrecognized storage connections file")
+		return errors.New("unrecognized connections file")
 	}
 	plaintext, err := s.decryptSecret(string(data))
 	if err != nil {
 		return err
 	}
 	if err := json.Unmarshal([]byte(plaintext), connections); err != nil {
-		return errors.New("invalid storage connections file")
+		return errors.New("invalid connections file")
 	}
 	return nil
 }
@@ -63,8 +50,4 @@ func (s *Store) saveLocalConnections(name string, connections any) error {
 		return fmt.Errorf("write connections: %w", err)
 	}
 	return os.Rename(temp.Name(), path)
-}
-
-func (s *Store) storageConnectionsPath() string {
-	return filepath.Join(filepath.Dir(s.path), "storage-connections.enc")
 }

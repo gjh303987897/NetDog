@@ -72,7 +72,7 @@ func (f *FS) readPreview(ctx context.Context, name string, limit int64, counter 
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
-	in, err := f.openContext(ctx, name)
+	in, err := f.Open(name)
 	if err != nil {
 		return nil, false, err
 	}

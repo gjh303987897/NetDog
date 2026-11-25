@@ -37,6 +37,32 @@ func TestAttachStoreRestoresAndSaves(t *testing.T) {
 	}
 }
 
+func TestAttachStoreRestoresHostsFromLegacyStoragePage(t *testing.T) {
+	s, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(store.State{Section: "storage"}); err != nil {
+		t.Fatal(err)
+	}
+
+	app := New()
+	t.Cleanup(app.CloseAll)
+	if err := app.AttachStore(s); err != nil {
+		t.Fatal(err)
+	}
+	if app.Section != SectionHosts {
+		t.Fatalf("restored section = %q, want %q", app.Section, SectionHosts)
+	}
+	state, _, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Section != string(SectionHosts) {
+		t.Fatalf("persisted section = %q, want %q", state.Section, SectionHosts)
+	}
+}
+
 func TestSettingsPersist(t *testing.T) {
 	s, err := store.Open(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
