@@ -40,6 +40,7 @@ func TestSessionCapabilities(t *testing.T) {
 		{Session{HostID: "saved-rdp", Desktop: ProtocolRDP}, false, true},
 		{Session{Desktop: DesktopProxmox}, false, false},
 		{Session{Kind: SessionProxmox}, false, false},
+		{Session{Kind: SessionProxmoxConsole}, false, false},
 		{Session{Kind: SessionDatabase}, false, false},
 	} {
 		if tc.session.IsTerminal() != tc.terminal || tc.session.Restorable() != tc.restorable {

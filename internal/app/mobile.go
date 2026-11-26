@@ -68,6 +68,17 @@ func (m *mobileWorkspace) close(id string) {
 }
 
 func (a *App) attachMobileTerminal(id string, conn *sshPTY) {
+	a.attachMobileStream(id, conn, func(err error) {
+		delete(a.sessionConns, id)
+		a.closeSSHSession(id)
+		a.setSessionStatus(id, domain.SessionClosed)
+		if err != nil {
+			a.setSessionError(id, err.Error())
+		}
+	})
+}
+
+func (a *App) attachMobileStream(id string, conn mobileterm.Connection, ended func(error)) {
 	term := &mobileTerminal{}
 	term.session = mobileterm.New(conn, a.Settings.ScrollbackLines, a.refresh, func(err error) {
 		a.update(func() {
@@ -75,12 +86,7 @@ func (a *App) attachMobileTerminal(id string, conn *sshPTY) {
 				return
 			}
 			term.input = ""
-			delete(a.sessionConns, id)
-			a.closeSSHSession(id)
-			a.setSessionStatus(id, domain.SessionClosed)
-			if err != nil {
-				a.setSessionError(id, err.Error())
-			}
+			ended(err)
 		})
 	})
 	a.mobile.terminals[id] = term
@@ -459,7 +465,12 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal, connected bool) {
 	font := float32(max(10, min(24, a.Settings.TerminalFontSize)))
 	lh := font * 1.26
-	surface := ui.ButtonBase(c).Grow(1).MinHeight(0).FillWidth().Padding(0).Clip().Label(a.T("SSH terminal"))
+	label := a.T("SSH terminal")
+	_, console := a.proxmox.consoles[id]
+	if console {
+		label = a.T("LXC terminal")
+	}
+	surface := ui.ButtonBase(c).Grow(1).MinHeight(0).FillWidth().Padding(0).Clip().Label(label)
 	if connected && a.mobile.apple {
 		a.mobileTerminalInput(c, surface, id, term, lh)
 	}
@@ -472,11 +483,13 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
 		term.history, term.offset = frame.History, frame.Offset
 	})
-	a.terminalHighlightView(c, id, connected, true, func(command string) {
-		term.session.TypeText(command)
-		term.session.Key(mobileterm.Enter, 0)
-		term.ctrl, term.offset = false, 0
-	})
+	if !console {
+		a.terminalHighlightView(c, id, connected, true, func(command string) {
+			term.session.TypeText(command)
+			term.session.Key(mobileterm.Enter, 0)
+			term.ctrl, term.offset = false, 0
+		})
+	}
 	if !connected {
 		return
 	}

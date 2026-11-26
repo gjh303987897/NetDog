@@ -1212,7 +1212,7 @@ func sessionTabIcon(session domain.Session) *ui.SVG {
 		return iconDatabase
 	case session.Desktop != "":
 		return iconDesktop
-	case session.Local:
+	case session.Local || session.Kind == domain.SessionProxmoxConsole:
 		return iconTerminal
 	default:
 		return iconHosts
@@ -1325,6 +1325,10 @@ func (a *App) connectionSessionView(c *ui.Context, tab domain.Session, width flo
 	case tab.Kind == domain.SessionProxmox:
 		if session := a.proxmox.sessions[tab.ID]; session != nil {
 			a.proxmoxTab(c.Key(tab.ID), session)
+		}
+	case tab.Kind == domain.SessionProxmoxConsole:
+		if console := a.proxmox.consoles[tab.ID]; console != nil {
+			a.proxmoxConsoleView(c.Key(tab.ID), tab, console)
 		}
 	case tab.Desktop != "":
 		a.remoteDesktopView(c.Key(tab.ID), tab)

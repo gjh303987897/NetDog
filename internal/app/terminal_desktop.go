@@ -28,6 +28,17 @@ func (a *App) newFileManagerTerminal(id string, conn io.ReadWriteCloser) (deskto
 	return term, nil
 }
 
+func (a *App) newProxmoxTerminal(id string, conn io.ReadWriteCloser, ended func(int)) (desktopTerminal, error) {
+	options := a.terminalOptions(id)
+	options.Conn, options.OnNotify, options.Env = conn, nil, nil
+	options.OnExit = ended
+	term, err := terminal.New(options)
+	if err != nil {
+		return nil, err
+	}
+	return term, nil
+}
+
 func (a *App) openExternalSession(id string, host domain.Host, protocol domain.Protocol) {
 	var command externalTransport.Command
 	var err error

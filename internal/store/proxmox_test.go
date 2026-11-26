@@ -29,6 +29,7 @@ func TestProxmoxConnectionsStayEncryptedAndDeviceLocal(t *testing.T) {
 		ID: "cluster", Name: "Lab", Endpoint: "https://pve.internal:8006",
 		TokenID: "operator@pve!netdog", TokenSecret: "example-regression-test-token",
 		CA: "test PEM content", JumpHostID: "jump", NodeHostID: "ssh-host",
+		NodeHosts:  map[string]string{"pve-a": "", "pve-b": "second-node"},
 		GuestHosts: map[string]string{"qemu/100": "vm-ssh", "lxc/101": "container-ssh"},
 	}}
 	if err := s.SaveProxmoxConnections(configs); err != nil {

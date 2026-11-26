@@ -1,4 +1,4 @@
-// Package proxmox reads Proxmox VE inventory and tasks and opens QEMU consoles.
+// Package proxmox manages Proxmox VE guests, tasks, and consoles over HTTPS.
 package proxmox
 
 import (
@@ -105,19 +105,24 @@ func (c *Client) Close() { c.http.CloseIdleConnections() }
 // Missing metrics stay nil so offline nodes and unavailable guest statistics
 // aren't shown as zero usage.
 type Resource struct {
-	ID      string   `json:"id"`
-	Type    string   `json:"type"`
-	Node    string   `json:"node"`
-	Name    string   `json:"name"`
-	Storage string   `json:"storage"`
-	Status  string   `json:"status"`
-	VMID    int      `json:"vmid"`
-	CPU     *float64 `json:"cpu"`
-	MaxCPU  *float64 `json:"maxcpu"`
-	Memory  *int64   `json:"mem"`
-	MaxMem  *int64   `json:"maxmem"`
-	Disk    *int64   `json:"disk"`
-	MaxDisk *int64   `json:"maxdisk"`
+	ID       string   `json:"id"`
+	Type     string   `json:"type"`
+	Node     string   `json:"node"`
+	Name     string   `json:"name"`
+	Storage  string   `json:"storage"`
+	Status   string   `json:"status"`
+	VMID     int      `json:"vmid"`
+	CPU      *float64 `json:"cpu"`
+	MaxCPU   *float64 `json:"maxcpu"`
+	Memory   *int64   `json:"mem"`
+	MaxMem   *int64   `json:"maxmem"`
+	Disk     *int64   `json:"disk"`
+	MaxDisk  *int64   `json:"maxdisk"`
+	Tags     string   `json:"tags"`
+	Content  string   `json:"content"`
+	Template Flag     `json:"template"`
+	Shared   Flag     `json:"shared"`
+	HAState  string   `json:"hastate"`
 }
 
 func (r Resource) GuestKey() string { return domain.ProxmoxGuestKey(r.Type, r.VMID) }
@@ -143,7 +148,33 @@ type Task struct {
 	StartTime int64  `json:"starttime"`
 	EndTime   int64  `json:"endtime"`
 	Status    string `json:"status"`
+	User      string `json:"user"`
+	TokenID   string `json:"tokenid"`
 }
+
+func (t Task) Running() bool {
+	return strings.EqualFold(t.Status, "running") || (t.Status == "" && t.EndTime == 0)
+}
+
+func (t Task) Failed() bool {
+	status := strings.ToUpper(t.Status)
+	return !t.Running() && status != "" && status != "OK" && !strings.HasPrefix(status, "WARNINGS")
+}
+
+func (t Task) AuthID() string {
+	if t.TokenID != "" && !strings.Contains(t.User, "!") {
+		return t.User + "!" + t.TokenID
+	}
+	return t.User
+}
+
+type TaskFilter string
+
+const (
+	TasksRunning TaskFilter = "running"
+	TasksFailed  TaskFilter = "failed"
+	TasksBackup  TaskFilter = "backup"
+)
 
 type LogLine struct {
 	Number int    `json:"n"`
@@ -153,11 +184,16 @@ type LogLine struct {
 type LogPage struct {
 	Lines []LogLine
 	More  bool
+	Total int64
 }
 
 func (c *Client) Resources(ctx context.Context) ([]Resource, error) {
+	return c.resources(ctx, nil)
+}
+
+func (c *Client) resources(ctx context.Context, params url.Values) ([]Resource, error) {
 	var items []Resource
-	_, err := c.get(ctx, "/cluster/resources", nil, maxInventoryBytes, &items)
+	_, err := c.get(ctx, "/cluster/resources", params, maxInventoryBytes, &items)
 	if err != nil {
 		return nil, err
 	}
@@ -180,6 +216,14 @@ func (c *Client) Resources(ctx context.Context) ([]Resource, error) {
 // Tasks reads cluster history, or the selected node's history with an optional
 // VMID filter. The latter also works with a node-scoped auditor.
 func (c *Client) Tasks(ctx context.Context, node string, vmid int) ([]Task, error) {
+	return c.FilteredTasks(ctx, node, vmid, "")
+}
+
+func (c *Client) FilteredTasks(ctx context.Context, node string, vmid int, filter TaskFilter) ([]Task, error) {
+	return c.filteredTasks(ctx, node, vmid, filter, false)
+}
+
+func (c *Client) filteredTasks(ctx context.Context, node string, vmid int, filter TaskFilter, failedBackups bool) ([]Task, error) {
 	path := "/cluster/tasks"
 	var params url.Values
 	if node == "" && vmid != 0 {
@@ -194,13 +238,38 @@ func (c *Client) Tasks(ctx context.Context, node string, vmid int) ([]Task, erro
 		if vmid > 0 {
 			params.Set("vmid", strconv.Itoa(vmid))
 		}
+		switch filter {
+		case TasksRunning:
+			params.Set("source", "active")
+		case TasksFailed:
+			params.Set("errors", "1")
+		case TasksBackup:
+			params.Set("typefilter", "vzdump")
+			if failedBackups {
+				params.Set("errors", "1")
+			}
+		}
 	}
 	var tasks []Task
 	_, err := c.get(ctx, path, params, maxInventoryBytes, &tasks)
 	if err != nil {
 		return nil, err
 	}
-	tasks = slices.DeleteFunc(tasks, func(task Task) bool { return !validTask(task) })
+	tasks = slices.DeleteFunc(tasks, func(task Task) bool {
+		if !validTask(task) {
+			return true
+		}
+		switch filter {
+		case TasksRunning:
+			return !task.Running()
+		case TasksFailed:
+			return !task.Failed()
+		case TasksBackup:
+			return task.Type != "vzdump" || failedBackups && !task.Failed()
+		default:
+			return false
+		}
+	})
 	slices.SortStableFunc(tasks, func(a, b Task) int {
 		switch {
 		case a.StartTime > b.StartTime:
@@ -229,6 +298,7 @@ func (c *Client) TaskLog(ctx context.Context, task Task, offset int) (LogPage, e
 	return LogPage{
 		Lines: lines[:min(LogPageSize, count)],
 		More:  count >= LogPageSize && (total < 0 || total-int64(offset) > LogPageSize),
+		Total: total,
 	}, nil
 }
 
@@ -239,7 +309,7 @@ func validNode(node string) bool { return nodeName.MatchString(node) }
 func validTask(task Task) bool {
 	return validNode(task.Node) && len(task.UPID) <= 1024 &&
 		strings.HasPrefix(task.UPID, "UPID:"+task.Node+":") &&
-		!strings.ContainsAny(task.UPID, "/\x00\r\n")
+		!strings.ContainsAny(task.UPID, "/\\\x00\r\n")
 }
 
 // ConsoleURL points to the PVE browser's guest console. PVE authenticates the

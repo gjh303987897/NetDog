@@ -19,8 +19,9 @@ const (
 type SessionKind string
 
 const (
-	SessionDatabase SessionKind = "database"
-	SessionProxmox  SessionKind = "proxmox"
+	SessionDatabase       SessionKind = "database"
+	SessionProxmox        SessionKind = "proxmox"
+	SessionProxmoxConsole SessionKind = "proxmox-console"
 )
 
 // Session is a tab or terminal pane owned by the native shell.

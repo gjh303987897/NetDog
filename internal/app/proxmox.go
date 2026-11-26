@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
 
 	"netdog/internal/domain"
 	"netdog/internal/i18n"
 	"netdog/internal/transport/proxmox"
-	sshTransport "netdog/internal/transport/ssh"
 )
 
 type proxmoxWorkspace struct {
@@ -29,28 +29,54 @@ type proxmoxWorkspace struct {
 	deleteID    string
 	notice      i18n.Message
 	sessions    map[string]*proxmoxSession
+	consoles    map[string]*proxmoxConsole
+	visibleID   string
+	suspended   bool
 }
 
 type proxmoxSession struct {
-	id        string
-	config    domain.ProxmoxConnection
-	client    *proxmox.Client
-	tunnel    *ssh.Client
-	request   *proxmoxRequest
-	resources []proxmox.Resource
-	category  string
-	query     string
-	listPage  int
-	selected  string
-	showTasks bool
-	tasks     []proxmox.Task
-	logTask   *proxmox.Task
-	log       proxmox.LogPage
-	logOffset int
-	notice    i18n.Message
+	id             string
+	config         domain.ProxmoxConnection
+	client         *proxmox.Client
+	tunnel         *ssh.Client
+	request        *proxmoxRequest
+	resources      []proxmox.Resource
+	category       string
+	query          string
+	nodeFilter     string
+	stateFilter    string
+	tagFilter      string
+	listPage       int
+	selected       string
+	showTasks      bool
+	taskFilter     proxmox.TaskFilter
+	tasks          []proxmox.Task
+	logTask        *proxmox.Task
+	log            proxmox.LogPage
+	logOffset      int
+	logFollow      bool
+	logStatus      *proxmox.TaskStatus
+	logScroll      ui.ScrollState
+	logScrollReset bool
+	logScrollTail  bool
+	updated        time.Time
+	timer          *time.Timer
+	polling        bool
+	retry          bool
+	retries        int
+	detail         proxmoxDetail
+	power          map[string]*proxmoxPower
+	powerFocus     string
+	powerRefresh   bool
+	confirmPower   proxmox.PowerAction
+	notice         i18n.Message
 }
 
-type proxmoxRequest struct{ cancel context.CancelFunc }
+type proxmoxRequest struct {
+	cancel    context.CancelFunc
+	quiet     bool
+	reconnect bool
+}
 
 func (a *App) loadProxmoxConnections() {
 	workspace := &a.proxmox
@@ -98,9 +124,10 @@ func (a *App) saveProxmoxDraft() {
 			return
 		}
 		if config.Endpoint != connections[index].Endpoint || config.JumpHostID != connections[index].JumpHostID {
-			config.GuestHosts = nil
+			config.GuestHosts, config.NodeHosts = nil, nil
 		} else {
 			config.GuestHosts = connections[index].GuestHosts
+			config.NodeHosts = connections[index].NodeHosts
 		}
 		connections[index] = config
 	}
@@ -139,7 +166,8 @@ func (a *App) openProxmoxHost(host domain.Host) {
 		return
 	}
 	for _, connection := range workspace.connections {
-		if connection.NodeHostID == host.ID || (connection.Endpoint == endpoint.String() && connection.JumpHostID == host.JumpHostID) {
+		if connection.NodeHostID == host.ID || hasProxmoxNodeHost(connection, host.ID) ||
+			(connection.Endpoint == endpoint.String() && connection.JumpHostID == host.JumpHostID) {
 			a.connectProxmox(connection)
 			return
 		}
@@ -147,6 +175,15 @@ func (a *App) openProxmoxHost(host domain.Host) {
 	workspace.draft = &domain.ProxmoxConnection{
 		Name: host.Label, Endpoint: endpoint.String(), JumpHostID: host.JumpHostID, NodeHostID: host.ID,
 	}
+}
+
+func hasProxmoxNodeHost(connection domain.ProxmoxConnection, hostID string) bool {
+	for _, id := range connection.NodeHosts {
+		if id == hostID {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) chooseProxmoxCA() {
@@ -209,6 +246,12 @@ func (a *App) disconnectProxmox(id string) {
 	}
 	delete(a.proxmox.sessions, id)
 	session.cancelRequest()
+	session.stopRefresh()
+	for _, operation := range session.power {
+		if operation.cancel != nil {
+			operation.cancel()
+		}
+	}
 	closeProxmoxResources(session.client, session.tunnel)
 }
 
@@ -231,56 +274,75 @@ func (a *App) connectProxmox(config domain.ProxmoxConnection) {
 	session := &proxmoxSession{id: id, config: config, category: "guests"}
 	workspace.sessions[id], workspace.notice = session, i18n.Message{}
 	a.addSessionTab(domain.Session{ID: id, Kind: domain.SessionProxmox, Title: config.Name})
-	fail := func(notice i18n.Message) {
-		session.notice = notice
-		a.setSessionError(id, notice.Text("en"))
-	}
 	if err != nil {
-		fail(i18n.M(err.Error()))
+		session.notice = i18n.M(err.Error())
+		a.setSessionError(id, err.Error())
 		return
 	}
-	var route []domain.Host
-	if config.JumpHostID != "" {
-		host, available := a.savedSSHHost(config.JumpHostID)
-		if !available {
-			fail(i18n.M("Unavailable jump host"))
-			return
-		}
-		route, err = a.sshRoute(host)
+	a.startProxmoxConnection(session, false)
+}
+
+func dialProxmox(ctx context.Context, config domain.ProxmoxConnection, route desktopDial) (*proxmox.Client, *ssh.Client, error) {
+	var tunnel *ssh.Client
+	var dial func(context.Context, string, string) (net.Conn, error)
+	if route != nil {
+		var err error
+		tunnel, err = route(ctx)
 		if err != nil {
-			fail(i18n.M("Could not open the Proxmox SSH route: %s", a.T(err.Error())))
-			return
+			return nil, nil, err
+		}
+		dial = tunnel.DialContext
+	}
+	client, err := proxmox.New(config, dial)
+	if err != nil {
+		closeProxmoxResources(nil, tunnel)
+		return nil, nil, err
+	}
+	return client, tunnel, nil
+}
+
+func (a *App) startProxmoxConnection(session *proxmoxSession, reconnect bool) {
+	session.cancelRequest()
+	session.stopRefresh()
+	session.retry = false
+	id, config := session.id, session.config
+	fail := func(notice i18n.Message, retry bool) {
+		session.notice = notice
+		session.retry = retry && session.retries < 3
+		if session.retry {
+			a.setSessionStatus(id, domain.SessionReconnecting)
+		} else {
+			a.setSessionError(id, notice.Text("en"))
 		}
 	}
+	route, err := a.snapshotJump(config.JumpHostID)
+	if err != nil {
+		fail(i18n.M("Could not open the Proxmox SSH route: %s", a.T(err.Error())), false)
+		return
+	}
+	if reconnect {
+		a.setSessionStatus(id, domain.SessionReconnecting)
+		session.retries++
+	} else {
+		a.setSessionStatus(id, domain.SessionConnecting)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	request := &proxmoxRequest{cancel: cancel}
+	request := &proxmoxRequest{cancel: cancel, quiet: session.polling, reconnect: reconnect}
 	session.request = request
-	known, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
 	go func() {
 		defer cancel()
-		var tunnel *ssh.Client
-		var dial func(context.Context, string, string) (net.Conn, error)
-		var client *proxmox.Client
+		client, tunnel, err := dialProxmox(ctx, config, route)
 		var resources []proxmox.Resource
 		var notice i18n.Message
-		var err error
-		if len(route) != 0 {
-			tunnel, err = sshTransport.DialClientRouteWithApproval(ctx, route, known, verify, a.approveHostKey)
-			if err == nil {
-				dial = tunnel.DialContext
-			} else {
-				notice = i18n.M("Could not open the Proxmox SSH route: %s", err)
-			}
-		}
-		if err == nil {
-			client, err = proxmox.New(config, dial)
+		if err != nil && route != nil {
+			notice = i18n.M("Could not open the Proxmox SSH route: %s", err)
 		}
 		if err == nil {
 			resources, err = client.Resources(ctx)
 		}
 		handedOff := false
 		a.update(func() {
-			if workspace.sessions[id] != session || session.request != request {
+			if a.proxmox.sessions[id] != session || session.request != request {
 				return
 			}
 			session.request = nil
@@ -291,17 +353,50 @@ func (a *App) connectProxmox(config domain.ProxmoxConnection) {
 				if notice.Empty() {
 					notice = proxmoxNotice(err)
 				}
-				fail(notice)
+				fail(notice, proxmoxConnectionLost(err) || isTemporaryProxmoxNetworkError(err))
 				return
 			}
 			handedOff = true
-			session.client, session.tunnel, session.resources = client, tunnel, resources
+			session.client, session.tunnel = client, tunnel
+			session.retry, session.retries, session.notice = false, 0, i18n.Message{}
+			session.applyResources(resources)
 			a.setSessionStatus(id, domain.SessionConnected)
+			switch {
+			case session.logTask != nil:
+				a.loadProxmoxLog(session, *session.logTask, session.logOffset)
+			case session.showTasks:
+				a.loadProxmoxTasks(session)
+			default:
+				a.loadProxmoxPermission(session)
+			}
 		})
 		if !handedOff {
 			closeProxmoxResources(client, tunnel)
 		}
 	}()
+}
+
+func proxmoxConnectionLost(err error) bool {
+	return errors.Is(err, proxmox.ErrConnection) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func isTemporaryProxmoxNetworkError(err error) bool {
+	var networkError net.Error
+	return errors.As(err, &networkError)
+}
+
+func (a *App) loseProxmoxConnection(session *proxmoxSession, err error) {
+	session.cancelRequest()
+	session.stopRefresh()
+	closeProxmoxResources(session.client, session.tunnel)
+	session.client, session.tunnel = nil, nil
+	session.retry = proxmoxConnectionLost(err)
+	session.notice = proxmoxNotice(err)
+	if session.retry {
+		a.setSessionStatus(session.id, domain.SessionReconnecting)
+	} else {
+		a.setSessionError(session.id, session.notice.Text("en"))
+	}
 }
 
 func proxmoxNotice(err error) i18n.Message {
@@ -328,8 +423,8 @@ func (s *proxmoxSession) cancelRequest() {
 func runProxmoxRequest[T any](a *App, session *proxmoxSession, query func(context.Context) (T, error), consume func(T)) {
 	session.cancelRequest()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	request := &proxmoxRequest{cancel: cancel}
-	session.request, session.notice = request, i18n.Message{}
+	request := &proxmoxRequest{cancel: cancel, quiet: session.polling}
+	session.request = request
 	go func() {
 		defer cancel()
 		result, err := query(ctx)
@@ -343,8 +438,12 @@ func runProxmoxRequest[T any](a *App, session *proxmoxSession, query func(contex
 			}
 			if err != nil {
 				session.notice = proxmoxNotice(err)
+				if proxmoxConnectionLost(err) || errors.Is(err, proxmox.ErrAuthentication) || errors.Is(err, proxmox.ErrTLS) {
+					a.loseProxmoxConnection(session, err)
+				}
 				return
 			}
+			session.notice = i18n.Message{}
 			consume(result)
 		})
 	}()
@@ -367,56 +466,122 @@ func (s *proxmoxSession) selectedResource() (proxmox.Resource, bool) {
 }
 
 func (a *App) refreshProxmoxInventory(session *proxmoxSession) {
+	if session.client == nil {
+		return
+	}
 	runProxmoxRequest(a, session, session.client.Resources, func(resources []proxmox.Resource) {
-		session.resources = resources
-		if _, ok := session.selectedResource(); !ok {
-			session.selected = ""
+		session.applyResources(resources)
+		session.powerRefresh = false
+		guest, ok := session.selectedResource()
+		if ok && guest.GuestKey() != "" && !session.showTasks && session.logTask == nil &&
+			time.Since(session.detail.permissionAt) >= 30*time.Second {
+			a.loadProxmoxPermission(session)
 		}
 	})
 }
 
+func (s *proxmoxSession) applyResources(resources []proxmox.Resource) {
+	s.resources, s.updated = resources, time.Now()
+	if _, ok := s.selectedResource(); !ok && !s.showTasks && s.logTask == nil {
+		s.selected, s.detail, s.confirmPower = "", proxmoxDetail{}, ""
+	}
+}
+
 func (a *App) loadProxmoxTasks(session *proxmoxSession) {
+	if session.client == nil {
+		return
+	}
 	resource, _ := session.selectedResource()
 	session.showTasks = true
+	client, filter := session.client, session.taskFilter
 	runProxmoxRequest(a, session, func(ctx context.Context) ([]proxmox.Task, error) {
-		return session.client.Tasks(ctx, resource.Node, resource.VMID)
+		return client.FilteredTasks(ctx, resource.Node, resource.VMID, filter)
 	}, func(tasks []proxmox.Task) {
 		session.tasks = tasks
 	})
 }
 
 func (a *App) loadProxmoxLog(session *proxmoxSession, task proxmox.Task, offset int) {
+	if session.client == nil {
+		return
+	}
 	if session.logTask == nil || session.logTask.UPID != task.UPID {
-		session.log, session.logOffset = proxmox.LogPage{}, 0
+		session.log, session.logOffset, session.logStatus = proxmox.LogPage{}, 0, nil
+		session.logScrollReset, session.logScrollTail = true, false
+		session.logFollow = task.Running()
+	} else if !session.logFollow && session.logOffset != offset {
+		session.logScrollReset = true
 	}
 	session.logTask = &task
-	runProxmoxRequest(a, session, func(ctx context.Context) (proxmox.LogPage, error) {
-		return session.client.TaskLog(ctx, task, offset)
-	}, func(page proxmox.LogPage) {
-		session.log, session.logOffset = page, offset
+	client, follow := session.client, session.logFollow
+	power := session.powerTask(task.UPID)
+	track := power != nil && power.pending()
+	type result struct {
+		page   proxmox.LogPage
+		offset int
+		status *proxmox.TaskStatus
+	}
+	runProxmoxRequest(a, session, func(ctx context.Context) (result, error) {
+		var status *proxmox.TaskStatus
+		if follow || track {
+			info, err := client.TaskStatus(ctx, task)
+			if err == nil {
+				status = &info
+			} else if proxmoxConnectionLost(err) || errors.Is(err, proxmox.ErrAuthentication) || errors.Is(err, proxmox.ErrTLS) {
+				return result{}, err
+			}
+		}
+		page, err := client.TaskLog(ctx, task, offset)
+		if err == nil && follow && page.Total >= 0 && page.Total <= int64(1<<30) {
+			// Keep a bounded suffix of a running task, with older pages still
+			// available after pausing follow mode.
+			if tail := max(0, int(page.Total)-proxmox.LogPageSize); tail != offset {
+				offset = tail
+				page, err = client.TaskLog(ctx, task, offset)
+			}
+		}
+		return result{page, offset, status}, err
+	}, func(value result) {
+		session.log, session.logOffset = value.page, value.offset
+		if value.status != nil {
+			session.logStatus = value.status
+			a.applyProxmoxPowerStatus(session, task, *value.status)
+		}
+		if follow {
+			session.logScrollTail = true
+		}
 	})
 }
 
 func (a *App) linkProxmoxGuest(session *proxmoxSession, guestKey, hostID string) {
+	a.linkProxmoxHost(session, guestKey, hostID, false)
+}
+
+func (a *App) linkProxmoxHost(session *proxmoxSession, key, hostID string, node bool) {
 	connections := slices.Clone(a.proxmox.connections)
 	for i, connection := range connections {
 		if !sameProxmoxTarget(connection, session.config) {
 			continue
 		}
-		connection.GuestHosts = maps.Clone(connection.GuestHosts)
-		if hostID == "" {
-			delete(connection.GuestHosts, guestKey)
+		links := &connection.GuestHosts
+		if node {
+			links = &connection.NodeHosts
+		}
+		*links = maps.Clone(*links)
+		if hostID == "" && !node {
+			delete(*links, key)
 		} else {
-			if connection.GuestHosts == nil {
-				connection.GuestHosts = make(map[string]string)
+			if *links == nil {
+				*links = make(map[string]string)
 			}
-			connection.GuestHosts[guestKey] = hostID
+			(*links)[key] = hostID
 		}
 		connections[i] = connection
 		if a.saveProxmoxConnections(connections) {
 			for _, tab := range a.proxmox.sessions {
 				if sameProxmoxTarget(connection, tab.config) {
 					tab.config.GuestHosts = connection.GuestHosts
+					tab.config.NodeHosts = connection.NodeHosts
 				}
 			}
 		} else {
@@ -429,6 +594,16 @@ func (a *App) linkProxmoxGuest(session *proxmoxSession, guestKey, hostID string)
 
 func sameProxmoxTarget(a, b domain.ProxmoxConnection) bool {
 	return a.ID == b.ID && a.Endpoint == b.Endpoint && a.JumpHostID == b.JumpHostID
+}
+
+func (s *proxmoxSession) nodeHost(node string, legacy domain.Host) string {
+	if id, exists := s.config.NodeHosts[node]; exists {
+		return id
+	}
+	if legacy.ID != "" && proxmoxNodeMatchesHost(node, legacy) {
+		return legacy.ID
+	}
+	return ""
 }
 
 func (a *App) openProxmoxSSH(host domain.Host, files bool) {

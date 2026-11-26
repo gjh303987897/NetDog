@@ -22,6 +22,7 @@ type ProxmoxConnection struct {
 	CA          string            `json:"ca,omitempty"`
 	JumpHostID  string            `json:"jumpHostId,omitempty"`
 	NodeHostID  string            `json:"nodeHostId,omitempty"`
+	NodeHosts   map[string]string `json:"nodeHosts,omitempty"`
 	GuestHosts  map[string]string `json:"guestHosts,omitempty"`
 }
 

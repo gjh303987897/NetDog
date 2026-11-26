@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,6 +39,7 @@ func (a *App) proxmoxView(c *ui.Context, mobile bool) {
 }
 
 func (a *App) proxmoxTab(c *ui.Context, session *proxmoxSession) {
+	a.proxmox.visibleID = session.id
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
 		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, session.config.Name).Bold().FontSize(20).Grow(1).MinWidth(0).SingleLine()
@@ -53,10 +55,26 @@ func (a *App) proxmoxTab(c *ui.Context, session *proxmoxSession) {
 		switch {
 		case session.client != nil:
 			a.proxmoxSessionView(c, session)
-		case !session.notice.Empty():
-			ui.Text(c, session.notice.Text(a.Locale())).Padding(8, 12).TextColor(c.Theme().Danger)
 		default:
-			ui.Text(c, a.T("Connecting to Proxmox…")).Padding(12)
+			ui.Column(c).Padding(12).Gap(8).Children(func() {
+				if session.request != nil {
+					ui.Text(c, a.T("Connecting to Proxmox…"))
+					if ui.Button(c, a.T("Cancel request")).Height(44).Clicked() {
+						session.request.cancel()
+					}
+				} else {
+					if !session.notice.Empty() {
+						ui.Text(c, session.notice.Text(a.Locale())).TextColor(c.Theme().Danger)
+					}
+					if session.retry {
+						ui.Text(c, a.T("Reconnecting")).TextColor(c.Theme().TextMuted)
+					}
+					if ui.PrimaryButton(c, a.T("Reconnect")).Height(44).Clicked() {
+						session.retries = 0
+						a.startProxmoxConnection(session, true)
+					}
+				}
+			})
 		}
 	})
 }
@@ -189,10 +207,14 @@ func (a *App) proxmoxHostPicker(c *ui.Context, label, empty, selected string, ch
 }
 
 func (a *App) proxmoxSessionView(c *ui.Context, session *proxmoxSession) {
+	if !session.updated.IsZero() {
+		ui.Text(c, a.T("Inventory updated at %s", session.updated.Local().Format("15:04:05"))).
+			Padding(4, 12).FontSize(12).TextColor(c.Theme().TextMuted)
+	}
 	if !session.notice.Empty() {
 		ui.Text(c, session.notice.Text(a.Locale())).Padding(8, 12).TextColor(c.Theme().Danger)
 	}
-	if session.request != nil {
+	if session.request != nil && !session.request.quiet {
 		ui.Row(c).Padding(4, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("Loading Proxmox data…")).Grow(1).TextColor(c.Theme().TextMuted)
 			if ui.Button(c, a.T("Cancel request")).Height(40).Clicked() {
@@ -200,6 +222,7 @@ func (a *App) proxmoxSessionView(c *ui.Context, session *proxmoxSession) {
 			}
 		})
 	}
+	a.proxmoxPowerResult(c, session)
 	switch {
 	case session.logTask != nil:
 		a.proxmoxLogView(c, session)
@@ -229,7 +252,7 @@ func (a *App) proxmoxInventoryView(c *ui.Context, session *proxmoxSession) {
 				}
 			}
 			if ui.Button(c, a.T("Recent tasks")).Height(44).Clicked() {
-				session.tasks = nil
+				session.tasks, session.taskFilter = nil, ""
 				a.loadProxmoxTasks(session)
 			}
 			if ui.Button(c, a.T("Refresh")).Height(44).Disabled(session.request != nil).Clicked() {
@@ -244,8 +267,9 @@ func (a *App) proxmoxInventoryView(c *ui.Context, session *proxmoxSession) {
 				Label(a.T("Search Proxmox resources")).FillWidth().Height(44).
 				OnChange(func() { session.listPage = 0 })
 		})
+		a.proxmoxInventoryFilters(c, session)
 		const pageSize = 60
-		items := filterProxmoxResources(session.resources, session.category, session.query)
+		items := filterProxmoxInventory(session)
 		session.listPage = min(session.listPage, max(0, (len(items)-1)/pageSize))
 		start := session.listPage * pageSize
 		end := min(start+pageSize, len(items))
@@ -264,10 +288,14 @@ func (a *App) proxmoxInventoryView(c *ui.Context, session *proxmoxSession) {
 								ui.Text(c, name).Bold().SingleLine()
 								ui.Text(c, a.proxmoxResourceSubtitle(item)).TextColor(c.Theme().TextMuted).FontSize(12).SingleLine()
 							})
-							ui.Text(c, a.proxmoxStatus(item.Status)).FontSize(12).TextColor(proxmoxStatusColor(c, item.Status)).SingleLine()
+							status := item.Status
+							if item.Template {
+								status = "template"
+							}
+							ui.Text(c, a.proxmoxStatus(status)).FontSize(12).TextColor(proxmoxStatusColor(c, status)).SingleLine()
 						})
 					}).Clicked() {
-						session.selected, session.notice = key, i18n.Message{}
+						a.selectProxmoxResource(session, item)
 					}
 				}
 			})
@@ -293,11 +321,67 @@ func filterProxmoxResources(resources []proxmox.Resource, category, query string
 		if category == "guests" && resource.GuestKey() == "" || category != "guests" && resource.Type != category {
 			continue
 		}
-		if query == "" || strings.Contains(strings.ToLower(resource.Label()+" "+resource.Node+" "+resource.ID+" "+resource.GuestKey()), query) {
+		if query == "" || strings.Contains(strings.ToLower(resource.Label()+" "+resource.Node+" "+resource.ID+" "+resource.GuestKey()+" "+resource.Tags), query) {
 			items = append(items, resource)
 		}
 	}
 	return items
+}
+
+func proxmoxTags(tags string) []string {
+	return strings.FieldsFunc(tags, func(r rune) bool { return r == ';' || r == ',' || r == ' ' })
+}
+
+func filterProxmoxInventory(s *proxmoxSession) []proxmox.Resource {
+	return slices.DeleteFunc(filterProxmoxResources(s.resources, s.category, s.query), func(r proxmox.Resource) bool {
+		if s.nodeFilter != "" && r.Node != s.nodeFilter {
+			return true
+		}
+		if s.category != "guests" {
+			return false
+		}
+		state := r.Status
+		if r.Template {
+			state = "template"
+		}
+		return s.stateFilter != "" && state != s.stateFilter ||
+			s.tagFilter != "" && !slices.Contains(proxmoxTags(r.Tags), s.tagFilter)
+	})
+}
+
+func (a *App) proxmoxInventoryFilters(c *ui.Context, s *proxmoxSession) {
+	var nodes, tags []string
+	for _, resource := range s.resources {
+		nodes = append(nodes, resource.Node)
+		if resource.GuestKey() != "" {
+			tags = append(tags, proxmoxTags(resource.Tags)...)
+		}
+	}
+	slices.Sort(nodes)
+	slices.Sort(tags)
+	ui.Row(c).Wrap().FillWidth().Padding(0, 12, 8, 12).Gap(6).Children(func() {
+		picker := func(label, all string, value *string, keys []string, display func(string) string) {
+			current := a.T(all)
+			if *value != "" {
+				current = display(*value)
+			}
+			ui.PopoverMenuButton(c.Key(label), current, func(m *ui.Menu) {
+				if m.Item(a.T(all)).Radio(*value == "").Chosen() {
+					*value, s.listPage = "", 0
+				}
+				for _, key := range keys {
+					if m.Item(display(key)).ID(key).Radio(*value == key).Chosen() {
+						*value, s.listPage = key, 0
+					}
+				}
+			}).Label(a.T(label)).Height(36)
+		}
+		picker("Filter by Proxmox node", "All nodes", &s.nodeFilter, slices.Compact(nodes), func(s string) string { return s })
+		if s.category == "guests" {
+			picker("Filter by guest state", "All states", &s.stateFilter, []string{"running", "stopped", "paused", "template"}, a.proxmoxStatus)
+			picker("Filter by Proxmox tag", "All tags", &s.tagFilter, slices.Compact(tags), func(s string) string { return s })
+		}
+	})
 }
 
 func (a *App) proxmoxResourceView(c *ui.Context, session *proxmoxSession, resource proxmox.Resource) {
@@ -305,19 +389,30 @@ func (a *App) proxmoxResourceView(c *ui.Context, session *proxmoxSession, resour
 		ui.Column(c).FillWidth().MaxWidth(720).Padding(12).Gap(10).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 				if ui.Button(c, a.T("Back to Proxmox resources")).Height(44).Clicked() {
-					session.selected, session.notice = "", i18n.Message{}
+					session.cancelRequest()
+					session.selected, session.notice, session.confirmPower = "", i18n.Message{}, ""
 				}
 				if ui.Button(c, a.T("Refresh")).Height(44).Disabled(session.request != nil).Clicked() {
 					a.refreshProxmoxInventory(session)
 				}
 				if resource.Type != "storage" && ui.Button(c, a.T("Recent tasks")).Height(44).Clicked() {
-					session.tasks = nil
+					session.tasks, session.taskFilter = nil, ""
 					a.loadProxmoxTasks(session)
 				}
 			})
 			ui.Text(c, a.proxmoxResourceTitle(resource)).Bold().FontSize(22)
 			ui.Text(c, a.proxmoxResourceSubtitle(resource)).TextColor(c.Theme().TextMuted)
-			ui.Text(c, a.proxmoxStatus(resource.Status)).TextColor(proxmoxStatusColor(c, resource.Status)).Bold()
+			status := resource.Status
+			if resource.Template {
+				status = "template"
+			}
+			ui.Text(c, a.proxmoxStatus(status)).TextColor(proxmoxStatusColor(c, status)).Bold()
+			if resource.HAState != "" {
+				ui.Text(c, a.T("HA state: %s", resource.HAState)).TextColor(c.Theme().TextMuted)
+			}
+			if resource.Tags != "" {
+				ui.Text(c, a.T("Tags: %s", strings.Join(proxmoxTags(resource.Tags), " · "))).FontSize(12)
+			}
 			a.proxmoxMetrics(c, resource)
 			if guestKey := resource.GuestKey(); guestKey != "" {
 				linked := session.config.GuestHosts[guestKey]
@@ -328,7 +423,7 @@ func (a *App) proxmoxResourceView(c *ui.Context, session *proxmoxSession, resour
 					if host, ok := a.savedSSHHost(linked); ok {
 						a.proxmoxSSHButtons(c, host)
 					}
-					if resource.Type == "qemu" && ui.Button(c, a.T("Open native console")).Height(44).Clicked() {
+					if ui.Button(c, a.T("Open native console")).Height(44).Disabled(resource.Status != "running" || bool(resource.Template)).Clicked() {
 						a.openPVEConsole(session.config, resource)
 					}
 					if ui.Button(c, a.T("Open console in browser")).Height(44).Clicked() {
@@ -344,11 +439,19 @@ func (a *App) proxmoxResourceView(c *ui.Context, session *proxmoxSession, resour
 					ui.Text(c, a.T("The browser needs access to the Proxmox address and its own login.")).
 						FontSize(12).TextColor(c.Theme().TextMuted)
 				}
+				a.proxmoxPowerControls(c, session, resource)
+				a.proxmoxGuestAddresses(c, session, resource)
 			} else if resource.Type == "node" {
-				if host, ok := a.savedSSHHost(session.config.NodeHostID); ok && proxmoxNodeMatchesHost(resource.Node, host) {
+				legacy, _ := a.savedSSHHost(session.config.NodeHostID)
+				linked := session.nodeHost(resource.Node, legacy)
+				a.proxmoxHostPicker(c.Key("node-binding"), "Saved node SSH host", "None", linked, func(id string) {
+					a.linkProxmoxHost(session, resource.Node, id, true)
+				})
+				if host, ok := a.savedSSHHost(linked); ok {
 					ui.Row(c).Wrap().Gap(8).Children(func() { a.proxmoxSSHButtons(c, host) })
 				}
 			}
+			a.proxmoxDetailPanels(c, session, resource)
 		})
 	})
 }
@@ -459,6 +562,10 @@ func (a *App) proxmoxStatus(status string) string {
 		return a.T("Running")
 	case "stopped":
 		return a.T("Stopped")
+	case "paused":
+		return a.T("Paused")
+	case "template":
+		return a.T("Template")
 	case "online":
 		return a.T("Online")
 	case "offline":
@@ -488,10 +595,34 @@ func (a *App) proxmoxTasksView(c *ui.Context, session *proxmoxSession) {
 		if ui.Button(c, a.T("Back to Proxmox resources")).Height(44).Clicked() {
 			session.cancelRequest()
 			session.showTasks, session.notice = false, i18n.Message{}
+			session.stopRefresh()
+			if session.detail.permissionAt.IsZero() {
+				a.loadProxmoxPermission(session)
+			}
 		}
 		if ui.Button(c, a.T("Refresh")).Height(44).Disabled(session.request != nil).Clicked() {
 			a.loadProxmoxTasks(session)
 		}
+		filterName := func(filter proxmox.TaskFilter) string {
+			switch filter {
+			case proxmox.TasksRunning:
+				return a.T("Running")
+			case proxmox.TasksFailed:
+				return a.T("Failed")
+			case proxmox.TasksBackup:
+				return a.T("Backup tasks")
+			default:
+				return a.T("All tasks")
+			}
+		}
+		ui.PopoverMenuButton(c, filterName(session.taskFilter), func(m *ui.Menu) {
+			for _, filter := range []proxmox.TaskFilter{"", proxmox.TasksRunning, proxmox.TasksFailed, proxmox.TasksBackup} {
+				if m.Item(filterName(filter)).Radio(session.taskFilter == filter).Chosen() {
+					session.taskFilter, session.tasks = filter, nil
+					a.loadProxmoxTasks(session)
+				}
+			}
+		}).Label(a.T("Filter Proxmox tasks")).Height(44)
 	})
 	ui.Scroll(c.Key("proxmox-tasks")).Fill().MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(8).Children(func() {
@@ -539,22 +670,51 @@ func (a *App) proxmoxLogView(c *ui.Context, session *proxmoxSession) {
 	ui.Row(c).FillWidth().Wrap().Padding(8, 12).Gap(6).Children(func() {
 		if ui.Button(c, a.T("Back to tasks")).Height(44).Clicked() {
 			session.cancelRequest()
-			session.logTask, session.notice = nil, i18n.Message{}
+			session.logTask, session.logFollow, session.notice = nil, false, i18n.Message{}
+			session.stopRefresh()
+			a.loadProxmoxTasks(session)
 		}
 		if ui.Button(c, a.T("Refresh")).Height(44).Disabled(session.request != nil).Clicked() {
 			a.loadProxmoxLog(session, task, session.logOffset)
 		}
-		if ui.Button(c, a.T("Previous")).Height(44).Disabled(session.logOffset == 0 || session.request != nil).Clicked() {
+		if ui.Button(c, a.T("Previous")).Height(44).Disabled(session.logFollow || session.logOffset == 0 || session.request != nil).Clicked() {
 			a.loadProxmoxLog(session, task, max(0, session.logOffset-proxmox.LogPageSize))
 		}
-		if ui.Button(c, a.T("Next")).Height(44).Disabled(!session.log.More || session.request != nil).Clicked() {
+		if ui.Button(c, a.T("Next")).Height(44).Disabled(session.logFollow || !session.log.More || session.request != nil).Clicked() {
 			a.loadProxmoxLog(session, task, session.logOffset+proxmox.LogPageSize)
 		}
+		followLabel := "Follow log"
+		if session.logFollow {
+			followLabel = "Pause log follow"
+		}
+		if ui.Button(c, a.T(followLabel)).Height(44).Clicked() {
+			session.logFollow = !session.logFollow
+			session.cancelRequest()
+			session.stopRefresh()
+			if session.logFollow {
+				a.loadProxmoxLog(session, task, session.logOffset)
+			}
+		}
 	})
-	ui.Scroll(c.Key(session.logOffset)).Fill().MinHeight(0).Children(func() {
+	// MyGo reads and writes the tracked state during layout, after View
+	// returns. Apply scroll changes in the view, not in an API callback.
+	if session.logScrollReset {
+		session.logScroll = ui.ScrollState{}
+		session.logScrollReset = false
+	}
+	if session.logScrollTail {
+		if session.logFollow {
+			session.logScroll.Y = math.MaxFloat32
+		}
+		session.logScrollTail = false
+	}
+	ui.Scroll(c.Key(task.UPID)).TrackScroll(&session.logScroll).Fill().MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(4).Children(func() {
 			ui.Text(c, a.T("Proxmox task log")).Bold().FontSize(18)
 			ui.Text(c, task.Node+" · "+task.Type).TextColor(c.Theme().TextMuted)
+			if status := session.logStatus; status != nil {
+				a.proxmoxTaskOutcome(c, *status)
+			}
 			if len(session.log.Lines) == 0 && session.request == nil && session.notice.Empty() {
 				ui.Text(c, a.T("This Proxmox task log is empty.")).TextColor(c.Theme().TextMuted)
 			}

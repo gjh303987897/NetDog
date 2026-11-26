@@ -559,6 +559,7 @@ func (a *App) releaseSession(id string) {
 	delete(a.terminalHighlights, id)
 	a.disconnectDatabase(id)
 	a.disconnectProxmox(id)
+	a.disconnectProxmoxConsole(id)
 	a.closeRemoteDesktop(id)
 	a.closeSSHSession(id)
 	if a.mobile != nil {
@@ -610,6 +611,9 @@ func (a *App) CloseAll() {
 	}
 	for id := range a.proxmox.sessions {
 		a.disconnectProxmox(id)
+	}
+	for id := range a.proxmox.consoles {
+		a.disconnectProxmoxConsole(id)
 	}
 	for id := range a.remoteDesktops {
 		a.closeRemoteDesktop(id)
@@ -1657,7 +1661,9 @@ func (a *App) appearanceWithPreferences(dark bool, prefs ui.Preferences) (*ui.Th
 func (a *App) View(c *ui.Context) {
 	a.stateMu.Lock()
 	a.inView.Store(true)
+	a.proxmox.visibleID = ""
 	defer func() {
+		a.reconcileProxmoxRefresh()
 		a.inView.Store(false)
 		a.stateMu.Unlock()
 	}()

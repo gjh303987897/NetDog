@@ -157,6 +157,10 @@ func (a *App) testDesktopHost(ctx context.Context, host domain.Host, known strin
 }
 
 func (a *App) openPVEConsole(config domain.ProxmoxConnection, guest proxmox.Resource) {
+	if guest.Type == "lxc" {
+		a.openProxmoxTerminal(config, guest)
+		return
+	}
 	route, routeErr := a.snapshotJump(config.JumpHostID)
 	// The tab owns its own API connection and SSH route. Closing or switching
 	// the inventory panel does not disconnect remote desktops.
@@ -164,30 +168,21 @@ func (a *App) openPVEConsole(config domain.ProxmoxConnection, guest proxmox.Reso
 		if routeErr != nil {
 			return nil, routeErr
 		}
-		var jump *ssh.Client
-		var dial func(context.Context, string, string) (net.Conn, error)
-		if route != nil {
-			var err error
-			jump, err = route(ctx)
-			if err != nil {
-				return nil, err
-			}
-			dial = jump.DialContext
-		}
-		client, err := proxmox.New(config, dial)
+		client, jump, err := dialProxmox(ctx, config, route)
 		if err != nil {
-			if jump != nil {
-				_ = jump.Close()
-			}
 			return nil, err
 		}
-		cleanup := func() {
-			client.Close()
-			if jump != nil {
-				_ = jump.Close()
-			}
+		cleanup := func() { closeProxmoxResources(client, jump) }
+		current, err := client.ResolveGuest(ctx, guest)
+		if err != nil {
+			cleanup()
+			return nil, err
 		}
-		stream, password, err := client.OpenConsole(ctx, guest)
+		if current.Status != "running" || current.Template {
+			cleanup()
+			return nil, proxmox.ErrGuestState
+		}
+		stream, password, err := client.OpenConsole(ctx, current)
 		if err != nil {
 			cleanup()
 			return nil, err

@@ -18,10 +18,10 @@ var ErrConsolePermission = errors.New("The Proxmox user and API token need VM.Co
 // OpenConsole creates the QEMU proxy and upgrades an authenticated connection
 // to the same HTTPS origin. Neither the ticket nor any raw URL error escapes.
 func (c *Client) OpenConsole(ctx context.Context, guest Resource) (stream io.ReadWriteCloser, password string, err error) {
-	if guest.Type != "qemu" || guest.GuestKey() == "" || !validNode(guest.Node) {
+	path, err := guestPath(guest)
+	if err != nil || guest.Type != "qemu" {
 		return nil, "", ErrResponse
 	}
-	path := "/nodes/" + guest.Node + "/qemu/" + strconv.Itoa(guest.VMID)
 	var proxy struct {
 		Port     int    `json:"port"`
 		Ticket   string `json:"ticket"`
@@ -34,12 +34,29 @@ func (c *Client) OpenConsole(ctx context.Context, guest Resource) (stream io.Rea
 	if err != nil {
 		return nil, "", err
 	}
-	if proxy.Port < 5900 || proxy.Port > 5999 || proxy.Ticket == "" || len(proxy.Ticket) > 512 || len(proxy.Password) > 512 {
+	if len(proxy.Password) > 512 {
 		return nil, "", ErrResponse
+	}
+	conn, err := c.dialConsole(ctx, path, proxy.Port, proxy.Ticket)
+	if err != nil {
+		return nil, "", err
+	}
+	conn.SetReadLimit(64 << 20)
+	// Current PVE releases return the VNC password separately. Older
+	// releases use the ticket itself as the VNC password as well.
+	if proxy.Password == "" {
+		proxy.Password = proxy.Ticket
+	}
+	return &consoleStream{conn: conn}, proxy.Password, nil
+}
+
+func (c *Client) dialConsole(ctx context.Context, path string, port int, ticket string) (*websocket.Conn, error) {
+	if port < 5900 || port > 5999 || ticket == "" || len(ticket) > 512 {
+		return nil, ErrResponse
 	}
 	address := c.endpoint
 	address.Path = "/api2/json" + path + "/vncwebsocket"
-	address.RawQuery = url.Values{"port": {strconv.Itoa(proxy.Port)}, "vncticket": {proxy.Ticket}}.Encode()
+	address.RawQuery = url.Values{"port": {strconv.Itoa(port)}, "vncticket": {ticket}}.Encode()
 	headers := http.Header{"Authorization": {c.auth}}
 	conn, response, err := websocket.Dial(ctx, address.String(), &websocket.DialOptions{
 		HTTPClient: c.http, HTTPHeader: headers, Subprotocols: []string{"binary"},
@@ -60,15 +77,9 @@ func (c *Client) OpenConsole(ctx context.Context, guest Resource) (stream io.Rea
 		default:
 			err = HTTPError{Status: response.StatusCode}
 		}
-		return nil, "", err
+		return nil, err
 	}
-	conn.SetReadLimit(64 << 20)
-	// Current PVE releases return the VNC password separately. Older
-	// releases use the ticket itself as the VNC password as well.
-	if proxy.Password == "" {
-		proxy.Password = proxy.Ticket
-	}
-	return &consoleStream{conn: conn}, proxy.Password, nil
+	return conn, nil
 }
 
 type consoleStream struct {

@@ -29,6 +29,10 @@ func (a *App) newFileManagerTerminal(string, io.ReadWriteCloser) (desktopTermina
 	return nil, errors.ErrUnsupported
 }
 
+func (a *App) newProxmoxTerminal(string, io.ReadWriteCloser, func(int)) (desktopTerminal, error) {
+	return nil, errors.ErrUnsupported
+}
+
 func desktopTerminalView(c *ui.Context, _ desktopTerminal) ui.Element {
 	return ui.Box(c)
 }

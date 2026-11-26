@@ -26,7 +26,17 @@ func main() {
 		loadMobileState(state)
 		state.ApplyLanguage()
 		state.Window = mygo.NewWindow(options)
-		state.Window.OnClosed(state.CloseAll)
+		state.Window.OnFocus(state.Window.Invalidate)
+		state.Window.OnBlur(state.Window.Invalidate)
+		state.Window.OnShow(state.Window.Invalidate)
+		state.Window.OnHide(state.Window.Invalidate)
+		offSuspend := mygo.Power.OnSuspend(func() { state.SetProxmoxSuspended(true) })
+		offResume := mygo.Power.OnResume(func() { state.SetProxmoxSuspended(false) })
+		state.Window.OnClosed(func() {
+			offSuspend()
+			offResume()
+			state.CloseAll()
+		})
 		mygo.Theme.OnUpdated(state.Window.Invalidate)
 	})
 	if err := mygo.App.Run(); err != nil {

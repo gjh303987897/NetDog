@@ -22,7 +22,7 @@ Token 授予 `/vms/<VMID>` 上的 `VM.Console` 权限。清单的只读角色可
 
 每次连接会向 PVE 获取临时票据，并在同一个 HTTPS 入口建立加密 WebSocket。
 QEMU 原生控制台使用虚拟机的显示设备，安装系统和查看启动画面时也可使用。
-LXC 和 SPICE 沿用 PVE 自身的入口。配置细节见 [Proxmox VE](proxmox.md)。
+LXC 容器可以在 NetDog 中打开原生终端控制台。SPICE 使用 PVE 自身的入口。配置细节见 [Proxmox VE](proxmox.md)。
 
 ## RDP
 
