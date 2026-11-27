@@ -20,6 +20,7 @@ type sshSession struct {
 	tmux            string
 	pty             *sshPTY
 	dial            *sshDial
+	connection      *sshConnectionProgress
 	message         i18n.Message
 	tmuxUnavailable bool
 	tmuxUsed        bool
@@ -90,6 +91,22 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 	pty := s.pty
 	tmux := s.tmux
 	attachOnly := s.attachOnly
+	var report func(sshTransport.TerminalProgress)
+	if !automatic && pty == nil {
+		deadline, _ := ctx.Deadline()
+		progress := &sshConnectionProgress{
+			TerminalProgress: sshTransport.TerminalProgress{Hop: 1, Deadline: deadline},
+			showLogs:         s.connection != nil && s.connection.showLogs,
+		}
+		s.connection = progress
+		report = func(event sshTransport.TerminalProgress) {
+			a.update(func() {
+				if a.sshSessions[id] == s && s.dial == dial {
+					progress.record(event, s.route[event.Hop-1])
+				}
+			})
+		}
+	}
 	go func() {
 		defer cancel()
 		defer close(dial.done)
@@ -113,7 +130,7 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 					}
 				})
 			}
-			options := sshTransport.TerminalOptions{TmuxName: tmux, TmuxAttachOnly: attachOnly}
+			options := sshTransport.TerminalOptions{TmuxName: tmux, TmuxAttachOnly: attachOnly, OnProgress: report}
 			if pty != nil {
 				options.Cols, options.Rows = pty.size()
 			}
@@ -140,7 +157,7 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 			if err != nil {
 				s.message = i18n.Message{}
 				switch {
-				case errors.Is(deadline, context.DeadlineExceeded):
+				case errors.Is(deadline, context.DeadlineExceeded) || (!automatic && errors.Is(err, context.DeadlineExceeded)):
 					a.setSessionError(id, "SSH connection timed out.")
 				case automatic && sshTransport.RetryableTerminalDialError(err):
 					s.message = i18n.M("SSH retry limit reached.")
@@ -181,6 +198,7 @@ func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.C
 	if !s.pty.attach(conn, reconnect) {
 		return false
 	}
+	s.connection = nil
 	a.sessionConns[id] = conn
 	route := conn.Route()
 	a.probeSavedHostOS(conn, route)

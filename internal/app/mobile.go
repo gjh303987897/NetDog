@@ -360,6 +360,9 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 		if a.connectionSessionView(c, session, width) {
 			return
 		}
+		if a.sshConnectionView(c, session, colors, false) {
+			return
+		}
 		a.sshReconnectStatus(c, session)
 		a.persistentSSHBadge(c, session.ID)
 		if a.monitorOpen {

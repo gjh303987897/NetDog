@@ -16,6 +16,10 @@ import (
 // Each hop authenticates and verifies its own host key. Closing the returned
 // client (or losing its transport) releases all jump connections.
 func DialClientRouteWithApproval(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover) (*ssh.Client, error) {
+	return dialClientRoute(ctx, route, knownHostsPath, verify, approve, nil)
+}
+
+func dialClientRoute(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover, report func(TerminalProgress)) (*ssh.Client, error) {
 	if len(route) == 0 {
 		return nil, errors.New("SSH route is empty")
 	}
@@ -33,8 +37,8 @@ func DialClientRouteWithApproval(ctx context.Context, route []domain.Host, known
 	}
 
 	var client *ssh.Client
-	for _, host := range resolved {
-		next, err := dialHop(ctx, host, client, knownHostsPath, verify, approve)
+	for i, host := range resolved {
+		next, err := dialHop(ctx, host, client, knownHostsPath, verify, approve, i+1, report)
 		if err != nil {
 			if client != nil {
 				_ = client.Close()
@@ -46,7 +50,7 @@ func DialClientRouteWithApproval(ctx context.Context, route []domain.Host, known
 	return client, nil
 }
 
-func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHostsPath string, verify bool, approve HostKeyApprover) (*ssh.Client, error) {
+func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHostsPath string, verify bool, approve HostKeyApprover, hop int, report func(TerminalProgress)) (*ssh.Client, error) {
 	if host.Hostname == "" {
 		return nil, errors.New("hostname is required")
 	}
@@ -55,6 +59,7 @@ func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHos
 	}
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
+	reportTerminalProgress(ctx, report, hop, TerminalConnecting)
 	auth, releaseAuth, err := authMethods(ctx, host)
 	if err != nil {
 		return nil, err
@@ -88,6 +93,7 @@ func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHos
 		_ = raw.Close()
 		close(stopped)
 	})
+	reportTerminalProgress(ctx, report, hop, TerminalHandshaking)
 	conn, channels, requests, err := ssh.NewClientConn(raw, address, config)
 	if !stop() {
 		<-stopped
@@ -107,6 +113,7 @@ func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHos
 			_ = parent.Close()
 		}()
 	}
+	reportTerminalProgress(ctx, report, hop, TerminalAuthenticated)
 	return client, nil
 }
 

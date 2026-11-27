@@ -55,6 +55,32 @@ type TerminalOptions struct {
 	TmuxName       string
 	TmuxAttachOnly bool
 	Cols, Rows     int
+	// OnProgress reports connection stages synchronously in dial order.
+	OnProgress func(TerminalProgress)
+}
+
+type TerminalStage uint8
+
+const (
+	TerminalConnecting TerminalStage = iota
+	TerminalHandshaking
+	TerminalAuthenticated
+	TerminalOpeningShell
+)
+
+// TerminalProgress describes the current hop (counting from one) and the
+// deadline governing its current operation. It contains no credentials.
+type TerminalProgress struct {
+	Stage    TerminalStage
+	Hop      int
+	Deadline time.Time
+}
+
+func reportTerminalProgress(ctx context.Context, report func(TerminalProgress), hop int, stage TerminalStage) {
+	if report != nil {
+		deadline, _ := ctx.Deadline()
+		report(TerminalProgress{Stage: stage, Hop: hop, Deadline: deadline})
+	}
 }
 
 // DialTerminal opens a PTY shell or starts a named tmux session on the final
@@ -63,7 +89,7 @@ func DialTerminal(ctx context.Context, route []domain.Host, knownHostsPath strin
 	if options.TmuxName != "" && !ValidTmuxSessionName(options.TmuxName) {
 		return nil, errors.New("invalid tmux session name")
 	}
-	client, err := DialClientRouteWithApproval(ctx, route, knownHostsPath, verify, approve)
+	client, err := dialClientRoute(ctx, route, knownHostsPath, verify, approve, options.OnProgress)
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +98,7 @@ func DialTerminal(ctx context.Context, route []domain.Host, knownHostsPath strin
 		_ = client.Close()
 		close(stopped)
 	})
+	reportTerminalProgress(ctx, options.OnProgress, len(route), TerminalOpeningShell)
 	var conn *Conn
 	tmuxUnavailable := false
 	if options.TmuxName != "" {

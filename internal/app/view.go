@@ -1281,6 +1281,9 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 	if a.connectionSessionView(c, session, a.paneViewport.size.width) {
 		return
 	}
+	if a.sshConnectionView(c, session, colors, autoFocus) {
+		return
+	}
 	surface := ui.Column(c).Fill().Background(colors.Panel)
 	surface.Children(func() {
 		a.sshReconnectStatus(c, session)
