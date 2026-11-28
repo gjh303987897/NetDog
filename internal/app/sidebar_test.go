@@ -1,8 +1,8 @@
 package app
 
 import (
+	"fmt"
 	"io"
-	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -81,15 +81,18 @@ func TestTerminalSidebarExpandsSavedHosts(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			list := func() ui.Rect { return bounds("Saved host list") }
-			original := list()
+			panel := func() ui.Rect { return bounds("Saved hosts") }
+			anchor := bounds("Hosts")
+			if _, ok := tt.Find("Saved host list"); ok {
+				t.Fatal("the old pinned host list is still present in Settings")
+			}
 			click("First shell")
-			start := list()
-			if !tc.reduceMotion && math.Abs(float64(start.Y-original.Y)) > 5 {
-				t.Fatalf("the list did not start at its old position: %+v -> %+v", original, start)
+			start := panel()
+			if !tc.reduceMotion && (!nearPaneRect(start, ui.Rect{X: start.X, Y: anchor.Y, W: start.W, H: anchor.H})) {
+				t.Fatalf("the panel did not start at the Hosts button: button=%+v panel=%+v", anchor, start)
 			}
 			if _, ok := tt.Access("Workspace navigation"); ok {
-				t.Fatal("the navigation entries are still interactive beside the expanded list")
+				t.Fatal("navigation is still interactive beneath the expanded panel")
 			}
 			terminalBounds := paneRect(t, tt, "First shell")
 			cols, rows := term.Size()
@@ -102,41 +105,29 @@ func TestTerminalSidebarExpandsSavedHosts(t *testing.T) {
 				}
 			}
 			tt.Advance(sidebarLayoutDuration / 2)
-			middle := list()
+			middle := panel()
 			tt.Advance(sidebarLayoutDuration)
-			expanded := list()
+			expanded := panel()
 			search := bounds("Search hosts")
+			list := bounds("Saved host list")
 			last := bounds(a.Hosts[len(a.Hosts)-1].Label)
-			if expanded.Y >= original.Y || expanded.H <= original.H || expanded.Y < search.Y+search.H ||
-				last.Y+last.H > expanded.Y+expanded.H {
-				t.Fatalf("the full list did not expand into the sidebar: original=%+v expanded=%+v last=%+v", original, expanded, last)
+			if expanded.Y >= anchor.Y || expanded.Y+expanded.H <= anchor.Y+anchor.H || expanded.Y < search.Y+search.H ||
+				last.Y+last.H > list.Y+list.H {
+				t.Fatalf("the panel did not expand around the Hosts button: button=%+v panel=%+v last=%+v", anchor, expanded, last)
 			}
 			if tc.reduceMotion {
 				if !nearPaneRect(start, expanded) {
-					t.Fatal("the list animated with Reduce Motion enabled")
+					t.Fatal("the panel animated with Reduce Motion enabled")
 				}
-			} else if middle.Y >= start.Y || middle.Y <= expanded.Y || middle.H <= start.H || middle.H >= expanded.H {
-				t.Fatalf("the list did not move and grow through an intermediate frame: %+v -> %+v -> %+v", start, middle, expanded)
+			} else if !(expanded.Y < middle.Y && middle.Y < start.Y &&
+				start.Y+start.H < middle.Y+middle.H && middle.Y+middle.H < expanded.Y+expanded.H) {
+				t.Fatalf("both edges should move away from the Hosts button: %+v -> %+v -> %+v", start, middle, expanded)
 			}
 			assertTerminal()
 
-			click("Show full navigation")
-			if !tc.reduceMotion && !nearPaneRect(list(), expanded) {
-				t.Fatal("restoring navigation made the list jump down")
-			}
-			tt.Advance(sidebarLayoutDuration / 4)
-			reverse := list()
-			if nav := bounds("Workspace navigation"); nav.Y+nav.H > bounds("Saved hosts").Y {
-				t.Fatal("the restored navigation overlapped the host list during the animation")
-			}
-			tt.Advance(sidebarLayoutDuration)
-			restored := list()
-			nav := bounds("Workspace navigation")
-			if restored.Y <= expanded.Y || restored.H >= expanded.H || restored.Y < nav.Y+nav.H {
-				t.Fatalf("restoring navigation left the host list in the wrong place: expanded=%+v restored=%+v", expanded, restored)
-			}
-			if !tc.reduceMotion && (reverse.Y <= expanded.Y || reverse.Y >= restored.Y) {
-				t.Fatalf("the list did not move smoothly back down: %+v", reverse)
+			showFullTerminalNavigation(t, tt, a)
+			if _, ok := tt.Find("Saved host list"); ok {
+				t.Fatal("restoring navigation left a duplicate list in the sidebar")
 			}
 			assertTerminal()
 			click("Second shell")
@@ -145,82 +136,58 @@ func TestTerminalSidebarExpandsSavedHosts(t *testing.T) {
 			}
 			click("Show saved hosts only")
 			tt.Advance(sidebarLayoutDuration)
-			if !nearPaneRect(list(), expanded) {
-				t.Fatal("the button did not expand the list again")
+			if !nearPaneRect(panel(), expanded) {
+				t.Fatal("the button did not expand the panel again")
 			}
 			clickWorkspaceNavigation(t, tt, a, "Settings")
 			click("First shell")
 			tt.Advance(sidebarLayoutDuration)
-			if _, ok := tt.Find("Show full navigation"); !ok || !nearPaneRect(list(), expanded) {
-				t.Fatal("returning from Settings did not automatically expand the list")
+			if _, ok := tt.Find("Show full navigation"); !ok || !nearPaneRect(panel(), expanded) {
+				t.Fatal("returning from Settings did not automatically expand the panel")
 			}
 		})
 	}
 }
 
-func TestSavedHostsAndNavigationScrollIndependently(t *testing.T) {
-	for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
-		t.Run(string(style), func(t *testing.T) {
-			a := newTestApp()
-			a.Settings.UIStyle = style
-			a.Settings.Language = domain.LanguageChinese
-			a.WindowOptions("darwin")
-			tt := ui.NewTesterWith(a.View, 860, 560, ui.TesterOptions{
-				Preferences: ui.Preferences{ReduceMotion: true},
-			})
-			nav, navOK := tt.Find(a.T("Workspace navigation"))
-			list, listOK := tt.Find(a.T("Saved host list"))
-			if !navOK || !listOK || list.Y < nav.Y+nav.H || list.Y+list.H > 560 {
-				t.Fatalf("sidebar has no separate host viewport: navigation=%+v hosts=%+v", nav, list)
-			}
-			first, last := a.Hosts[0], a.Hosts[len(a.Hosts)-1]
-			firstRow, ok := tt.Find(first.Label)
-			if !ok || firstRow.Y < list.Y || firstRow.Y+firstRow.H > list.Y+list.H {
-				t.Fatalf("first host is clipped: row=%+v hosts=%+v", firstRow, list)
-			}
-			search, _ := tt.Find(a.T("Search hosts"))
-			tt.Wheel(nav.X+nav.W/2, nav.Y+nav.H/2, 0, 10000)
-			tt.Advance(time.Second)
-			if err := tt.Click(a.T("Settings")); err != nil {
-				t.Fatal(err)
-			}
-			if after, ok := tt.Find(first.Label); a.Section != SectionSettings || !ok || after != firstRow {
-				t.Fatal("saved hosts shifted or disappeared when opening Settings")
-			}
-			tt.Wheel(list.X+list.W/2, list.Y+list.H/2, 0, 10000)
-			tt.Advance(time.Second)
-			row, ok := tt.Find(last.Label)
-			if !ok || row.Y < list.Y || row.Y+row.H > list.Y+list.H {
-				t.Fatalf("last host is clipped after scrolling: row=%+v hosts=%+v", row, list)
-			}
-			if after, _ := tt.Find(a.T("Search hosts")); after != search {
-				t.Fatal("search scrolled away with the list")
-			}
-			if err := tt.RightClick(last.Label); err != nil {
-				t.Fatal(err)
-			}
-			if err := tt.ChooseMenuItem(a.T("Edit")); err != nil {
-				t.Fatal(err)
-			}
-			if !a.hostEditor || a.editingHost != last.ID {
-				t.Fatal("last host cannot be edited from Settings")
-			}
-		})
+func TestSavedHostsOnHomePageScrollAndEdit(t *testing.T) {
+	a := newTestApp()
+	a.Settings.Language = domain.LanguageChinese
+	for i := range 20 {
+		label := fmt.Sprintf("Host %02d", i)
+		a.Hosts = append(a.Hosts, domain.Host{ID: label, Label: label, Hostname: "test.example", Protocol: domain.ProtocolSSH})
+	}
+	tt := ui.NewTester(a.View, 860, 560)
+	list, ok := tt.Find(a.T("Saved host list"))
+	if !ok || list.X < sidebarWidth || !tt.HasText(a.T("Trusted host key fingerprints.")) {
+		t.Fatalf("the saved host list is missing from the desktop home page: %+v", list)
+	}
+	last := a.Hosts[len(a.Hosts)-1]
+	tt.Wheel(list.X+list.W/2, list.Y+list.H/2, 0, 10000)
+	tt.Advance(time.Second)
+	if err := tt.RightClick(last.Label); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(a.T("Edit")); err != nil {
+		t.Fatal(err)
+	}
+	if !a.hostEditor || a.editingHost != last.ID {
+		t.Fatal("the saved host cannot be edited from the home page")
 	}
 }
 
-func TestSavedHostsCanOpenFromSettings(t *testing.T) {
+func TestSavedHostsCanOpenFromHomePage(t *testing.T) {
 	a := newTestApp()
 	a.Section = SectionSettings
 	t.Cleanup(a.CloseAll)
 	tt := ui.NewTester(a.View, 1000, 720)
+	clickWorkspaceNavigation(t, tt, a, "Hosts")
 	if err := tt.Click(a.T("Search hosts")); err != nil {
 		t.Fatal(err)
 	}
 	local := a.Hosts[len(a.Hosts)-1]
 	tt.Type(local.Label)
 	if _, ok := tt.Find(a.Hosts[0].Label); ok {
-		t.Fatal("search did not filter the saved hosts on Settings")
+		t.Fatal("search did not filter the saved hosts on the home page")
 	}
 	if err := tt.Click(local.Label); err != nil {
 		t.Fatal(err)

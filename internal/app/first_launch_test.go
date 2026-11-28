@@ -52,10 +52,10 @@ func TestFirstLaunchCanOpenLocalTerminalWithoutSavingHost(t *testing.T) {
 	app := New()
 	defer app.CloseAll()
 	tt := ui.NewTester(app.View, 1000, 680)
-	if !tt.HasText("No saved hosts") || !tt.HasText("Add or import from Known Hosts.") {
+	if !tt.HasText("No saved hosts") || !tt.HasText("No known hosts") {
 		t.Fatal("missing first-launch empty state")
 	}
-	if err := tt.Click("New local terminal"); err != nil {
+	if err := tt.Click("New Local Terminal"); err != nil {
 		t.Fatal(err)
 	}
 	if len(app.Sessions) != 1 || !app.Sessions[0].Local || app.terminals[app.Active] == nil {

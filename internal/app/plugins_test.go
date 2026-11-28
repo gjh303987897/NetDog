@@ -286,7 +286,7 @@ func TestPluginPageNavigationPreservesSessions(t *testing.T) {
 		t.Fatal("terminal tab did not restore terminal workspace")
 	}
 	clickWorkspaceNavigation(t, tt, app, "Plugins")
-	if err := tt.Click("Known Hosts"); err != nil {
+	if err := tt.Click("Hosts"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("New host"); err != nil {

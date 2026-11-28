@@ -193,7 +193,7 @@ func TestTerminalHintsSSH(t *testing.T) {
 				tester.Scroll(float32(width-40), 390, 0, bounds.Y-390)
 				click(label)
 				if platform == "desktop" {
-					clickWorkspaceNavigation(t, tester, a, "Hosts")
+					click(session.Title)
 				} else {
 					click("Sessions")
 				}

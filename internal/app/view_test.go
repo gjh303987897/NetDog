@@ -153,7 +153,7 @@ func TestManagementNavigationWithOpenSessions(t *testing.T) {
 				{"Keychain", SectionKeychain, "SSH identities and public keys."},
 				{"Snippets", SectionSnippets, "Reusable commands for every host."},
 				{"Port Forwarding", SectionPorts, "Saved local SSH tunnels."},
-				{"Known Hosts", SectionKnownHosts, "Trusted host key fingerprints."},
+				{"Hosts", SectionKnownHosts, "Trusted host key fingerprints."},
 				{"Plugins", SectionPlugins, "Plugin runtime is not attached"},
 			} {
 				clickWorkspaceNavigation(t, tt, app, page.label)
@@ -193,12 +193,13 @@ func TestManagementNavigationWithOpenSessions(t *testing.T) {
 func TestHostEditorAddAndDelete(t *testing.T) {
 	app := New()
 	app.Settings.Language = domain.LanguageChinese
+	app.Section = SectionSettings
 	opts := app.WindowOptions("linux")
 	tt := ui.NewTester(app.View, opts.MinWidth, opts.MinHeight)
 	if _, ok := tt.Find("添加主机"); ok {
 		t.Fatal("add host button is still in the sidebar")
 	}
-	clickWorkspaceNavigation(t, tt, app, "Known Hosts")
+	clickWorkspaceNavigation(t, tt, app, "Hosts")
 	if _, ok := tt.Find("添加主机密钥"); ok {
 		t.Fatal("add host key button is still on the known hosts page")
 	}

@@ -92,7 +92,7 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 				case a.sftpOpen:
 					a.sftpView(c, colors)
 				case len(a.Sessions) == 0:
-					a.emptyWorkSurface(c, colors)
+					a.knownHostsPage(c, colors)
 				default:
 					surface := ui.Column(c.Key("terminal-surface")).Fill()
 					surface.Children(func() { a.terminalWorkspace(c, colors, size) })
@@ -341,17 +341,30 @@ func (a *App) snippetsPage(c *ui.Context, colors theme.Palette) {
 
 func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		a.pageHeader(c, "Known Hosts", "Trusted host key fingerprints.", "New host", a.BeginNewHost, func() {
-			a.sshConfigImportButton(c, false)
-		})
-		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
-				for _, known := range a.Known {
-					known := known
-					if known.Matches(a.Query) {
-						a.vaultRow(c, known.Address(), known.KeyType, a.T("Delete %s", known.Address()), func() { a.DeleteKnownHost(known.ID) })
-					}
+		a.pageHeader(c, "Known Hosts", "Trusted host key fingerprints.", "New host", a.BeginNewHost,
+			func() {
+				if ui.Button(c, a.T("New Local Terminal")).Clicked() {
+					a.OpenLocalTerminal()
 				}
+			}, func() { a.sshConfigImportButton(c, false) })
+		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			ui.Scroll(c.Key("known-host-list")).Grow(1).Basis(0).MinWidth(0).Padding(16).Children(func() {
+				ui.Column(c).Gap(2).Children(func() {
+					if len(a.Known) == 0 {
+						ui.Text(c, a.T("No known hosts")).Padding(8).TextColor(c.Theme().TextMuted)
+					}
+					for _, known := range a.Known {
+						if known.Matches(a.Query) {
+							a.vaultRow(c, known.Address(), known.KeyType, a.T("Delete %s", known.Address()), func() { a.DeleteKnownHost(known.ID) })
+						}
+					}
+				})
+			})
+			ui.Divider(c).Background(c.Theme().Border)
+			ui.Column(c.Key("home-saved-hosts")).Grow(1).Basis(0).MinWidth(0).Children(func() {
+				hosts := a.VisibleHosts()
+				a.savedHostsHeading(c, len(hosts), false)
+				a.savedHostList(c, colors, hosts)
 			})
 		})
 	})
@@ -707,118 +720,134 @@ const sidebarLayoutDuration = 240 * time.Millisecond
 
 func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bool) {
 	hostsOnly := inTerminal && !a.terminalFullNavigation
-	movement := ui.ElementTransition{Position: true, Height: true, Duration: sidebarLayoutDuration}
-	sidebarRegion(ui.Column(c.Key("sidebar-brand")).Shrink(0), movement, hostsOnly, func() {
-		ui.Row(c).Shrink(0).Padding(16, 18, 2, 16).Gap(10).AlignItems(ui.Center).
-			Children(func() {
-				workspaceBrandIcon(c)
-				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, brand.Name).Bold()
-					ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
-				})
-				button := ui.Button(c.Key("proxmox"), a.T("Proxmox VE")).Height(30).FontSize(11).Shrink(0)
-				if a.Section == SectionProxmox {
-					button.Background(c.Theme().SurfacePressed)
-				}
-				if button.Clicked() {
-					a.Section = SectionProxmox
-					_ = a.persist()
-				}
+	ui.Row(c.Key("sidebar-brand")).Shrink(0).Padding(16, 18, 2, 16).Gap(10).AlignItems(ui.Center).
+		Children(func() {
+			workspaceBrandIcon(c)
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				ui.Text(c, brand.Name).Bold()
+				ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 			})
-	})
+			button := ui.Button(c.Key("proxmox"), a.T("Proxmox VE")).Height(30).FontSize(11).Shrink(0)
+			if a.Section == SectionProxmox {
+				button.Background(c.Theme().SurfacePressed)
+			}
+			if button.Clicked() {
+				a.Section = SectionProxmox
+				_ = a.persist()
+			}
+		})
 
-	ui.Row(c.Key("sidebar-search")).Transition(movement).Padding(10, 12, 12, 12).
+	ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).
 		Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).Grow(1).OnChange(func() {
 			a.Selected = ""
 		})
+		if inTerminal && !hostsOnly {
+			label := a.T("Show saved hosts only")
+			if ui.ButtonBase(c.Key("show-saved-hosts")).Label(label).Tooltip(label).Size(30, 30).Radius(6).
+				KeepFocus().Expanded(false).Children(func() {
+				ui.Icon(c, iconHosts).FontSize(15)
+			}).Clicked() {
+				a.terminalFullNavigation = false
+				c.Invalidate()
+			}
+		}
 	})
 
-	sidebarRegion(ui.Column(c.Key("sidebar-navigation-slot")).Shrink(1).MinHeight(0), movement, hostsOnly, func() {
-		a.sidebarNavigation(c)
-		ui.Divider(c).Margin(4, 12, 0, 12).Background(colors.SidebarLine)
-	})
-	a.savedHosts(c, colors, movement, inTerminal, hostsOnly)
-}
-
-// Keep the sidebar sections in the same layout while their heights animate.
-// The shrinking sections are clipped and stop taking input immediately.
-func sidebarRegion(region ui.Element, motion ui.ElementTransition, collapsed bool, build func()) {
-	region.Clip().Transition(motion)
-	if collapsed {
-		region.Height(0).IgnoreInput(true).AccessHidden(true)
-		if region.Bounds().H == 0 {
+	body := ui.Box(c.Key("sidebar-body")).Grow(1).MinHeight(0).FillWidth().Clip()
+	target := float32(0)
+	if hostsOnly {
+		target = 1
+	}
+	progress := body.Animate("expand-hosts", target, sidebarLayoutDuration)
+	body.Children(func() {
+		// Keep navigation in place beneath the host panel so its scroll
+		// position and the Hosts button's bounds survive both transitions.
+		nav := ui.Column(c.Key("sidebar-navigation-slot")).Fill().MinHeight(0).
+			Opacity(1 - progress).IgnoreInput(hostsOnly).AccessHidden(hostsOnly)
+		var hostButton ui.Rect
+		nav.Children(func() { hostButton = a.sidebarNavigation(c) })
+		if !hostsOnly && progress == 0 {
 			return
 		}
-	}
-	region.Children(build)
+		viewport := body.Bounds()
+		anchorHeight := min(hostButton.H, viewport.H)
+		anchorTop := min(max(hostButton.Y-viewport.Y, 0), viewport.H-anchorHeight)
+		panel := ui.Column(c.Key("sidebar-saved-hosts")).Label(a.T("Saved hosts")).
+			Absolute().Left(0).Right(0).
+			Top(anchorTop * (1 - progress)).Bottom((viewport.H - anchorTop - anchorHeight) * (1 - progress)).
+			Clip().IgnoreInput(!hostsOnly).AccessHidden(!hostsOnly)
+		panel.Children(func() {
+			hosts := a.VisibleHosts()
+			a.savedHostsHeading(c, len(hosts), hostsOnly)
+			a.savedHostList(c, colors, hosts)
+		})
+	})
 }
 
-func (a *App) sidebarNavigation(c *ui.Context) {
+func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 	selected := string(a.Section)
+	if a.Section == SectionHosts && len(a.Sessions) == 0 && !a.sftpOpen && !a.hostEditor {
+		selected = string(SectionKnownHosts)
+	}
+	previous := selected
+	var hostButton ui.Rect
 	navigation := ui.Sidebar(c.Key("sidebar-navigation"), &selected, func() {
 		ui.SidebarSection(c, a.T("Vault"), nil, func() {
-			ui.SidebarItem(c, string(SectionHosts), iconHosts, a.T("Hosts"))
+			label := a.T("Hosts")
+			hostButton = ui.SidebarItem(c, string(SectionKnownHosts), iconHosts, label).Label(label).Bounds()
 			ui.SidebarItem(c, string(SectionPersistentSSH), iconTerminal, a.T("Persistent sessions"))
 			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases (Beta)"))
 			ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
 			ui.SidebarItem(c, string(SectionSnippets), iconSnippets, a.T("Snippets"))
 			ui.SidebarItem(c, string(SectionPorts), iconPorts, a.T("Port Forwarding"))
-			ui.SidebarItem(c, string(SectionKnownHosts), iconKnownHosts, a.T("Known Hosts"))
 		})
 		ui.SidebarSection(c, a.T("Application"), nil, func() {
 			ui.SidebarItem(c, string(SectionPlugins), iconPlug, a.T("Plugins"))
 			ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
 		})
-	}).Label(a.T("Workspace navigation")).FillWidth().Shrink(1).MinHeight(0)
+	}).Label(a.T("Workspace navigation")).FillWidth().Grow(1).MinHeight(0)
 	if a.glassAppearance() {
 		navigation.Background(ui.Transparent)
 	}
 	navigation.Changed()
-	if selected != string(a.Section) {
+	if selected != previous {
 		a.Section = Section(selected)
 		_ = a.persist()
 		c.Invalidate()
 	}
+	return hostButton
 }
 
-func (a *App) savedHosts(c *ui.Context, colors theme.Palette, motion ui.ElementTransition, inTerminal, hostsOnly bool) {
-	hosts := a.VisibleHosts()
-	// Reserve room for the heading and at least one row in short windows.
-	// The navigation tree and the host list then scroll independently.
-	ui.Column(c.Key("saved-hosts")).Grow(1).Basis(0).MinHeight(120).FillWidth().
-		Transition(motion).Clip().Children(func() {
-		// Reserve the layout button's height so the first host row
-		// moves with the list when the button appears.
-		ui.Row(c).MinHeight(29).Padding(2, 14, 1, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.T("Saved hosts")).Grow(1).MinWidth(0).FontSize(12).FontWeight(600).
-				TextColor(c.Theme().TextMuted).SingleLine()
-			if len(a.Hosts) > 0 {
-				ui.Badge(c, strconv.Itoa(len(hosts)))
+func (a *App) savedHostsHeading(c *ui.Context, count int, showNavigation bool) {
+	ui.Row(c).Shrink(0).MinHeight(35).Padding(4, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, a.T("Saved hosts")).Grow(1).MinWidth(0).FontSize(12).FontWeight(600).
+			TextColor(c.Theme().TextMuted).SingleLine()
+		if len(a.Hosts) > 0 {
+			ui.Badge(c, strconv.Itoa(count))
+		}
+		if showNavigation {
+			label := a.T("Show full navigation")
+			if ui.Button(c.Key("sidebar-layout"), a.T("Navigation")).Label(label).Tooltip(label).
+				Height(26).FontSize(11).Shrink(0).KeepFocus().Expanded(false).Clicked() {
+				a.terminalFullNavigation = true
+				c.Invalidate()
 			}
-			if inTerminal {
-				label := "Show saved hosts only"
-				if hostsOnly {
-					label = "Show full navigation"
-				}
-				if ui.Button(c.Key("sidebar-layout"), a.T(label)).Height(26).FontSize(11).Shrink(0).
-					KeepFocus().Expanded(!hostsOnly).Clicked() {
-					a.terminalFullNavigation = hostsOnly
-					c.Invalidate()
-				}
+		}
+	})
+}
+
+func (a *App) savedHostList(c *ui.Context, colors theme.Palette, hosts []domain.Host) {
+	ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).FillWidth().
+		Padding(0, 12, 8, 12).Children(func() {
+		ui.Column(c).FillWidth().Gap(5).Children(func() {
+			if len(hosts) == 0 {
+				a.emptySavedHosts(c)
 			}
-		})
-		ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).FillWidth().
-			Padding(0, 12, 8, 12).Children(func() {
-			ui.Column(c).FillWidth().Gap(5).Children(func() {
-				if len(hosts) == 0 {
-					a.emptySavedHosts(c)
-				}
-				for _, host := range hosts {
-					a.hostRow(c, colors, host)
-				}
-			})
+			for _, host := range hosts {
+				a.hostRow(c, colors, host)
+			}
 		})
 	})
 }
@@ -826,7 +855,7 @@ func (a *App) savedHosts(c *ui.Context, colors theme.Palette, motion ui.ElementT
 func (a *App) emptySavedHosts(c *ui.Context) {
 	title, detail := "No hosts found", "Try another name or group."
 	if len(a.Hosts) == 0 {
-		title, detail = "No saved hosts", "Add or import from Known Hosts."
+		title, detail = "No saved hosts", "Add or import from the Hosts page."
 	}
 	t := c.Theme()
 	ui.Row(c).FillWidth().Padding(8).Gap(9).AlignItems(ui.Center).Children(func() {

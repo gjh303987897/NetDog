@@ -96,11 +96,8 @@ func TestChineseViewsPreserveUserAndPluginText(t *testing.T) {
 	app.Settings.Language = domain.LanguageChinese
 	app.Hosts = []domain.Host{domain.NormalizeHost(domain.Host{ID: "user", Label: "Settings", Hostname: "example.net", Protocol: domain.ProtocolSSH})}
 	tt := ui.NewTester(app.View, 1000, 680)
-	if !tt.HasText("Settings") || !tt.HasText("主机") || !tt.HasText("打开主机以开始使用") {
+	if !tt.HasText("Settings") || !tt.HasText("已保存主机") || !tt.HasText("还没有已知主机记录") {
 		t.Fatal("host UI is not translated or user host name was translated")
-	}
-	if err := tt.Click("已知主机"); err != nil {
-		t.Fatal(err)
 	}
 	if err := tt.Click("新建主机"); err != nil {
 		t.Fatal(err)

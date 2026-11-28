@@ -53,11 +53,8 @@ Host skip-this
 			}
 			tt := ui.NewTester(a.View, width, height)
 			if platform == "linux" {
-				if _, ok := tt.Find("Import SSH config"); ok {
-					t.Fatal("import button is still in the desktop sidebar")
-				}
-				if err := tt.Click("Known Hosts"); err != nil {
-					t.Fatal(err)
+				if button, ok := tt.Find("Import SSH config"); !ok || button.X <= sidebarWidth {
+					t.Fatal("import button is missing from the desktop home page")
 				}
 			}
 			if err := tt.Click("Import SSH config"); err != nil {
