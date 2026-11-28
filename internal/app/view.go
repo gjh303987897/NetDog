@@ -727,14 +727,6 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 				ui.Text(c, brand.Name).Bold()
 				ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 			})
-			button := ui.Button(c.Key("proxmox"), a.T("Proxmox VE")).Height(30).FontSize(11).Shrink(0)
-			if a.Section == SectionProxmox {
-				button.Background(c.Theme().SurfacePressed)
-			}
-			if button.Clicked() {
-				a.Section = SectionProxmox
-				_ = a.persist()
-			}
 		})
 
 	ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).
@@ -804,6 +796,7 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 			ui.SidebarItem(c, string(SectionPorts), iconPorts, a.T("Port Forwarding"))
 		})
 		ui.SidebarSection(c, a.T("Application"), nil, func() {
+			ui.SidebarItem(c, string(SectionProxmox), iconDesktop, a.T("Proxmox VE"))
 			ui.SidebarItem(c, string(SectionPlugins), iconPlug, a.T("Plugins"))
 			ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
 		})
