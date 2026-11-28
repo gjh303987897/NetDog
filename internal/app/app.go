@@ -37,6 +37,7 @@ const (
 	SectionSnippets      Section = "snippets"
 	SectionPorts         Section = "port-forwarding"
 	SectionKnownHosts    Section = "known-hosts"
+	SectionVNC           Section = "vnc"
 	SectionPlugins       Section = "plugins"
 	SectionSettings      Section = "settings"
 	SectionDatabase      Section = "database"
@@ -213,11 +214,11 @@ func New() *App {
 	}
 }
 
-// VisibleHosts filters the vault by the current query.
-func (a *App) VisibleHosts() []domain.Host {
+// visibleHosts filters the vault by connection list and the current query.
+func (a *App) visibleHosts(vncOnly bool) []domain.Host {
 	out := make([]domain.Host, 0, len(a.Hosts))
 	for _, host := range a.Hosts {
-		if host.Matches(a.Query) {
+		if (host.Protocol == domain.ProtocolVNC) == vncOnly && host.Matches(a.Query) {
 			out = append(out, host)
 		}
 	}
@@ -268,6 +269,9 @@ func (a *App) addSessionTab(session domain.Session) {
 func (a *App) showSessionWorkspace() {
 	if a.sftpOpen {
 		a.CloseSFTP()
+	}
+	if a.Section == SectionVNC && a.hostEditor {
+		a.CancelHostEditor()
 	}
 	a.Section = SectionHosts
 	if a.mobile != nil {
@@ -534,6 +538,9 @@ func (a *App) closeSession(id string) {
 			case domain.SessionProxmox:
 				a.Section = SectionProxmox
 			}
+			if session.Desktop == domain.ProtocolVNC && session.HostID != "" {
+				a.Section = SectionVNC
+			}
 		}
 	}
 	a.reconcileMonitor()
@@ -678,6 +685,10 @@ func (a *App) BeginNewHost() {
 	a.openHostEditor(domain.Host{Protocol: domain.ProtocolSSH, Port: 22})
 }
 
+func (a *App) beginNewVNC() {
+	a.openHostEditor(domain.Host{Protocol: domain.ProtocolVNC, Port: domain.ProtocolVNC.DesktopPort()})
+}
+
 // EditHost opens the editor for a saved host.
 func (a *App) EditHost(id string) {
 	for _, host := range a.Hosts {
@@ -690,6 +701,9 @@ func (a *App) EditHost(id string) {
 
 func (a *App) openHostEditor(draft domain.Host) {
 	a.Section = SectionHosts
+	if draft.Protocol == domain.ProtocolVNC {
+		a.Section = SectionVNC
+	}
 	a.hostDraft = draft
 	a.editingHost = draft.ID
 	a.Selected = draft.ID
@@ -739,7 +753,7 @@ func (a *App) SaveHostEditor() error {
 	if err := a.validateHostRoute(host); err != nil {
 		return err
 	}
-	previous, selection := a.Hosts, a.Selected
+	previous, selection, section := a.Hosts, a.Selected, a.Section
 	hosts := append([]domain.Host(nil), previous...)
 	if a.editingHost == "" {
 		hosts = append(hosts, host)
@@ -762,8 +776,11 @@ func (a *App) SaveHostEditor() error {
 		}
 	}
 	a.Hosts, a.Selected = hosts, host.ID
+	if host.Protocol == domain.ProtocolVNC {
+		a.Section = SectionVNC
+	}
 	if err := a.persist(); err != nil {
-		a.Hosts, a.Selected = previous, selection
+		a.Hosts, a.Selected, a.Section = previous, selection, section
 		return err
 	}
 	a.configureTerminalHighlights()

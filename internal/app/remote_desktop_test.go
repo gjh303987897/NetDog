@@ -1,12 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -14,11 +16,75 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	"netdog/internal/domain"
+	"netdog/internal/store"
 	"netdog/internal/testutil/sshtest"
 )
 
+func TestVNCListSavesAndUsesPasswordAfterRelaunch(t *testing.T) {
+	// A fixed RFB password-auth test vector for "vnc-pass" and "0123456789ABCDEF".
+	expected := []byte{0xec, 0x5a, 0x87, 0x28, 0x56, 0xbe, 0x08, 0x2c, 0x2e, 0x33, 0x7d, 0xc8, 0x7a, 0x8a, 0x9b, 0x56}
+	endpoint, _ := startDesktopTestServer(t, expected)
+	hostname, port, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vault, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New()
+	if err := a.AttachStore(vault); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(a.View, 860, 560)
+	for _, label := range []string{"VNC", "Add VNC"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.hostDraft.Protocol != domain.ProtocolVNC || a.hostDraft.Port != 5900 {
+		t.Fatal("the VNC editor did not use VNC defaults")
+	}
+	a.hostDraft.Hostname = hostname
+	a.hostDraft.Port, _ = strconv.Atoi(port)
+	a.hostDraft.Label = "Saved screen"
+	tt.Frame()
+	password, ok := tt.AccessByRole(ui.RoleTextField, "VNC password")
+	if !ok || password.Offscreen {
+		t.Fatal("the VNC password field is not available")
+	}
+	tt.ClickAt(password.Bounds.X+password.Bounds.W/2, password.Bounds.Y+password.Bounds.H/2)
+	tt.Type("vnc-pass")
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if a.hostEditor || !tt.HasText("Saved screen") {
+		t.Fatal("saving did not return to the VNC list")
+	}
+
+	restarted := New()
+	t.Cleanup(restarted.CloseAll)
+	if err := restarted.AttachStore(vault); err != nil {
+		t.Fatal(err)
+	}
+	restarted.Section = SectionHosts
+	tt = ui.NewTester(restarted.View, 860, 560)
+	if !tt.HasText("Saved VNC connections") {
+		t.Fatal("the saved VNC connection has no group in the Hosts overview")
+	}
+	if err := tt.Click("Saved screen"); err != nil {
+		t.Fatal(err)
+	}
+	waitSSHState(t, restarted, func() bool {
+		return len(restarted.Sessions) == 1 && restarted.Sessions[0].Status == domain.SessionConnected
+	})
+	if restarted.Sessions[0].Desktop != domain.ProtocolVNC {
+		t.Fatal("the saved connection did not open a VNC tab")
+	}
+}
+
 func TestNativeDesktopOpensFromMobileHostsThroughSSH(t *testing.T) {
-	served, input := startDesktopTestServer(t)
+	served, input := startDesktopTestServer(t, nil)
 	host := domain.NormalizeHost(domain.Host{ID: "viewer", Label: "Lab screen", Hostname: "desktop.internal", Protocol: domain.ProtocolVNC})
 	jump := sshtest.Start(t, "jump", map[string]string{host.Address(): served})
 	host.JumpHostID = jump.Host.ID
@@ -39,6 +105,9 @@ func TestNativeDesktopOpensFromMobileHostsThroughSSH(t *testing.T) {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if !tt.HasText("Saved VNC connections") {
+		t.Fatal("the saved VNC connection has no group in the mobile Hosts overview")
 	}
 	click("Lab screen")
 	waitSSHState(t, a, func() bool {
@@ -88,7 +157,7 @@ down:
 	waitSSHState(t, a, func() bool { return len(a.remoteDesktops) == 0 && jump.Active.Load() == 0 })
 }
 
-func startDesktopTestServer(t *testing.T) (string, <-chan []byte) {
+func startDesktopTestServer(t *testing.T, expectedPasswordResponse []byte) (string, <-chan []byte) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -111,8 +180,27 @@ func startDesktopTestServer(t *testing.T) (string, <-chan []byte) {
 		var init [24]byte
 		init[1], init[3] = 2, 2
 		var encodings [4]byte
-		if !write([]byte("RFB 003.008\n")) || !read(12) || !write([]byte{1, 1}) || !read(1) ||
-			!write(make([]byte, 4)) || !read(1) || !write(init[:]) || !read(20) {
+		security := byte(1)
+		if expectedPasswordResponse != nil {
+			security = 2
+		}
+		var selected [1]byte
+		if !write([]byte("RFB 003.008\n")) || !read(12) || !write([]byte{1, security}) {
+			return
+		}
+		if _, err := io.ReadFull(conn, selected[:]); err != nil || selected[0] != security {
+			return
+		}
+		if security == 2 {
+			var response [16]byte
+			if !write([]byte("0123456789ABCDEF")) {
+				return
+			}
+			if _, err := io.ReadFull(conn, response[:]); err != nil || !bytes.Equal(response[:], expectedPasswordResponse) {
+				return
+			}
+		}
+		if !write(make([]byte, 4)) || !read(1) || !write(init[:]) || !read(20) {
 			return
 		}
 		if _, err := io.ReadFull(conn, encodings[:]); err != nil || !read(int(encodings[3])*4) || !read(10) {

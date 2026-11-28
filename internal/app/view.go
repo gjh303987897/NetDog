@@ -51,7 +51,7 @@ func (a *App) shell(c *ui.Context) {
 func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 	ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
 		session, active := a.session(a.Active)
-		inTerminal := active && session.Kind == "" && a.Section == SectionHosts && !a.hostEditor && !a.sftpOpen
+		inTerminal := active && session.Kind == "" && session.Desktop == "" && a.Section == SectionHosts && !a.hostEditor && !a.sftpOpen
 		if !inTerminal {
 			a.terminalFullNavigation = false
 		}
@@ -172,6 +172,8 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 		a.snippetsPage(c, colors)
 	case SectionKnownHosts:
 		a.knownHostsPage(c, colors)
+	case SectionVNC:
+		a.vncPage(c, colors)
 	case SectionPlugins:
 		a.pluginsPage(c, colors)
 	case SectionPorts:
@@ -362,9 +364,54 @@ func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 			})
 			ui.Divider(c).Background(c.Theme().Border)
 			ui.Column(c.Key("home-saved-hosts")).Grow(1).Basis(0).MinWidth(0).Children(func() {
-				hosts := a.VisibleHosts()
+				hosts := a.visibleHosts(false)
 				a.savedHostsHeading(c, len(hosts), false)
-				a.savedHostList(c, colors, hosts)
+				ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).
+					FillWidth().Padding(0, 12, 8, 12).Children(func() {
+					ui.Column(c).FillWidth().Gap(8).Children(func() {
+						ui.Column(c).FillWidth().Gap(5).Children(func() { a.savedHostRows(c, colors, hosts) })
+						a.savedConnectionGroups(c, colors)
+					})
+				})
+			})
+		})
+	})
+}
+
+func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
+	if a.hostEditor {
+		a.hostEditorView(c, colors)
+		return
+	}
+	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+		if a.mobile == nil {
+			a.pageHeader(c, "VNC", "Saved VNC connections", "Add VNC", a.beginNewVNC)
+		} else {
+			ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c, a.T("Back")).Height(44).Clicked() {
+					a.showMobilePage(mobileHosts)
+					return
+				}
+				ui.Text(c, a.T("VNC")).FontSize(22).Bold().Grow(1)
+				if ui.PrimaryButton(c, a.T("Add VNC")).Height(44).Clicked() {
+					a.beginNewVNC()
+				}
+			})
+			ui.TextInput(c, &a.Query).Label(a.T("Search hosts")).Placeholder(a.T("Search hosts")).FillWidth().Margin(0, 12, 4, 12)
+		}
+		ui.Scroll(c.Key("vnc-connections")).FillWidth().Grow(1).MinHeight(0).Padding(12).Children(func() {
+			ui.Column(c).FillWidth().Gap(5).Children(func() {
+				hosts := a.visibleHosts(true)
+				if len(hosts) == 0 {
+					ui.Text(c, a.T("No VNC connections found")).Padding(8).TextColor(c.Theme().TextMuted)
+				}
+				for _, host := range hosts {
+					if a.mobile != nil {
+						a.mobileHostRow(c, host)
+					} else {
+						a.hostRow(c, colors, host)
+					}
+				}
 			})
 		})
 	})
@@ -771,7 +818,7 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 			Top(anchorTop * (1 - progress)).Bottom((viewport.H - anchorTop - anchorHeight) * (1 - progress)).
 			Clip().IgnoreInput(!hostsOnly).AccessHidden(!hostsOnly)
 		panel.Children(func() {
-			hosts := a.VisibleHosts()
+			hosts := a.visibleHosts(false)
 			a.savedHostsHeading(c, len(hosts), hostsOnly)
 			a.savedHostList(c, colors, hosts)
 		})
@@ -789,6 +836,7 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 		ui.SidebarSection(c, a.T("Vault"), nil, func() {
 			label := a.T("Hosts")
 			hostButton = ui.SidebarItem(c, string(SectionKnownHosts), iconHosts, label).Label(label).Bounds()
+			ui.SidebarItem(c, string(SectionVNC), iconDesktop, a.T("VNC"))
 			ui.SidebarItem(c, string(SectionPersistentSSH), iconTerminal, a.T("Persistent sessions"))
 			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases (Beta)"))
 			ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
@@ -806,6 +854,9 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 	}
 	navigation.Changed()
 	if selected != previous {
+		if a.hostEditor && (a.Section == SectionVNC || Section(selected) == SectionVNC) {
+			a.CancelHostEditor()
+		}
 		a.Section = Section(selected)
 		_ = a.persist()
 		c.Invalidate()
@@ -817,7 +868,7 @@ func (a *App) savedHostsHeading(c *ui.Context, count int, showNavigation bool) {
 	ui.Row(c).Shrink(0).MinHeight(35).Padding(4, 14).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, a.T("Saved hosts")).Grow(1).MinWidth(0).FontSize(12).FontWeight(600).
 			TextColor(c.Theme().TextMuted).SingleLine()
-		if len(a.Hosts) > 0 {
+		if count > 0 {
 			ui.Badge(c, strconv.Itoa(count))
 		}
 		if showNavigation {
@@ -834,20 +885,22 @@ func (a *App) savedHostsHeading(c *ui.Context, count int, showNavigation bool) {
 func (a *App) savedHostList(c *ui.Context, colors theme.Palette, hosts []domain.Host) {
 	ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).FillWidth().
 		Padding(0, 12, 8, 12).Children(func() {
-		ui.Column(c).FillWidth().Gap(5).Children(func() {
-			if len(hosts) == 0 {
-				a.emptySavedHosts(c)
-			}
-			for _, host := range hosts {
-				a.hostRow(c, colors, host)
-			}
-		})
+		ui.Column(c).FillWidth().Gap(5).Children(func() { a.savedHostRows(c, colors, hosts) })
 	})
+}
+
+func (a *App) savedHostRows(c *ui.Context, colors theme.Palette, hosts []domain.Host) {
+	if len(hosts) == 0 {
+		a.emptySavedHosts(c)
+	}
+	for _, host := range hosts {
+		a.hostRow(c, colors, host)
+	}
 }
 
 func (a *App) emptySavedHosts(c *ui.Context) {
 	title, detail := "No hosts found", "Try another name or group."
-	if len(a.Hosts) == 0 {
+	if strings.TrimSpace(a.Query) == "" {
 		title, detail = "No saved hosts", "Add or import from the Hosts page."
 	}
 	t := c.Theme()
@@ -936,6 +989,12 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 	if a.editingHost != "" {
 		title = "Edit host"
 	}
+	if a.Section == SectionVNC {
+		title = "Add VNC"
+		if a.editingHost != "" {
+			title = "Edit VNC"
+		}
+	}
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		ui.Row(c).Padding(14, 18).Gap(8).Children(func() {
 			ui.Text(c, a.T(title)).FontSize(20).Bold()
@@ -990,7 +1049,9 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 					})
 				})
 				ui.Row(c).FillWidth().AlignItems(ui.End).Gap(12).Children(func() {
-					a.hostProtocolSelector(c)
+					if a.Section != SectionVNC {
+						a.hostProtocolSelector(c)
+					}
 					a.hostIconSelector(c)
 				})
 				if a.hostDraft.Protocol == domain.ProtocolSSH || a.hostDraft.Protocol == domain.ProtocolVNC {
@@ -1053,8 +1114,12 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 					a.hostIdentitySelector(c)
 				}
 				ui.Column(c).Children(func() {
-					ui.Text(c, a.T("Password")).FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &a.hostDraft.Password).Label(a.T("Password")).Password()
+					passwordLabel := "Password"
+					if a.hostDraft.Protocol == domain.ProtocolVNC {
+						passwordLabel = "VNC password"
+					}
+					ui.Text(c, a.T(passwordLabel)).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.TextInput(c, &a.hostDraft.Password).Label(a.T(passwordLabel)).Password()
 				})
 				if !a.hostDraft.Protocol.IsRemoteDesktop() {
 					a.hostPrivateKeyFields(c)
@@ -1535,6 +1600,8 @@ func sectionTitle(section Section) string {
 		return "Port Forwarding"
 	case SectionKnownHosts:
 		return "Known Hosts"
+	case SectionVNC:
+		return "VNC"
 	case SectionDatabase:
 		return "Databases (Beta)"
 	case SectionProxmox:
@@ -1552,7 +1619,7 @@ func sectionTitle(section Section) string {
 
 func parseSection(value string) Section {
 	switch Section(value) {
-	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionSettings, SectionDatabase, SectionProxmox, SectionPersistentSSH:
+	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionVNC, SectionSettings, SectionDatabase, SectionProxmox, SectionPersistentSSH:
 		return Section(value)
 	default:
 		return SectionHosts

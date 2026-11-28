@@ -134,6 +134,8 @@ func (a *App) mobileView(c *ui.Context) {
 			})
 		case a.hostEditor:
 			a.hostEditorView(c, colors)
+		case a.Section == SectionVNC:
+			a.vncPage(c, colors)
 		case a.keyEditor:
 			a.keyEditorView(c, colors)
 		default:
@@ -149,7 +151,7 @@ func (a *App) mobileView(c *ui.Context) {
 			body.Children(func() {
 				if wide {
 					ui.Column(c.Key("sidebar")).Width(264).Shrink(0).FillHeight().Background(colors.Sidebar).Children(func() {
-						a.mobileHostsView(c, true, colors.Sidebar)
+						a.mobileHostsView(c, true, colors, colors.Sidebar)
 						if !a.mobileGlassEnabled() {
 							a.mobileNavigation(c, true)
 						}
@@ -164,7 +166,7 @@ func (a *App) mobileView(c *ui.Context) {
 					ui.Box(c.Key(page)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
 						switch page {
 						case mobileHosts:
-							a.mobileHostsView(c, false, appTheme.Background)
+							a.mobileHostsView(c, false, colors, appTheme.Background)
 						case mobileSessions:
 							a.mobileSessionsView(c, colors, wide)
 						case mobileSettings:
@@ -217,7 +219,7 @@ func (a *App) showMobilePage(page mobilePage) {
 	}
 }
 
-func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
+func (a *App) mobileHostsView(c *ui.Context, wide bool, colors theme.Palette, background ui.Color) {
 	ui.Column(c).Grow(1).Basis(0).FillWidth().MinHeight(0).Padding(12).Gap(10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			workspaceBrandIcon(c)
@@ -235,9 +237,14 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 				a.Section = SectionProxmox
 			}
 		})
-		if ui.Button(c, a.T("Persistent sessions")).Height(44).FillWidth().Clicked() {
-			a.Section = SectionPersistentSSH
-		}
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
+			if ui.Button(c, a.T("Persistent sessions")).Height(44).Grow(1).MinWidth(0).Clicked() {
+				a.Section = SectionPersistentSSH
+			}
+			if ui.Button(c, a.T("VNC")).Height(44).Grow(1).MinWidth(0).Clicked() {
+				a.Section = SectionVNC
+			}
+		})
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
 		a.sshConfigImportButton(c, true)
 		if !a.notice.Empty() {
@@ -246,61 +253,66 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 		ui.Scroll(c).Fill().Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
 				count := 0
-				for _, host := range a.VisibleHosts() {
+				for _, host := range a.visibleHosts(false) {
 					if host.Protocol != domain.ProtocolSSH && !host.Protocol.IsRemoteDesktop() {
 						continue
 					}
 					count++
-					ui.Row(c.Key(host.ID)).Gap(8).FillWidth().Children(func() {
-						icon := savedHostIcon(host)
-						button := ui.ButtonBase(c).Label(host.Label).Grow(1).MinWidth(0).MinHeight(52).Padding(8)
-						if icon.path != nil {
-							button.Description(a.T(icon.label))
-						}
-						if button.Children(func() {
-							ui.Row(c).AlignItems(ui.Center).FillWidth().MinWidth(0).Gap(8).Children(func() {
-								hostIconBadge(c, icon)
-								ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-									ui.Text(c, host.Label).Bold().SingleLine()
-									address := host.Hostname
-									if host.Protocol.IsRemoteDesktop() {
-										address = strings.ToUpper(string(host.Protocol)) + " · " + host.Address()
-									}
-									ui.Text(c, address).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
-								})
-							})
-						}).Clicked() {
-							a.openHost(host, false)
-						}
-						ui.PopoverMenuButton(c, "…", func(m *ui.Menu) {
-							if host.Protocol == domain.ProtocolSSH {
-								if m.Item(a.T("Open persistent SSH session")).Chosen() {
-									a.openHost(host, true)
-								}
-								if m.Item(a.T("Run persistent task")).Chosen() {
-									a.beginPersistentTask(host)
-								}
-								if m.Item(a.T("Find persistent sessions")).Chosen() {
-									a.findRemotePersistentSSH(host)
-								}
-								if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
-									a.openProxmoxHost(host)
-								}
-								if m.Item(a.T("Redetect host system")).Chosen() {
-									a.redetectHostOS(host)
-								}
-							}
-							if m.Item(a.T("Edit")).Chosen() {
-								a.EditHost(host.ID)
-							}
-						}).Label(a.T("Connection options for %s", host.Label)).Height(52).Shrink(0)
-					})
+					a.mobileHostRow(c, host)
 				}
 				if count == 0 {
 					ui.Text(c, a.T("No hosts found")).TextColor(c.Theme().TextMuted)
 				}
+				a.savedConnectionGroups(c, colors)
 			})
 		})
+	})
+}
+
+func (a *App) mobileHostRow(c *ui.Context, host domain.Host) {
+	ui.Row(c.Key(host.ID)).Gap(8).FillWidth().Children(func() {
+		icon := savedHostIcon(host)
+		button := ui.ButtonBase(c).Label(host.Label).Grow(1).MinWidth(0).MinHeight(52).Padding(8)
+		if icon.path != nil {
+			button.Description(a.T(icon.label))
+		}
+		if button.Children(func() {
+			ui.Row(c).AlignItems(ui.Center).FillWidth().MinWidth(0).Gap(8).Children(func() {
+				hostIconBadge(c, icon)
+				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+					ui.Text(c, host.Label).Bold().SingleLine()
+					address := host.Hostname
+					if host.Protocol.IsRemoteDesktop() {
+						address = strings.ToUpper(string(host.Protocol)) + " · " + host.Address()
+					}
+					ui.Text(c, address).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
+				})
+			})
+		}).Clicked() {
+			a.openHost(host, false)
+		}
+		ui.PopoverMenuButton(c, "…", func(m *ui.Menu) {
+			if host.Protocol == domain.ProtocolSSH {
+				if m.Item(a.T("Open persistent SSH session")).Chosen() {
+					a.openHost(host, true)
+				}
+				if m.Item(a.T("Run persistent task")).Chosen() {
+					a.beginPersistentTask(host)
+				}
+				if m.Item(a.T("Find persistent sessions")).Chosen() {
+					a.findRemotePersistentSSH(host)
+				}
+				if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
+					a.openProxmoxHost(host)
+				}
+				if m.Item(a.T("Redetect host system")).Chosen() {
+					a.redetectHostOS(host)
+				}
+			}
+			if m.Item(a.T("Edit")).Chosen() {
+				a.EditHost(host.ID)
+			}
+		}).Label(a.T("Connection options for %s", host.Label)).Height(52).Shrink(0)
 	})
 }
 
