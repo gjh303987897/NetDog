@@ -31,7 +31,7 @@ func loadCatalog() *mygoi18n.Catalog {
 }
 
 // Tr translates a source message and formats its printf arguments. Only host
-// messages belong here; never pass user text, terminal output or plugin content.
+// messages belong here; never pass user text, terminal output.
 func Tr(locale, source string, args ...any) string {
 	text := catalog.Format(locale, source, nil)
 	if len(args) != 0 {

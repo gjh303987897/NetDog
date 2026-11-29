@@ -9,7 +9,6 @@ import (
 
 	"netdog/internal/domain"
 	"netdog/internal/i18n"
-	"netdog/internal/plugins"
 	"netdog/internal/store"
 )
 
@@ -35,7 +34,7 @@ func TestLanguageSwitchThroughSettingsAndRelaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	for _, text := range []string{"设置", "语言", "切换语言后立即生效。", "密钥管理", "端口转发", "插件"} {
+	for _, text := range []string{"设置", "语言", "切换语言后立即生效。", "密钥管理", "端口转发", "显示格式化命令输出"} {
 		if !tt.HasText(text) {
 			t.Errorf("missing translated interface text %q", text)
 		}
@@ -91,7 +90,7 @@ func TestLanguageSwitchThroughSettingsAndRelaunch(t *testing.T) {
 	}
 }
 
-func TestChineseViewsPreserveUserAndPluginText(t *testing.T) {
+func TestChineseViewsPreserveUserText(t *testing.T) {
 	app := New()
 	app.Section = SectionServices
 	app.Settings.Language = domain.LanguageChinese
@@ -118,17 +117,6 @@ func TestChineseViewsPreserveUserAndPluginText(t *testing.T) {
 	if !tt.HasText("请填写主机地址") {
 		t.Fatal("host validation was not translated")
 	}
-	manager, err := plugins.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	app.SetPlugins(manager)
-	if err := tt.Click("插件"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.HasText("安装插件包") || !tt.HasText("尚未安装插件") {
-		t.Fatal("plugin manager was not translated")
-	}
 	if err := tt.Click("命令片段"); err != nil {
 		t.Fatal(err)
 	}
@@ -137,23 +125,12 @@ func TestChineseViewsPreserveUserAndPluginText(t *testing.T) {
 	if !tt.HasText("Save") || !tt.HasText("echo Settings") || !tt.HasText("运行") {
 		t.Fatal("snippet user data was translated or UI was not translated")
 	}
-	pluginTester := ui.NewTester(func(c *ui.Context) {
-		aNode := &pluginNode{Type: "column", Children: []*pluginNode{
-			{Type: "text", Text: "Settings"},
-			{Type: "button", Text: "Save"},
-		}}
-		app.pluginViewNode(c, "user-plugin", aNode, 0)
-	}, 400, 200)
-	if !pluginTester.HasText("Settings") || !pluginTester.HasText("Save") ||
-		pluginTester.HasText("设置") || pluginTester.HasText("保存") {
-		t.Fatal("plugin-provided text was translated by the host")
-	}
+
 }
 
 func TestStoredStatusesFollowLanguageAndConcurrentReads(t *testing.T) {
 	app := New()
 	app.notice = i18n.M("Opened %s", "Settings")
-	app.pluginNotice = i18n.M("%s installed. Review permissions, then enable and start it.", "My Plugin")
 	app.syncStatus = i18n.M("Uploaded vault metadata")
 	app.updateStatus = i18n.M("Version %s is available", "1.2.3")
 	app.portStatus["test"] = i18n.M("Listening on 127.0.0.1:%d", 8080)

@@ -8,23 +8,24 @@ import (
 type ShortcutAction string
 
 const (
-	ShortcutSidebar     ShortcutAction = "toggle-sidebar"
-	ShortcutMonitor     ShortcutAction = "toggle-monitor"
-	ShortcutFileManager ShortcutAction = "toggle-file-manager"
-	ShortcutNewTerminal ShortcutAction = "new-terminal"
-	ShortcutClosePane   ShortcutAction = "close-pane"
-	ShortcutSplitLeft   ShortcutAction = "split-left"
-	ShortcutSplitRight  ShortcutAction = "split-right"
-	ShortcutSplitUp     ShortcutAction = "split-up"
-	ShortcutSplitDown   ShortcutAction = "split-down"
-	ShortcutFocusLeft   ShortcutAction = "focus-left"
-	ShortcutFocusRight  ShortcutAction = "focus-right"
-	ShortcutFocusUp     ShortcutAction = "focus-up"
-	ShortcutFocusDown   ShortcutAction = "focus-down"
-	ShortcutSwapLeft    ShortcutAction = "swap-left"
-	ShortcutSwapRight   ShortcutAction = "swap-right"
-	ShortcutSwapUp      ShortcutAction = "swap-up"
-	ShortcutSwapDown    ShortcutAction = "swap-down"
+	ShortcutSidebar        ShortcutAction = "toggle-sidebar"
+	ShortcutMonitor        ShortcutAction = "toggle-monitor"
+	ShortcutFileManager    ShortcutAction = "toggle-file-manager"
+	ShortcutTerminalOutput ShortcutAction = "toggle-terminal-output"
+	ShortcutNewTerminal    ShortcutAction = "new-terminal"
+	ShortcutClosePane      ShortcutAction = "close-pane"
+	ShortcutSplitLeft      ShortcutAction = "split-left"
+	ShortcutSplitRight     ShortcutAction = "split-right"
+	ShortcutSplitUp        ShortcutAction = "split-up"
+	ShortcutSplitDown      ShortcutAction = "split-down"
+	ShortcutFocusLeft      ShortcutAction = "focus-left"
+	ShortcutFocusRight     ShortcutAction = "focus-right"
+	ShortcutFocusUp        ShortcutAction = "focus-up"
+	ShortcutFocusDown      ShortcutAction = "focus-down"
+	ShortcutSwapLeft       ShortcutAction = "swap-left"
+	ShortcutSwapRight      ShortcutAction = "swap-right"
+	ShortcutSwapUp         ShortcutAction = "swap-up"
+	ShortcutSwapDown       ShortcutAction = "swap-down"
 )
 
 // Shortcut uses stable key names rather than a UI toolkit's numeric key codes.
@@ -46,6 +47,7 @@ func ShortcutDefinitions() []ShortcutDefinition {
 	return []ShortcutDefinition{
 		{ShortcutMonitor, "Toggle system monitor"},
 		{ShortcutFileManager, "Toggle file manager"},
+		{ShortcutTerminalOutput, "Toggle formatted terminal output"},
 		{ShortcutNewTerminal, "New local terminal"},
 		{ShortcutClosePane, "Close current pane"},
 		{ShortcutSplitLeft, "Split left"},
@@ -82,6 +84,8 @@ func DefaultShortcuts(platform string) map[ShortcutAction]Shortcut {
 			binding.Key = "M"
 		case ShortcutFileManager:
 			binding.Key = "E"
+		case ShortcutTerminalOutput:
+			binding.Key = "O"
 		case ShortcutNewTerminal:
 			binding.Key, binding.Shift = "N", false
 		case ShortcutClosePane:

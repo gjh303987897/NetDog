@@ -18,7 +18,7 @@ NetDog は、binaricat と Netcatty のコントリビューターが開発し�
 [起点のコミット](https://github.com/binaricat/Netcatty/commit/3096f86889a34f1a96aaf9732e3a15bba1b2a06e)
 
 2026年11月14日に Electron から Go と MyGo によるネイティブ実装へ移行しました。
-その後、Android、iOS、iPadOS への対応、WASM サンドボックスで動作するプラグイン、
+その後、Android、iOS、iPadOS への対応、ネイティブのターミナル出力パネル、
 ネイティブのファイルマネージャーとデータベースワークスペースを追加しました。
 
 ## 現在のネイティブ機能
@@ -33,15 +33,14 @@ NetDog は、binaricat と Netcatty のコントリビューターが開発し�
 - SSH ローカルポート転送、ホスト鍵の確認、専用 known_hosts
 - AES-GCM による認証情報暗号化、旧 `enc:v1` の移行、Vault インポート
 - 非公開 GitHub Gist 同期、三方向マージ、ローカル認証情報の保持、履歴復元
-- すべてのプラグインは WASM サンドボックスで動作し、インストール、明示的な権限、専用ストレージ、ネイティブパネルに対応
+- FFmpeg の進捗、Markdown、Git の状態、Docker コンテナを表示する内蔵パネル
 - SSH の負荷、メモリー、ディスク、プロセス監視パネル
 - `netdog://` ディープリンクとシステムトレイ
 - トークン保護されたローカル CLI、制御ブリッジ、MCP stdio アダプター
 - MyGo パッケージと更新マニフェスト、アトミック JSON 保存、ホスト・鍵・スニペット・転送・設定管理
 - ライト・ダークテーマ、アクセシビリティ、`ui.NewTester` による UI テスト
 
-Mosh/ET には PATH 上のシステムクライアントが必要です。プラグイン UI は行、列、テキスト、ボタンをサポートします。
-インストールと開発については [WASM プラグインガイド](docs/features/wasm-plugins.md)を参照してください。
+Mosh/ET には PATH 上のシステムクライアントが必要です。使い方は [コマンド出力の整形](docs/features/terminal-output.md) を参照してください。
 署名、クリーン環境へのインストール、更新のロールバックはリリース環境での検証が必要です。
 [移行状況とリリース検証](docs/features/remaining-native-migration.md)を参照してください。
 
@@ -106,7 +105,7 @@ test -z "$(gofmt -l .)"
 - `internal/transport`: SSH、SFTP、Telnet、シリアル、システムクライアント
 - `internal/cli`、`internal/mcp`: ネイティブ制御 API
 - `internal/i18n`: 英語と簡体字中国語の埋め込み MyGo 翻訳リソース
-- `internal/plugins`、`sdk/plugin`: WASM ランタイム、ネイティブパネルと SDK
+- `internal/terminaloutput`: ターミナルのコマンド出力を解析
 - `internal/maintenance`、`cmd/netdog-maint`: ローカル検証と保守コマンド
 - `internal/release`、`cmd/netdog-build`: クロスコンパイルと配布パッケージ
 

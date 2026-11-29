@@ -18,7 +18,6 @@ import (
 	"netdog/internal/domain"
 	"netdog/internal/filemanager"
 	"netdog/internal/i18n"
-	"netdog/internal/plugins"
 	"netdog/internal/store"
 	"netdog/internal/theme"
 	externalTransport "netdog/internal/transport/external"
@@ -39,7 +38,6 @@ const (
 	SectionPorts         Section = "port-forwarding"
 	SectionKnownHosts    Section = "known-hosts"
 	SectionVNC           Section = "vnc"
-	SectionPlugins       Section = "plugins"
 	SectionSettings      Section = "settings"
 	SectionDatabase      Section = "database"
 	SectionProxmox       Section = "proxmox"
@@ -163,29 +161,18 @@ type App struct {
 	syncError     string
 	syncing       bool
 	syncStop      chan struct{}
-	Plugins       *plugins.Manager
 	updateMu      sync.Mutex
 	updateStatus  i18n.Message
 	pendingUpdate *mygo.Update
 	monitorOpen   bool
 	monitorData   map[string]monitorState
 	monitorRuns   map[string]*monitorRun
-	pluginViews   map[string]*pluginView
 	bridge        *bridge
 
-	pluginCandidate       *domain.Plugin
-	pluginInstallPath     string
-	pluginBusy            bool
-	pluginError           string
-	pluginNotice          i18n.Message
-	pluginRemoveID        string
-	pluginQuery           string
-	pluginFilter          int
-	pluginDetailsID       string
-	terminalExtensions    map[string]*terminalExtension
-	terminalHighlights    map[string]*terminalHighlight
-	fileManagers          map[string]*fileManagerPane
-	pluginMarkdownOptions markdown.Options
+	terminalExtensions      map[string]*terminalExtension
+	terminalHighlights      map[string]*terminalHighlight
+	fileManagers            map[string]*fileManagerPane
+	terminalMarkdownOptions markdown.Options
 }
 
 // New returns an empty shell. Saved data is restored by AttachStore.
@@ -209,7 +196,6 @@ func New() *App {
 		toolPanes:          make(map[string]workspaceTool),
 		monitorData:        make(map[string]monitorState),
 		monitorRuns:        make(map[string]*monitorRun),
-		pluginViews:        make(map[string]*pluginView),
 		terminalExtensions: make(map[string]*terminalExtension),
 		terminalHighlights: make(map[string]*terminalHighlight),
 		fileManagers:       make(map[string]*fileManagerPane),
@@ -650,9 +636,6 @@ func (a *App) CloseAll() {
 	a.database.picking = false
 	for id := range a.fileManagers {
 		a.closeFileManager(id)
-	}
-	if a.Plugins != nil {
-		a.Plugins.StopAll()
 	}
 	for id, term := range a.terminals {
 		a.closeTerminalExtensions(id)
@@ -1574,11 +1557,6 @@ func (a *App) AttachStore(s *store.Store) error {
 // SetKnownHostsPath sets the OpenSSH known_hosts file used for verification.
 func (a *App) SetKnownHostsPath(path string) {
 	a.knownHostsPath = path
-}
-
-// SetPlugins attaches the WASM-only plugin runtime.
-func (a *App) SetPlugins(manager *plugins.Manager) {
-	a.Plugins = manager
 }
 
 func (a *App) approveHostKey(hostname, keyType, fingerprint string) bool {

@@ -159,6 +159,10 @@ func (a *App) terminalShortcuts(c *ui.Context, surface ui.Element) {
 			!session.IsTerminal() && action != domain.ShortcutClosePane {
 			continue
 		}
+		if action == domain.ShortcutTerminalOutput &&
+			(a.Settings.TerminalOutputDisabled || a.activePane() != a.Active) {
+			continue
+		}
 		mods, key := shortcutKey(bindings[action])
 		if key != ui.KeyUnknown && surface.Shortcut(mods, key) && !c.ShortcutRepeated() {
 			a.runTerminalShortcut(action)
@@ -175,6 +179,8 @@ func (a *App) runTerminalShortcut(action domain.ShortcutAction) {
 		a.ToggleMonitor()
 	case domain.ShortcutFileManager:
 		a.toggleFileManager(a.Active)
+	case domain.ShortcutTerminalOutput:
+		a.toggleTerminalOutput(a.Active)
 	case domain.ShortcutClosePane:
 		a.closePane(a.activePane())
 	default:

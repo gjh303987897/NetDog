@@ -1,5 +1,5 @@
 // Package filemanager implements NetDog's built-in terminal file manager.
-// It does not execute commands or load plugins on the desktop or SSH target.
+// It does not execute commands on the desktop or SSH target.
 package filemanager
 
 import (

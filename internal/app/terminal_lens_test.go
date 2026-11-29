@@ -6,23 +6,21 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"netdog/internal/plugins/builtin"
 )
 
 func TestTerminalLensShowsCompletedCommandsAndKeepsOriginalTerminal(t *testing.T) {
-	a := defaultPluginApp(t)
+	a := terminalOutputApp(t)
 	term := extensionTerminal(t, a, "one")
 	a.watchTerminalExtensions("one", term)
 	term.Feed([]byte("dev$ git status\r\nOn branch demo\r\nChanges not staged for commit:\r\n\tmodified:   changed.go\r\ndev$ "))
-	waitLens := func(pluginID string) {
+	waitLens := func(title string) {
 		t.Helper()
 		waitTerminalExtension(t, a, func() bool {
 			view := a.extension("one").lens
-			return view != nil && view.open && view.pluginID == pluginID
+			return view != nil && view.open && view.Title == title
 		})
 	}
-	waitLens(builtin.GitStatusID)
+	waitLens("git status")
 
 	tt := ui.NewTester(a.View, 1200, 780)
 	tt.Frame()
@@ -41,14 +39,14 @@ func TestTerminalLensShowsCompletedCommandsAndKeepsOriginalTerminal(t *testing.T
 	}
 
 	term.Feed([]byte("docker ps\r\nCONTAINER ID   IMAGE   COMMAND   CREATED   STATUS   PORTS   NAMES\r\ndev$ "))
-	waitLens(builtin.DockerPSID)
+	waitLens("docker ps")
 	tt.Frame()
 	if !tt.HasText("No containers listed.") || tt.HasText("Unstaged (1)") {
 		t.Fatal("the latest completed Docker command should replace the Git Lens")
 	}
-	a.EnablePlugin(builtin.DockerPSID, false)
+	_ = a.SetTerminalOutputEnabled(false)
 	tt.Frame()
 	if tt.HasText("No containers listed.") || tt.HasText("Lens") || a.terminals["one"] != term {
-		t.Fatal("disabling Docker Lens should remove its view and preserve the terminal")
+		t.Fatal("disabling formatted output should remove its view and preserve the terminal")
 	}
 }

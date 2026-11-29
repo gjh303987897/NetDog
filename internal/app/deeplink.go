@@ -21,8 +21,6 @@ func (a *App) HandleDeepLink(raw string) {
 	switch parsed.Host {
 	case "settings":
 		a.Section = SectionSettings
-	case "plugins":
-		a.Section = SectionPlugins
 	case "host":
 		id := parsed.Query().Get("id")
 		if id == "" {

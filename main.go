@@ -16,7 +16,6 @@ import (
 	"netdog/internal/brand"
 	"netdog/internal/cli"
 	"netdog/internal/mcp"
-	"netdog/internal/plugins"
 	"netdog/internal/store"
 	"netdog/public"
 )
@@ -75,11 +74,6 @@ func main() {
 			state.SetKnownHostsPath(filepath.Join(userData, "known_hosts"))
 			if err := state.StartBridge(userData); err != nil {
 				log.Printf("control bridge: %v", err)
-			}
-			if manager, err := plugins.OpenWithDefaults(filepath.Join(userData, "plugins")); err != nil {
-				log.Printf("plugins: %v", err)
-			} else {
-				state.SetPlugins(manager)
 			}
 			if nativeStore != nil {
 				if err := state.AttachStore(nativeStore); err != nil {

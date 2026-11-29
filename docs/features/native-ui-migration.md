@@ -10,7 +10,7 @@ Go native UI built with [MyGo](https://github.com/egoist/mygo).
 - `internal/app/`: view state and native frame builders.
 - `internal/theme/`: NetDog design tokens over MyGo's accessible theme.
 
-Built-in and plugin surfaces use MyGo native controls. There is no WebView or
+Application surfaces use MyGo native controls. There is no WebView or
 HTML shell. Go modules and `mygo.json` define dependencies and packaging;
 Node.js, npm and JavaScript build steps are not part of the toolchain.
 
@@ -35,14 +35,14 @@ Done:
 6. Machine-bound AES-GCM credential storage.
 7. Legacy Electron `enc:v1` decryption and migration.
 8. Resumable SFTP queue and directory transfer.
-9. Gist sync, MCP over the local bridge and WASM plugins, including bundled defaults.
+9. Gist sync, MCP over the local bridge and formatted command output.
 10. Deep links, tray, signed updates and MyGo packaging.
-11. Telnet, serial, Mosh/ET through system clients, monitoring and plugin tree views.
+11. Telnet, serial, Mosh/ET through system clients, and monitoring.
 12. Three-way sync conflict handling.
 13. Resizable split panes, persisted proportions and invalid-layout fallback.
 14. Native-only builds, WebKit-free Linux package dependencies and local checks.
 15. Go issue/comment validation and removal of obsolete release scripts.
-16. Sandboxed WASM plugin packages with host-rendered native panels.
+16. Native output panels for FFmpeg, Markdown, Git and Docker.
 17. Fixed custom title bar with platform-specific window controls.
 18. Embedded English and Simplified Chinese MyGo catalogs and language settings.
 

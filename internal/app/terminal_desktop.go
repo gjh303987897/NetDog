@@ -80,7 +80,7 @@ func (a *App) createLocalTerminal(id string) {
 				a.refresh()
 			}
 		} else {
-			a.terminalPluginNotification(id, title, body)
+			a.terminalOutputNotification(id, title, body)
 		}
 	}
 	options.OnTitle = func(title string) {
@@ -117,7 +117,7 @@ func (a *App) terminalOptions(id string) terminal.Options {
 		Font:       terminal.Font{Size: a.Settings.TerminalFontSize},
 		Scrollback: a.Settings.ScrollbackLines * 200,
 		Env:        []string{"NETDOG_SESSION=" + id},
-		OnNotify:   func(title, body string) { a.terminalPluginNotification(id, title, body) },
+		OnNotify:   func(title, body string) { a.terminalOutputNotification(id, title, body) },
 	}
 }
 

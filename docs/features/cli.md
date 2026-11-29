@@ -20,8 +20,8 @@ netdog cli markdown README.md --session=<session-id>
 `markdown` 由 CLI 读取调用目录下的本地 UTF-8 文件（最多 256 KiB），在当前会话中
 显示原生预览。本地终端会设置 `NETDOG_SESSION` 用于选择会话；
 未设置且未传 `--session` 时使用应用当前活动会话。
-该命令需要默认 `markdown-preview` 插件处于运行状态，详见
-[默认终端插件](default-plugins.md)。远程文件可使用终端工具栏的 SFTP 读取入口。
+该命令需要开启「显示格式化命令输出」，详见
+[格式化命令输出](terminal-output.md)。远程文件可使用终端工具栏的 SFTP 读取入口。
 
 ## MCP stdio
 

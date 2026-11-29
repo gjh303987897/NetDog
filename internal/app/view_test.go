@@ -155,7 +155,6 @@ func TestManagementNavigationWithOpenSessions(t *testing.T) {
 				{"Port Forwarding", SectionPorts, "Saved local SSH tunnels."},
 				{"Hosts", SectionKnownHosts, "Known Hosts"},
 				{"Services", SectionServices, "Saved VNC connections"},
-				{"Plugins", SectionPlugins, "Plugin runtime is not attached"},
 			} {
 				clickWorkspaceNavigation(t, tt, app, page.label)
 				if app.Section != page.section || !tt.HasText(page.content) || tt.HasText("Connecting...") {

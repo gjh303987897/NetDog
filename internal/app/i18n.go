@@ -17,7 +17,7 @@ func (a *App) Locale() string {
 	return mygoi18n.Locale()
 }
 
-// T translates host-owned UI text, leaving user and plugin data untouched.
+// T translates host-owned UI text, leaving user data untouched.
 func (a *App) T(source string, args ...any) string {
 	return i18n.Tr(a.Locale(), source, args...)
 }
@@ -74,30 +74,4 @@ func (a *App) sessionStatusLabel(session domain.Session) string {
 		return a.T("Exited %d", *session.ExitCode)
 	}
 	return a.T(session.StatusLabel())
-}
-
-func pluginStateLabel(state string) string {
-	switch state {
-	case "running":
-		return "Running"
-	case "starting":
-		return "Starting"
-	case "error":
-		return "Error"
-	case "disabled":
-		return "Disabled"
-	default:
-		return "Stopped"
-	}
-}
-
-func pluginPermissionName(permission string) string {
-	switch permission {
-	case "ui":
-		return "Native UI"
-	case "storage":
-		return "Private storage"
-	default:
-		return permission
-	}
 }

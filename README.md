@@ -27,7 +27,7 @@ commit `3096f8688`. [Upstream repository](https://github.com/binaricat/Netcatty)
 
 On November 14, 2026, the project switched from Electron to a native Go and
 MyGo implementation. Later changes added Android, iOS and iPadOS support, a
-sandboxed WASM plugin system, and native file and database workspaces.
+native terminal output panels, and native file and database workspaces.
 
 ## Current native support
 
@@ -45,9 +45,7 @@ sandboxed WASM plugin system, and native file and database workspaces.
 - credentials encrypted at rest with AES-GCM
 - migration of legacy Electron `enc:v1` credentials
 - private GitHub Gist sync with three-way merge, local credential preservation and revision restore
-- installable sandboxed WASM plugins, explicit permissions, private storage and
-  host-rendered native panels; bundled FFmpeg progress and Markdown preview
-  plugins also run as WASM
+- formatted terminal output for FFmpeg progress, Markdown, Git status and Docker containers
 - SSH monitoring panel for load, memory, disk and processes
 - `netdog://` deep links and tray integration
 - token-protected local CLI for live hosts, terminals and SFTP
@@ -60,14 +58,13 @@ sandboxed WASM plugin system, and native file and database workspaces.
 - English and Simplified Chinese, with instant switching and system language detection
 - accessibility and view tests through `ui.NewTester`
 
-See the [WASM plugin guide](docs/features/wasm-plugins.md) for installation and development.
+See [formatted terminal output](docs/features/terminal-output.md) for the settings and supported commands.
 Choose **Settings → Language → 简体中文** for Chinese.
 See [internationalization](docs/features/i18n.md) for translation development.
 The mobile build guides cover [Android](docs/features/android.md) and
 [iOS and iPadOS](docs/features/ios.md).
 
-Mosh/ET require system clients. Plugin views currently support rows, columns,
-text and buttons. Platform signing, clean-machine installation and update
+Mosh/ET require system clients. Platform signing, clean-machine installation and update
 rollbacks still require release-environment validation. See
 [`docs/features/remaining-native-migration.md`](docs/features/remaining-native-migration.md).
 
@@ -158,7 +155,7 @@ Native views are tested without a window. Visual snapshots live in
 - `internal/transport`: SSH, SFTP, Telnet, serial and external clients
 - `internal/cli`, `internal/mcp`: native control integrations
 - `internal/i18n`: embedded English and Simplified Chinese MyGo catalogs
-- `internal/plugins`, `sdk/plugin`: WASM runtime and guest SDK
+- `internal/terminaloutput`: formatted command output parsers
 - `internal/maintenance`, `cmd/netdog-maint`: local repository commands
 - `internal/release`, `cmd/netdog-build`: cross-compilation and packaging
 

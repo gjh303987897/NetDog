@@ -17,7 +17,7 @@ NetDog 是独立维护的衍生项目，基于 binaricat 和 Netcatty 贡献者�
 [基准提交](https://github.com/binaricat/Netcatty/commit/3096f86889a34f1a96aaf9732e3a15bba1b2a06e)
 
 项目于 2026 年 11 月 14 日从 Electron 迁移到 Go 和 MyGo 原生架构，随后加入了
-Android、iOS 和 iPadOS 支持、WASM 沙箱插件、原生文件管理器和数据库工作区。
+Android、iOS 和 iPadOS 支持、原生终端输出面板、原生文件管理器和数据库工作区。
 
 ## 当前原生功能
 
@@ -32,8 +32,7 @@ Android、iOS 和 iPadOS 支持、WASM 沙箱插件、原生文件管理器和�
 - SSH 本地端口转发、主机密钥确认和独立 known_hosts
 - AES-GCM 凭据加密、旧版 `enc:v1` 密文迁移和 Vault 导入
 - 私有 GitHub Gist 同步、三方合并、保留本地凭据和历史恢复
-- 全部插件采用 WASM 沙箱，支持安装、显式权限、插件独立存储和原生面板；
-  默认 FFmpeg 进度和 Markdown 预览插件同样以 WASM 运行
+- 内置 FFmpeg 进度、终端 Markdown、Git 状态和 Docker 容器面板
 - SSH 负载、内存、磁盘和进程监控面板
 - `netdog://` 深链和托盘
 - 令牌保护的本机 CLI、控制桥和 MCP stdio 适配
@@ -46,7 +45,7 @@ Android、iOS 和 iPadOS 支持、WASM 沙箱插件、原生文件管理器和�
 [原生界面国际化](docs/features/i18n.md)。
 
 Mosh/ET 需要在系统 PATH 中安装对应客户端。插件视图当前支持行、列、文本和按钮。
-插件安装与开发见 [WASM 插件指南](docs/features/wasm-plugins.md)。
+使用方法见 [格式化命令输出](docs/features/terminal-output.md)。
 真实平台签名、干净机安装和更新回滚仍需发布环境验证；参见
 [迁移状态与发布验收](docs/features/remaining-native-migration.md)。
 
@@ -125,7 +124,7 @@ test -z "$(gofmt -l .)"
 - `internal/transport`：SSH、SFTP、Telnet、串口和系统客户端适配
 - `internal/cli`、`internal/mcp`：原生控制接口
 - `internal/i18n`：内嵌的英文和简体中文 MyGo 翻译资源
-- `internal/plugins`、`sdk/plugin`：WASM 运行时、原生面板和插件 SDK
+- `internal/terminaloutput`：内置终端命令输出解析
 - `internal/maintenance`、`cmd/netdog-maint`：本地仓库检查和维护命令
 - `internal/release`、`cmd/netdog-build`：交叉编译与分发打包
 

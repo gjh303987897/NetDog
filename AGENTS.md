@@ -26,17 +26,11 @@ not a dependency on the old runtime; preserve them when editing persistence.
   backends, bounded previews and desktop file staging. This is a core capability.
 - `internal/transport/telnet`, `serial`, `external`: Telnet, serial and Mosh/ET.
 - `internal/monitor/`: read-only system sampling for local and final SSH targets,
-  with Linux, macOS and Windows adapters. Monitoring is a native app capability,
-  not a plugin; reuse the SSH transport and never sample a jump host by mistake.
+  with Linux, macOS and Windows adapters. Reuse the SSH transport and sample the
+  final target instead of a jump host.
 - `internal/sync`: GitHub Gist transport.
-- `internal/plugins`: WASM-only Extism runtime, package installation and grants.
-  `internal/plugins/builtin` embeds the default WASM modules and manifests.
-- `plugins/`: plugin source code, one directory per plugin. The default plugins
-  compile to WASM through their `guest/` entry points. `examples/` contains a
-  community package example.
-- `internal/pluginbuild`: default WASM compilation and source freshness checks.
-- `sdk/plugin`, `cmd/netdog-plugin`: shared native view protocol, Go WASM guest
-  SDK and package builder.
+- `internal/terminaloutput`: native FFmpeg progress, Markdown, Git and Docker
+  parsers for bounded terminal history.
 - `internal/cli`: token-protected live control client.
 - `internal/mcp`: MCP stdio adapter over the native control bridge.
 - `internal/maintenance`, `cmd/netdog-maint`: local repository checks and helpers.
@@ -53,8 +47,8 @@ View code may read domain models, but transport and persistence stay outside it.
 
 ## Native UI rules
 
-- Build frames with `ui.View`. Built-in and plugin views must stay native;
-  do not use `ui.WebView`, HTML, DOM or browser-rendered controls.
+- Build frames with `ui.View`. Views must stay native.
+  Do not use `ui.WebView`, HTML, DOM or browser-rendered controls.
 - Never keep `ui.Element` values in app state. Store durable identity in the model,
   `ui.Handle` or `ui.ListState`.
 - Use MyGo `plugins/terminal` for desktop panes and `internal/mobileterm` for
@@ -74,7 +68,7 @@ View code may read domain models, but transport and persistence stay outside it.
   layout changes without live terminal exit copies or per-frame PTY resizing;
   honor reduced motion and keep divider drags immediate.
 - Translate host-owned text through `App.T` / `internal/i18n` and update both
-  catalogs. Preserve user text, remote output and plugin-provided content.
+  catalogs. Preserve user text and remote output.
 - Use the fixed MyGo custom title bar and keep platform window-control placement
   and reserved areas intact; see `docs/features/title-bar.md`.
 - UI style is Auto / Classic / Liquid Glass, independent of light/dark mode.
@@ -86,31 +80,11 @@ View code may read domain models, but transport and persistence stay outside it.
   in the MyGo tree, and honor Reduce Motion, Reduce Transparency and Increase
   Contrast. See `docs/features/ios.md`.
 
-## Plugin requirements
+## Formatted terminal output
 
-All NetDog plugins MUST execute as WASM. This is a permanent architecture
-requirement for existing and future plugins, including bundled defaults,
-first-party plugins, community packages and manually deployed local plugins.
-
-- Use the same sandboxed runtime and versioned native UI protocol for every
-  plugin. A plugin being bundled or trusted does not exempt it from WASM.
-- Do not add native plugin factories, Go dynamic plugins, shared-library plugin
-  loaders, process plugin runners or a native execution fallback. Never execute
-  a manifest's process command; legacy process manifests remain rejected.
-- Keep plugin sources under `plugins/`, one directory per plugin. Go plugin
-  implementations compile to WASM before distribution; application runtime code
-  must not import or call those implementations directly. Native unit tests may
-  test their pure logic.
-- Bundled plugins distribute precompiled WASM modules and manifests through
-  `go:embed`. Adding a default plugin requires a guest entry point, build-list and
-  catalog registration, generated assets and real WASM integration coverage.
-- Grants are host-owned. Community package installation never enables or grants
-  permissions. Bundled defaults auto-start under a fixed UI-only host policy,
-  respecting persisted disable/removal decisions. Do not expose vault
-  credentials, directories or network by default.
-
-See `docs/features/wasm-plugins.md` for the plugin contract and
-`plugins/README.md` for source layout and regeneration commands.
+NetDog has no installable plugin system. Implement formatted command output in
+Go with MyGo native views and respect the device-local setting. Observe bounded
+terminal history and keep the original terminal stream, input and focus intact.
 
 ## Persistence
 
@@ -147,10 +121,6 @@ go build -p=1 -tags mygo_nowebview -o netdog-native .
 - `gofmt -l .` must produce no output; use `gofmt -w` on changed Go files.
 - Use `ui.NewTester` for interactions.
 - Snapshot outputs live in `internal/app/testdata/`.
-- After changing default plugin sources or the guest SDK, regenerate embedded
-  modules with `go run -p=1 ./cmd/netdog-plugin build-defaults`. Run
-  `go run -p=1 ./cmd/netdog-plugin build-defaults -check` to verify freshness.
-  Main application code must not import plugin implementations directly.
 - Domain and store tests are mandatory for state changes.
 - Install the MyGo CLI at the version pinned in `go.mod`, then package with
   `go run -p=1 ./cmd/netdog-maint package`. Keep `linux.webview: false` in

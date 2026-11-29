@@ -2,6 +2,7 @@
 package mobileterm
 
 import (
+	"bytes"
 	"errors"
 	"image/color"
 	"io"
@@ -10,6 +11,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/vt"
+
+	"netdog/internal/terminaloutput"
 )
 
 type Connection interface {
@@ -26,6 +29,7 @@ type Session struct {
 	done     chan struct{}
 	outbound chan []byte
 	resized  chan struct{}
+	output   bytes.Buffer
 }
 
 func New(conn Connection, history int, changed func(), ended func(error)) *Session {
@@ -110,8 +114,25 @@ func New(conn Connection, history int, changed func(), ended func(error)) *Sessi
 func (s *Session) write(p []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	wasAlt := s.vt.IsAltScreen()
 	_, _ = s.vt.Write(p)
+	if !wasAlt && !s.vt.IsAltScreen() {
+		s.output.Next(max(0, s.output.Len()+len(p)-terminaloutput.MaxSnapshot))
+		s.output.Write(p)
+	}
 }
+
+// History supplies the bounded PTY output used by native command summaries.
+func (s *Session) History() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.vt.IsAltScreen() {
+		return nil
+	}
+	return bytes.Clone(s.output.Bytes())
+}
+
+func (s *Session) Done() <-chan struct{} { return s.done }
 
 func (s *Session) Close() {
 	s.stop.Do(func() {

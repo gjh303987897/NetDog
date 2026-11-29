@@ -54,32 +54,6 @@ For Windows/macOS archives and Linux AppImage/Flatpak, run
 Run development checks locally. The **Build Desktop Packages** GitHub Actions
 workflow can also build desktop packages on demand.
 
-## Plugin Requirements
-
-Every existing and new NetDog plugin MUST run as WASM, including bundled
-defaults, first-party extensions, community packages and manually deployed local
-plugins. Bundled or trusted status does not permit native or process execution.
-Do not introduce native plugin factories, dynamic/shared-library plugin loaders
-or execution fallbacks. Application runtime code must use the sandbox and
-versioned plugin protocol rather than import plugin implementations directly.
-
-Plugin sources live under `plugins/`; the application embeds precompiled modules
-and manifests from
-`internal/plugins/builtin/modules/`. After editing a default plugin or the guest
-SDK, regenerate and check those assets:
-
-```sh
-go run -p=1 ./cmd/netdog-plugin build-defaults
-go run -p=1 ./cmd/netdog-plugin build-defaults -check
-```
-
-Commit the generated assets with the source change. Native checks and tests reject
-stale assets. End users need no guest compiler or external WASM runtime.
-New default plugins must include a guest entry point, build-list and catalog
-registration, generated assets and an integration test that executes real WASM.
-See [plugin sources](plugins/README.md) and the
-[WASM guide](docs/features/wasm-plugins.md).
-
 ## Pull Request Process
 
 1. Fork the repository and create a focused branch.
@@ -100,11 +74,7 @@ Use Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:` or `chore:`.
 - `internal/app`: state, commands and MyGo frames
 - `internal/theme`: design tokens
 - `internal/i18n`: embedded English and Simplified Chinese MyGo catalogs
-- `plugins`: plugin implementations and WASM examples, with one directory per plugin
-- `internal/plugins`: plugin runtime, default catalog, installation and authorization
-- `sdk/plugin`: shared native view protocol and WASM guest SDK
-- `internal/maintenance`: native architecture and local maintenance checks
-- `internal/release`: local cross-compilation and distribution packaging
+- `internal/terminaloutput`: bounded parsers for native terminal output panels
 
 Build UI with MyGo `ui.View` and terminals with `plugins/terminal`. Do not
 introduce Electron, React, HTML, Vite, xterm.js or Node package manifests.

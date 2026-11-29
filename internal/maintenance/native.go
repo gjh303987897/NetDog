@@ -14,8 +14,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"netdog/internal/pluginbuild"
 )
 
 var localScript = regexp.MustCompile(`(?:\.github/)?scripts/[a-zA-Z0-9_./-]+`)
@@ -45,13 +43,6 @@ func CheckNative(root string) error {
 	}
 	if err := json.Unmarshal(config["linux"], &linux); err != nil || linux.WebView == nil || *linux.WebView {
 		return fmt.Errorf("mygo.json must set linux.webview to false so native packages do not require WebKitGTK")
-	}
-	if _, err := os.Stat(filepath.Join(root, "plugins", "ffmpeg-log", "plugin.json")); err == nil {
-		if err := pluginbuild.Check(root); err != nil {
-			return err
-		}
-	} else if !os.IsNotExist(err) {
-		return err
 	}
 	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {

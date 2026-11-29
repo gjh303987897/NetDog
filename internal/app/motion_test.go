@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
-	"netdog/internal/plugins/builtin"
 )
 
 func TestGlassPressFeedbackKeepsHitTargetAndCanReverse(t *testing.T) {
@@ -168,7 +167,7 @@ func TestPanelIntroIsFiniteAndDoesNotReplayOnUpdates(t *testing.T) {
 func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 	for _, kind := range []string{"monitor", "ffmpeg", "markdown"} {
 		t.Run(kind, func(t *testing.T) {
-			a := defaultPluginApp(t)
+			a := terminalOutputApp(t)
 			a.Settings.UIStyle = domain.UIStyleGlass
 			term := extensionTerminal(t, a, "one")
 			label := ""
@@ -178,15 +177,7 @@ func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 				seedMonitorPane(a, "one", func() { stopped = true })
 				label = "Close monitor"
 			case "ffmpeg":
-				raw, err := a.Plugins.Call(builtin.FFmpegID, "terminal.snapshot",
-					map[string]any{"session": "one", "text": ffmpegFixture, "locale": a.Locale()}, time.Second)
-				if err != nil {
-					t.Fatal(err)
-				}
-				a.extension("one").FFmpeg, err = decodeExtensionView(raw)
-				if err != nil {
-					t.Fatal(err)
-				}
+				a.extension("one").FFmpeg = ffmpegTestProgress()
 				label = "Dismiss FFmpeg progress"
 			case "markdown":
 				if err := a.PreviewMarkdownText("one", "README.md", markdownFixture); err != nil {

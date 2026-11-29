@@ -280,3 +280,63 @@ type testMobileGlassSurface struct {
 func (s *testMobileGlassSurface) NativeView() uintptr { return s.handle }
 func (s *testMobileGlassSurface) Configure(int, int)  { s.configured++ }
 func (s *testMobileGlassSurface) Close() error        { return nil }
+
+func TestMobileFormattedOutputCanReturnToTheSameTerminal(t *testing.T) {
+	for _, platform := range []string{"android", "ios"} {
+		t.Run(platform, func(t *testing.T) {
+			a := newTestApp()
+			t.Cleanup(a.CloseAll)
+			a.MobileWindowOptions(platform)
+			a.Settings.Language = domain.LanguageEnglish
+			a.Sessions = []domain.Session{{ID: "one", Title: "SSH test", Status: domain.SessionConnected}}
+			a.Active = "one"
+			a.showMobilePage(mobileSessions)
+			client, remote := net.Pipe()
+			defer remote.Close()
+			a.attachMobileStream("one", mobileTestPTY{client}, func(error) {})
+			terminal := a.mobile.terminals["one"]
+			if _, err := io.WriteString(remote, ffmpegFixture); err != nil {
+				t.Fatal(err)
+			}
+			waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg != nil })
+			tt := ui.NewTester(a.View, 420, 840)
+			if !tt.HasText("FFmpeg") {
+				t.Fatal("mobile terminal did not display FFmpeg progress")
+			}
+			keyPlatform := "android"
+			if platform == "ios" {
+				keyPlatform = "darwin"
+			}
+			binding := domain.DefaultShortcuts(keyPlatform)[domain.ShortcutTerminalOutput]
+			pressShortcut(tt, binding)
+			if _, found := tt.Find("SSH terminal"); !found || tt.HasText("FFmpeg") || a.mobile.terminals["one"] != terminal {
+				t.Fatal("mobile shortcut did not restore the original terminal")
+			}
+			pressShortcut(tt, binding)
+			if !tt.HasText("FFmpeg") {
+				t.Fatal("mobile shortcut did not restore formatted output")
+			}
+			if _, err := io.WriteString(remote, "Conversion failed!\r\n$ cat README.md\r\n# Mobile document\r\n$ "); err != nil {
+				t.Fatal(err)
+			}
+			waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg == nil })
+			tt.Frame()
+			if _, found := tt.Find("SSH terminal"); !found || tt.HasText("Mobile document") || a.extension("one").MarkdownOpen {
+				t.Fatal("cat opened a Markdown preview")
+			}
+			if !strings.Contains(string(terminal.session.History()), "# Mobile document") {
+				t.Fatal("cat output lost Markdown syntax")
+			}
+			if err := tt.Click("Settings"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Scroll(370, 660, 0, 700)
+			if err := tt.Click("Show formatted command output"); err != nil {
+				t.Fatal(err)
+			}
+			if !a.Settings.TerminalOutputDisabled || a.mobile.terminals["one"] != terminal {
+				t.Fatal("turning off formatted output changed the terminal session")
+			}
+		})
+	}
+}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -16,22 +15,25 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"netdog/internal/domain"
-	"netdog/internal/plugins/builtin"
+	"netdog/internal/terminaloutput"
 	sftptransport "netdog/internal/transport/sftp"
 )
 
+const maxMarkdownPreview = 256 << 10
+
 type terminalExtension struct {
+	rawOutput       bool
 	stop            chan struct{}
-	FFmpeg          *pluginNode
+	source          outputTerminal
+	FFmpeg          *terminaloutput.FFmpegState
 	FFmpegDismissed bool
 	MarkdownOpen    bool
 	MarkdownPath    string
 	MarkdownName    string
-	Markdown        *pluginNode
-	MarkdownAuto    bool
-	markdownToken   string
+	Markdown        *string
 	Error           string
 	Loading         bool
 	loadVersion     uint64
@@ -46,178 +48,153 @@ func (a *App) extension(id string) *terminalExtension {
 	return a.terminalExtensions[id]
 }
 
-func (a *App) defaultPluginActive(id string) bool {
-	return a.Plugins != nil && a.Plugins.DefaultActive(id)
+type outputTerminal interface {
+	History() []byte
+	Done() <-chan struct{}
 }
 
-func decodeExtensionView(raw []byte) (*pluginNode, error) {
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return nil, nil
-	}
-	var node pluginNode
-	if err := json.Unmarshal(raw, &node); err != nil {
-		return nil, err
-	}
-	if count, err := validatePluginNode(&node, 0); err != nil {
-		return nil, err
-	} else if count > maxPluginViewNodes {
-		return nil, fmt.Errorf("view has too many nodes")
-	}
-	return &node, nil
-}
-
-// The public MyGo terminal keeps PTY ownership. Observe bounded history snapshots
-// without intercepting keystrokes, removing logs or rerunning user commands.
-func (a *App) watchTerminalExtensions(id string, term desktopTerminal) {
-	if a.Plugins == nil || !a.Plugins.HasDefaults() {
+func (a *App) watchTerminalExtensions(id string, term outputTerminal) {
+	extra := a.extension(id)
+	extra.source = term
+	if a.Settings.TerminalOutputDisabled {
 		return
 	}
-	manager := a.Plugins
-	extra := a.extension(id)
+	a.startTerminalOutputObserver(id, extra, nil)
+}
+
+// Observe bounded history without changing shell input, output or commands.
+func (a *App) startTerminalOutputObserver(id string, extra *terminalExtension, baseline []byte) {
 	if extra.stop != nil {
 		close(extra.stop)
 	}
-	stop := make(chan struct{})
+	stop, term := make(chan struct{}), extra.source
 	extra.stop = stop
-	extra.lens = nil
 	go func() {
 		timer := time.NewTicker(350 * time.Millisecond)
 		defer timer.Stop()
-		defer func() {
-			_, _ = manager.Call(builtin.FFmpegID, "session.close", map[string]any{"session": id}, time.Second)
-		}()
-		var last []byte
-		lastLocale := ""
-		var lastEpoch uint64
-		var lastMarkdown []byte
-		var markdownEpoch uint64
-		lens := lensObserver{stop: stop}
+		last := baseline
+		var ffmpeg terminaloutput.FFmpegState
+		var ffmpegVisible bool
+		var lastLens string
+		if len(baseline) > 0 {
+			if lens := terminaloutput.InspectLens(string(baseline)); lens != nil {
+				lastLens = lens.Token
+			}
+		}
 		for {
 			select {
 			case <-stop:
 				return
-			case <-timer.C:
 			case <-term.Done():
-				return
-			}
-			ffmpegActive := manager.DefaultActive(builtin.FFmpegID)
-			markdownActive := manager.DefaultActive(builtin.MarkdownID)
-			lensEpochs := [len(terminalLensIDs)]uint64{}
-			lensActive := false
-			for i, pluginID := range terminalLensIDs {
-				lensEpochs[i] = manager.DefaultEpoch(pluginID)
-				lensActive = lensActive || lensEpochs[i] != 0
-			}
-			if !ffmpegActive && !markdownActive && !lensActive {
-				last = nil
-				lastMarkdown = nil
-				continue
-			}
-			history := term.History()
-			if lensActive {
-				lens.observe(a, manager, extra, id, history, lensEpochs)
-			}
-			if markdownActive {
-				markdownHistory := history
-				if len(markdownHistory) > builtin.MaxText+(64<<10) {
-					markdownHistory = markdownHistory[len(markdownHistory)-(builtin.MaxText+(64<<10)):]
-					for len(markdownHistory) > 0 && !utf8.RuneStart(markdownHistory[0]) {
-						markdownHistory = markdownHistory[1:]
+				a.update(func() {
+					if a.terminalExtensions[id] == extra && extra.stop == stop {
+						extra.FFmpeg, extra.FFmpegDismissed = nil, false
 					}
-				}
-				epoch := manager.DefaultEpoch(builtin.MarkdownID)
-				// Restarting a plugin establishes a new baseline, so enabling it
-				// does not reopen a cat that ran while it was disabled.
-				restarted := markdownEpoch != 0 && markdownEpoch != epoch
-				if !restarted && (!bytes.Equal(markdownHistory, lastMarkdown) || markdownEpoch != epoch) {
-					a.observeMarkdownSnapshot(id, term, markdownHistory, epoch)
-				}
-				lastMarkdown = bytes.Clone(markdownHistory)
-				markdownEpoch = epoch
-			} else {
-				lastMarkdown = nil
+				})
+				return
+			case <-timer.C:
 			}
-			if !ffmpegActive {
-				last = nil
-				continue
-			}
-			if len(history) > 64<<10 {
-				history = history[len(history)-(64<<10):]
-			}
-			locale := a.Locale()
-			epoch := manager.DefaultEpoch(builtin.FFmpegID)
-			if bytes.Equal(history, last) && locale == lastLocale && epoch == lastEpoch {
+			history := terminaloutput.Tail(term.History(), terminaloutput.MaxSnapshot)
+			if bytes.Equal(history, last) {
 				continue
 			}
 			last = bytes.Clone(history)
-			lastLocale = locale
-			lastEpoch = epoch
-			raw, err := manager.Call(builtin.FFmpegID, "terminal.snapshot",
-				map[string]any{"session": id, "text": string(history), "locale": locale}, 5*time.Second)
-			if err != nil {
+			if len(history) == 0 {
 				continue
 			}
-			node, err := decodeExtensionView(raw)
-			if err != nil {
+			snapshot := string(history)
+			lens := terminaloutput.InspectLens(snapshot)
+			ffmpeg.Observe(snapshot)
+			var progress *terminaloutput.FFmpegState
+			if ffmpeg.Active() {
+				state := ffmpeg
+				progress = &state
+			}
+			if lens != nil {
+				if lens.Token == lastLens {
+					lens = nil
+				} else {
+					lastLens = lens.Token
+				}
+			}
+			shouldUpdate := ffmpegVisible || progress != nil || lens != nil
+			ffmpegVisible = progress != nil
+			if !shouldUpdate {
 				continue
 			}
 			a.update(func() {
-				if a.terminals[id] == term && a.Plugins == manager && manager.DefaultActive(builtin.FFmpegID) && manager.DefaultEpoch(builtin.FFmpegID) == epoch {
-					current := a.extension(id)
-					if current.FFmpeg == nil || node == nil {
-						current.FFmpegDismissed = false
-					}
-					current.FFmpeg = node
+				if a.terminalExtensions[id] != extra || extra.stop != stop || a.Settings.TerminalOutputDisabled {
+					return
+				}
+				if extra.FFmpeg == nil || progress == nil {
+					extra.FFmpegDismissed = false
+				}
+				extra.FFmpeg = progress
+				if lens != nil {
+					extra.lens = &terminalLensView{Lens: lens, open: true}
 				}
 			})
 		}
 	}()
 }
 
-func (a *App) observeMarkdownSnapshot(id string, term desktopTerminal, history []byte, epoch uint64) {
-	a.stateMu.Lock()
-	manager := a.Plugins
-	extra := a.terminalExtensions[id]
-	var version uint64
-	if extra != nil {
-		version = extra.loadVersion
+func (a *App) SetTerminalOutputEnabled(enabled bool) error {
+	unlock := a.lockStateIfNeeded()
+	defer unlock()
+	if enabled == !a.Settings.TerminalOutputDisabled {
+		return nil
 	}
-	a.stateMu.Unlock()
-	if extra == nil || manager == nil {
-		return
-	}
-	raw, err := manager.Call(builtin.MarkdownID, "terminal.snapshot", map[string]any{"text": string(history)}, 5*time.Second)
-	if err != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return
-	}
-	var result struct {
-		Token string          `json:"token"`
-		Name  string          `json:"name"`
-		View  json.RawMessage `json:"view"`
-	}
-	if json.Unmarshal(raw, &result) != nil || result.Token == "" {
-		return
-	}
-	node, err := decodeExtensionView(result.View)
-	if err != nil || node == nil {
-		return
-	}
-	a.update(func() {
-		current := a.terminalExtensions[id]
-		if a.terminals[id] != term || a.Plugins != manager || current != extra ||
-			current.loadVersion != version || current.markdownToken == result.Token ||
-			!manager.DefaultActive(builtin.MarkdownID) || manager.DefaultEpoch(builtin.MarkdownID) != epoch {
-			return
+	a.Settings.TerminalOutputDisabled = !enabled
+	for id, extra := range a.terminalExtensions {
+		extra.rawOutput = false
+		if extra.stop != nil {
+			close(extra.stop)
+			extra.stop = nil
 		}
-		if current.cancel != nil {
-			current.cancel()
+		a.hideMarkdownPreview(extra)
+		extra.Markdown = nil
+		extra.MarkdownName, extra.Error = "", ""
+		extra.FFmpeg, extra.FFmpegDismissed, extra.lens = nil, false, nil
+		if enabled && extra.source != nil {
+			baseline := bytes.Clone(terminaloutput.Tail(extra.source.History(), terminaloutput.MaxSnapshot))
+			a.startTerminalOutputObserver(id, extra, baseline)
 		}
-		current.loadVersion++
-		current.markdownToken = result.Token
-		current.MarkdownAuto, current.MarkdownOpen = true, true
-		current.MarkdownName, current.Markdown = result.Name, node
-		current.Loading, current.Error = false, ""
-		// Background sessions may update their previews without taking focus.
+	}
+	err := a.persist()
+	a.refresh()
+	return err
+}
+
+func (a *App) toggleTerminalOutput(id string) {
+	if a.Settings.TerminalOutputDisabled {
+		return
+	}
+	extra := a.extension(id)
+	switch {
+	case extra.rawOutput:
+		extra.rawOutput = false
+	case extra.MarkdownOpen || extra.FFmpeg != nil && !extra.FFmpegDismissed || extra.lens != nil && extra.lens.open:
+		extra.rawOutput = true
+	case extra.Markdown != nil || extra.FFmpeg != nil || extra.lens != nil:
+		// Also restore a result the user hid with its own panel controls.
+		extra.MarkdownOpen = extra.Markdown != nil
+		extra.FFmpegDismissed = false
+		if extra.lens != nil {
+			extra.lens.open = true
+		}
+	default:
+		extra.rawOutput = true
+	}
+}
+
+func (a *App) terminalOutputSetting(c *ui.Context) {
+	label := a.T("Show formatted command output")
+	enabled := !a.Settings.TerminalOutputDisabled
+	ui.Row(c.Key("terminal-formatted-output")).Gap(8).AlignItems(ui.Center).Children(func() {
+		if ui.Switch(c, &enabled).Label(label).Changed() {
+			_ = a.SetTerminalOutputEnabled(enabled)
+		}
+		ui.Text(c, label).Grow(1)
 	})
 }
 
@@ -233,30 +210,6 @@ func (a *App) closeTerminalExtensions(id string) {
 	}
 }
 
-func (a *App) clearDefaultPluginViews(pluginID string) {
-	for _, extra := range a.terminalExtensions {
-		switch pluginID {
-		case builtin.FFmpegID:
-			extra.FFmpeg = nil
-			extra.FFmpegDismissed = false
-		case builtin.MarkdownID:
-			if extra.cancel != nil {
-				extra.cancel()
-			}
-			extra.loadVersion++
-			extra.MarkdownOpen = false
-			extra.Markdown = nil
-			extra.MarkdownAuto = false
-			extra.markdownToken = ""
-			extra.Loading = false
-		case builtin.GitStatusID, builtin.DockerPSID:
-			if extra.lens != nil && extra.lens.pluginID == pluginID {
-				extra.lens = nil
-			}
-		}
-	}
-}
-
 // PreviewMarkdownText receives only content explicitly supplied by the user/CLI
 // or by this session's OSC notification. It does not resolve file paths.
 func (a *App) PreviewMarkdownText(id, name, text string) error {
@@ -266,39 +219,31 @@ func (a *App) PreviewMarkdownText(id, name, text string) error {
 }
 
 func (a *App) previewMarkdownText(id, name, text string) error {
-	if !a.defaultPluginActive(builtin.MarkdownID) {
-		return fmt.Errorf("Markdown preview plugin is disabled.")
+	if a.Settings.TerminalOutputDisabled {
+		return fmt.Errorf("Formatted terminal output is disabled.")
 	}
 	if session, ok := a.session(id); !ok || !session.IsTerminal() {
 		return fmt.Errorf("Terminal session no longer exists.")
 	}
-	if len(text) > builtin.MaxText || !utf8.ValidString(text) {
+	if len(text) > maxMarkdownPreview || !utf8.ValidString(text) {
 		return fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB.")
-	}
-	raw, err := a.Plugins.Call(builtin.MarkdownID, "document.preview", map[string]any{"text": text}, 5*time.Second)
-	if err != nil {
-		return err
-	}
-	node, err := decodeExtensionView(raw)
-	if err != nil {
-		return err
 	}
 	extra := a.extension(id)
 	if extra.cancel != nil {
 		extra.cancel()
+		extra.cancel = nil
 	}
 	extra.loadVersion++
 	extra.MarkdownOpen, extra.Loading, extra.Error = true, false, ""
-	extra.MarkdownName, extra.Markdown = name, node
-	extra.MarkdownAuto = false
+	extra.MarkdownName, extra.Markdown = name, &text
 	a.Section = SectionHosts
 	a.Active = id
 	a.refresh()
 	return nil
 }
 
-func (a *App) terminalPluginNotification(id, title, body string) {
-	if (title != "netdog.markdown" && title != "netcatty.markdown") || len(body) > base64.StdEncoding.EncodedLen(builtin.MaxText) {
+func (a *App) terminalOutputNotification(id, title, body string) {
+	if (title != "netdog.markdown" && title != "netcatty.markdown") || len(body) > base64.StdEncoding.EncodedLen(maxMarkdownPreview) {
 		return
 	}
 	data, err := base64.StdEncoding.DecodeString(body)
@@ -315,7 +260,7 @@ func (a *App) OpenMarkdownFile(id, file string) {
 }
 
 func (a *App) openMarkdownFile(id, file string) {
-	if !a.defaultPluginActive(builtin.MarkdownID) {
+	if a.Settings.TerminalOutputDisabled {
 		return
 	}
 	session, ok := a.session(id)
@@ -325,11 +270,11 @@ func (a *App) openMarkdownFile(id, file string) {
 	extra := a.extension(id)
 	if extra.cancel != nil {
 		extra.cancel()
+		extra.cancel = nil
 	}
 	extra.loadVersion++
 	version := extra.loadVersion
 	extra.MarkdownOpen, extra.Loading, extra.Error = true, true, ""
-	extra.MarkdownAuto = false
 	extra.MarkdownPath = file
 	base := ""
 	if term := a.terminals[id]; term != nil {
@@ -363,7 +308,7 @@ func (a *App) openMarkdownFile(id, file string) {
 		text, name, err := a.readMarkdownFile(ctx, session.Local, file, base, route, known, verify)
 		a.update(func() {
 			current := a.terminalExtensions[id]
-			if current != extra || current.loadVersion != version || !a.defaultPluginActive(builtin.MarkdownID) {
+			if current != extra || current.loadVersion != version || a.Settings.TerminalOutputDisabled {
 				return
 			}
 			current.Loading = false
@@ -405,7 +350,7 @@ func (a *App) readMarkdownFile(ctx context.Context, local bool, file, base strin
 		if e != nil {
 			return "", "", e
 		}
-		if !info.Mode().IsRegular() || info.Size() > builtin.MaxText {
+		if !info.Mode().IsRegular() || info.Size() > maxMarkdownPreview {
 			return "", "", fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB.")
 		}
 		f, e := os.Open(file)
@@ -413,7 +358,7 @@ func (a *App) readMarkdownFile(ctx context.Context, local bool, file, base strin
 			return "", "", e
 		}
 		defer f.Close()
-		data, err = io.ReadAll(io.LimitReader(f, builtin.MaxText+1))
+		data, err = io.ReadAll(io.LimitReader(f, maxMarkdownPreview+1))
 	} else {
 		client, e := sftptransport.DialRouteWithApproval(ctx, route, known, verify, a.approveHostKey)
 		if e != nil {
@@ -431,7 +376,7 @@ func (a *App) readMarkdownFile(ctx context.Context, local bool, file, base strin
 			}
 			file = path.Join(base, strings.TrimPrefix(file, "~/"))
 		}
-		data, err = client.Read(file, builtin.MaxText+1)
+		data, err = client.Read(file, maxMarkdownPreview+1)
 	}
 	if err != nil {
 		return "", "", err
@@ -439,7 +384,7 @@ func (a *App) readMarkdownFile(ctx context.Context, local bool, file, base strin
 	if err := ctx.Err(); err != nil {
 		return "", "", err
 	}
-	if len(data) > builtin.MaxText || !utf8.Valid(data) {
+	if len(data) > maxMarkdownPreview || !utf8.Valid(data) {
 		return "", "", fmt.Errorf("Markdown must be UTF-8 text up to 256 KiB.")
 	}
 	return string(data), filepath.Base(file), nil
@@ -459,18 +404,26 @@ func (a *App) hideMarkdownPreview(extra *terminalExtension) {
 	extra.MarkdownOpen = false
 	if extra.cancel != nil {
 		extra.cancel()
+		extra.cancel = nil
 	}
 	extra.loadVersion++
 	extra.Loading = false
 }
 
-func (a *App) terminalPluginMenu(m *ui.Menu, id string) {
+func (a *App) terminalOutputMenu(m *ui.Menu, id string) {
 	extra := a.terminalExtensions[id]
-	if extra == nil {
+	if extra == nil || a.Settings.TerminalOutputDisabled {
+		return
+	}
+	if extra.rawOutput {
+		if m.Item(a.T("Show formatted command output")).ID("show-formatted-output").Chosen() {
+			a.SelectSession(id)
+			a.toggleTerminalOutput(id)
+		}
 		return
 	}
 	a.terminalLensMenu(m, id, extra)
-	if a.defaultPluginActive(builtin.FFmpegID) && extra.FFmpeg != nil {
+	if extra.FFmpeg != nil {
 		label := "Hide FFmpeg progress"
 		if extra.FFmpegDismissed {
 			label = "Show FFmpeg progress"
@@ -480,7 +433,7 @@ func (a *App) terminalPluginMenu(m *ui.Menu, id string) {
 			extra.FFmpegDismissed = !extra.FFmpegDismissed
 		}
 	}
-	if a.defaultPluginActive(builtin.MarkdownID) && (extra.Markdown != nil || extra.MarkdownOpen) {
+	if extra.Markdown != nil || extra.MarkdownOpen {
 		label := "Show rendered Markdown"
 		if extra.MarkdownOpen {
 			label = "Show original terminal"
@@ -498,49 +451,38 @@ func (a *App) terminalPluginMenu(m *ui.Menu, id string) {
 
 func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 	extra := a.terminalExtensions[id]
-	if extra == nil {
+	if extra == nil || extra.rawOutput || a.Settings.TerminalOutputDisabled {
 		return
 	}
 	a.terminalLensPanel(c, id, extra)
-	if a.defaultPluginActive(builtin.FFmpegID) && extra.FFmpeg != nil && !extra.FFmpegDismissed {
+	if extra.FFmpeg != nil && !extra.FFmpegDismissed {
 		panel := ui.Column(c.Key("ffmpeg-" + id)).FillWidth().Padding(12).Gap(6).Background(c.Theme().Surface)
 		a.panelIntro(c, panel)
 		panel.Children(func() {
 			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, "ffmpeg-log").FontSize(11).TextColor(c.Theme().Accent).Grow(1)
+				ui.Text(c, "FFmpeg").FontSize(11).TextColor(c.Theme().Accent).Grow(1)
 				if ui.Button(c, a.T("Dismiss")).Label(a.T("Dismiss FFmpeg progress")).Clicked() {
 					extra.FFmpegDismissed = true
 				}
 			})
-			a.pluginViewNode(c, builtin.FFmpegID, extra.FFmpeg, 0)
+			a.ffmpegProgress(c, *extra.FFmpeg)
 		})
 	}
-	if !extra.MarkdownOpen || !a.defaultPluginActive(builtin.MarkdownID) {
+	if !extra.MarkdownOpen {
 		return
 	}
-	panel := ui.Column(c.Key("markdown-" + id)).FillWidth().Gap(6).Padding(10).Background(c.Theme().Surface)
-	if extra.MarkdownAuto {
-		panel.Grow(1)
-	} else {
-		panel.MaxHeightPercent(55).Shrink(1)
-	}
+	panel := ui.Column(c.Key("markdown-" + id)).FillWidth().MaxHeightPercent(55).Shrink(1).Gap(6).Padding(10).Background(c.Theme().Surface)
 	a.panelIntro(c, panel)
 	panel.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			title := "markdown-preview"
-			if compact {
-				title = "Markdown"
-			}
-			ui.Text(c, title).Bold().SingleLine().Shrink(1)
+			ui.Text(c, "Markdown").Bold().SingleLine().Shrink(1)
 			if extra.MarkdownName != "" {
 				ui.Text(c, extra.MarkdownName).FontSize(11).Grow(1).Shrink(1).SingleLine()
 			} else {
 				ui.Spacer(c)
 			}
 			closePreview := false
-			if extra.MarkdownAuto {
-				closePreview = ui.Button(c, a.T("Show original terminal")).Clicked()
-			} else if compact {
+			if compact {
 				closePreview = ui.ButtonBase(c).Label(a.T("Close preview")).Tooltip(a.T("Close preview")).Size(26, 26).Radius(4).Children(func() {
 					ui.Icon(c, iconClose).FontSize(12)
 				}).Clicked()
@@ -551,12 +493,6 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 				a.hideMarkdownPreview(extra)
 			}
 		})
-		if extra.MarkdownAuto {
-			ui.Scroll(c).Label(a.T("Markdown document")).Fill().Children(func() {
-				a.pluginViewNode(c, builtin.MarkdownID, extra.Markdown, 0)
-			})
-			return
-		}
 		ui.Row(c).Gap(8).Children(func() {
 			ui.TextInput(c, &extra.MarkdownPath).Label(a.T("Markdown file path")).Placeholder(a.T("Markdown file path")).Grow(1)
 			if session, ok := a.session(id); ok && session.Local {
@@ -583,7 +519,43 @@ func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
 			ui.Text(c, a.T(extra.Error)).FontSize(12).TextColor(c.Theme().Danger)
 		}
 		if extra.Markdown != nil {
-			ui.Scroll(c).Label(a.T("Markdown document")).Height(280).Shrink(1).Children(func() { a.pluginViewNode(c, builtin.MarkdownID, extra.Markdown, 0) })
+			ui.Scroll(c).Label(a.T("Markdown document")).Height(280).Shrink(1).Children(func() {
+				markdown.View(c, *extra.Markdown, &a.terminalMarkdownOptions).FillWidth()
+			})
 		}
 	})
+}
+
+func terminalClock(n float64) string {
+	n = min(n, 999999*3600)
+	return fmt.Sprintf("%02d:%02d:%02d", int(n)/3600, int(n)/60%60, int(n)%60)
+}
+
+func (a *App) ffmpegProgress(c *ui.Context, progress terminaloutput.FFmpegState) {
+	title := a.T("Encoding")
+	if progress.Duration > 0 {
+		title += fmt.Sprintf(" · ≈%.1f%%", progress.Fraction()*100)
+	}
+	ui.Text(c, title).FontSize(12).Selectable()
+	if progress.Duration > 0 {
+		ui.Progress(c, progress.Fraction()).FillWidth()
+	} else {
+		ui.Spinner(c).Label(a.T("Waiting for duration"))
+	}
+	metrics := []string{a.T("Media time") + ": " + terminalClock(progress.Time)}
+	if progress.Duration > 0 {
+		metrics = append(metrics, a.T("Duration")+": "+terminalClock(progress.Duration))
+	}
+	if progress.Speed > 0 {
+		metrics = append(metrics, fmt.Sprintf("%s: %.2fx", a.T("Speed"), progress.Speed))
+		if progress.Duration > progress.Time {
+			metrics = append(metrics, a.T("Estimated remaining")+": "+terminalClock((progress.Duration-progress.Time)/progress.Speed))
+		}
+	}
+	for _, metric := range []struct{ key, value string }{{"Frames", progress.Frame}, {"FPS", progress.FPS}, {"Size", progress.Size}, {"Bitrate", progress.Bitrate}, {"Quality", progress.Quality}} {
+		if metric.value != "" && metric.value != "N/A" {
+			metrics = append(metrics, a.T(metric.key)+": "+metric.value)
+		}
+	}
+	ui.Text(c, strings.Join(metrics, " · ")).FontSize(12).Selectable()
 }

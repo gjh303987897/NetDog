@@ -14,7 +14,6 @@ import (
 
 	"netdog/internal/app"
 	"netdog/internal/brand"
-	"netdog/internal/plugins"
 	"netdog/internal/store"
 )
 
@@ -60,12 +59,6 @@ func loadMobileState(state *app.App) {
 		log.Printf("Mobile vault: %v", err)
 		state.SetMobileStartupError("Could not open the vault. Changes will not be saved.")
 	}
-	manager, err := plugins.Open(filepath.Join(data, "plugins"))
-	if err != nil {
-		log.Printf("Mobile WASM plugins: %v", err)
-		return
-	}
-	state.SetPlugins(manager)
 }
 
 func openMobileVault(dir string) (*store.Store, error) {

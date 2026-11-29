@@ -4,7 +4,7 @@ Effective date: July 27, 2026
 
 This policy applies to the NetDog desktop application distributed through
 the official NetDog GitHub repository. It does not cover third-party
-websites, services, plugins, command-line agents, or servers that you choose to
+websites, services, command-line agents, or servers that you choose to
 use with NetDog.
 
 ## Summary
@@ -57,7 +57,7 @@ NetDog sends data directly to third parties in the following situations:
 - **MCP clients:** An external client you connect through MCP can access the
   host, terminal, and SFTP data exposed by the local control bridge. The client
   controls how it handles the data it requests.
-- User-installed plugins, proxy servers, and other external integrations may
+- Proxy servers and external integrations may
   process data under their own policies.
 
 These services are not operated by the NetDog maintainers. Review their

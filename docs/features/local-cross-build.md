@@ -84,7 +84,7 @@ MyGo CLI 自动取自项目依赖中的精确版本，不需要提前安装全�
 
 ## 构建资源限制
 
-NetDog 的本地跨平台打包、`netdog-maint package` 和默认 WASM 插件构建共享一把工作目录锁。
+NetDog 的本地跨平台打包和 `netdog-maint package`共享一把工作目录锁。
 同一工作目录里已有构建时，第二条命令会立即返回。跨平台打包逐个构建和打包目标，默认最多运行一个 Go 编译任务，AppImage 压缩和 Android Gradle 也沿用该并发数。编译临时文件放在仓库所在文件系统的 `.mygo/` 目录。
 
 每次执行默认限时 30 分钟。超时或按 `Ctrl+C` 会停止构建命令和它启动的子进程。可以用 `NETDOG_BUILD_TIMEOUT` 调整总时间，用 `NETDOG_BUILD_JOBS` 调整并发。子进程的 Go 运行时内存目标为 768 MiB，由 Go 垃圾回收器管理。
@@ -166,7 +166,6 @@ flatpak run app.netdog.desktop
 GTK 3 由 Freedesktop runtime 提供。首次安装需要从 Flathub 安装相应 runtime；
 单文件 `.flatpak` 不包含整个 runtime。包默认允许网络、Wayland/X11、GPU、
 SSH Agent、用户主目录和托盘服务，以支持 SSH/SFTP 与文件导入导出。
-这些是宿主应用的 Flatpak 权限，WASM 插件仍使用原有的独立授权机制。
 
 Flatpak 内的本地终端在沙箱中运行，系统上的 Mosh/ET 等额外客户端不会自动
 进入沙箱；串口设备不默认开放。沙箱中的托盘支持还取决于 runtime 是否包含

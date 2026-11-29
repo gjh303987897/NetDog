@@ -66,7 +66,8 @@ func TestMigrateDesktopProfile(t *testing.T) {
 	for name, want := range files {
 		got, err := os.ReadFile(filepath.Join(current, name))
 		switch name {
-		case "bridge.json", "native/vault.json.tmp", "plugins/.install-staging/plugin.json":
+		case "bridge.json", "native/vault.json.tmp", "plugins/.install-staging/plugin.json",
+			"plugins/.state/plugins.json", "plugins/community.test/plugin.json", "plugins/community.test/plugin.wasm":
 			if !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("unexpected copied transient file %s", name)
 			}

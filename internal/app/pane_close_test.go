@@ -212,7 +212,7 @@ func TestClosePaneFromFileManagerPreservesShellThenReleasesOwnedResources(t *tes
 	}
 	pressShortcut(tt, a.shortcuts()[domain.ShortcutClosePane])
 	if a.fileManagers[id] != nil || a.terminals[id] != nil || a.terminalExtensions[id] != nil || len(a.Sessions) != 0 {
-		t.Fatal("closed terminal retained file-manager, terminal or plugin state")
+		t.Fatal("closed terminal retained file-manager, terminal or formatted output state")
 	}
 	select {
 	case <-manager.session.Done():

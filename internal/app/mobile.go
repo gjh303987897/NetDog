@@ -114,6 +114,9 @@ func (a *App) attachMobileStream(id string, conn mobileterm.Connection, ended fu
 		})
 	})
 	a.mobile.terminals[id] = term
+	if _, console := a.proxmox.consoles[id]; !console {
+		a.watchTerminalExtensions(id, term.session)
+	}
 }
 
 func (a *App) mobileView(c *ui.Context) {
@@ -193,7 +196,7 @@ func (a *App) mobileView(c *ui.Context) {
 						case mobileSessions:
 							a.mobileSessionsView(c, colors, wide)
 						case mobileSettings:
-							a.mobileSettingsView(c, colors)
+							a.mobileSettingsView(c)
 						}
 					})
 				})
@@ -409,16 +412,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 	})
 }
 
-func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
-	if a.Section == SectionPlugins {
-		ui.Column(c).Fill().Children(func() {
-			if ui.Button(c, a.T("Back")).Height(44).Clicked() {
-				a.Section = SectionHosts
-			}
-			a.pluginsPage(c, colors)
-		})
-		return
-	}
+func (a *App) mobileSettingsView(c *ui.Context) {
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).FillWidth().Padding(14).Gap(12).Children(func() {
 			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
@@ -456,11 +450,9 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 			a.sshReconnectSettings(c)
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
 			a.terminalHighlightSettings(c)
+			a.terminalOutputSetting(c)
 			if a.saveErr != nil {
 				ui.Text(c, a.saveErr.Error()).FontSize(12).TextColor(c.Theme().Danger)
-			}
-			if ui.Button(c, a.T("Plugins")).Height(44).Clicked() {
-				a.Section = SectionPlugins
 			}
 			ui.Divider(c)
 			ui.Row(c).Gap(8).Children(func() {
@@ -503,6 +495,24 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 		term.history, term.offset = frame.History, frame.Offset
 	})
 	if !console {
+		a.terminalExtensionViews(c, id, true)
+		if extra := a.terminalExtensions[id]; extra != nil && !a.Settings.TerminalOutputDisabled {
+			if extra.rawOutput {
+				if ui.Button(c, a.T("Show formatted command output")).Clicked() {
+					a.toggleTerminalOutput(id)
+				}
+			} else {
+				if extra.Markdown != nil && !extra.MarkdownOpen && ui.Button(c, a.T("Show rendered Markdown")).Clicked() {
+					extra.MarkdownOpen = true
+				}
+				if extra.FFmpegDismissed && ui.Button(c, a.T("Show FFmpeg progress")).Clicked() {
+					extra.FFmpegDismissed = false
+				}
+				if extra.lens != nil && !extra.lens.open && ui.Button(c, a.T("Show Lens")).Clicked() {
+					extra.lens.open = true
+				}
+			}
+		}
 		a.terminalHighlightView(c, id, connected, true, func(command string) {
 			term.session.TypeText(command)
 			term.session.Key(mobileterm.Enter, 0)

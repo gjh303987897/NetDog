@@ -4,9 +4,6 @@ NetDog is a native Go + MyGo application. Development, tests and packaging use
 Go commands directly. Go modules and `mygo.json` define the toolchain and
 application metadata; there is no Node/npm build step or Electron runtime.
 
-All existing and future NetDog plugins, including bundled defaults, MUST run
-as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架构要求).
-
 ## Current guides
 
 - [Contributor setup and checks](../CONTRIBUTING.md)
@@ -30,11 +27,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [Custom title bar and platform differences](features/title-bar.md)
 - [Automatic, Classic and Liquid Glass appearance](features/macos-liquid-glass.md)
 - [English and Simplified Chinese localization](features/i18n.md)
-- [WASM plugin installation, permissions and guest SDK](features/wasm-plugins.md)
-- [Default FFmpeg progress and terminal Markdown plugins](features/default-plugins.md)
-- [Plugin source layout](../plugins/README.md)
-- [插件迁移：仅支持 WASM](features/plugins.md)
-- [Local CLI and MCP stdio bridge](features/cli.md)
+- [Formatted terminal output](features/terminal-output.md)
 - [Local cross-compilation and manual GitHub Actions desktop builds](features/local-cross-build.md)
 - [Release signing and updates](features/release-signing.md)
 

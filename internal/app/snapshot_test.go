@@ -12,7 +12,6 @@ import (
 
 	"netdog/internal/domain"
 	"netdog/internal/filemanager"
-	"netdog/internal/plugins"
 	"netdog/internal/transport/sftp"
 )
 
@@ -22,23 +21,19 @@ func TestWriteSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name      string
-		empty     bool
-		dark      bool
-		open      bool
-		scrolled  bool
-		section   Section
-		sftp      bool
-		editor    bool
-		jumpHost  bool
-		keyEdit   bool
-		portEdit  bool
-		transfer  bool
-		plugins   bool
-		wasm      bool
-		preview   bool
-		list      bool
-		filtered  bool
+		name     string
+		empty    bool
+		dark     bool
+		open     bool
+		scrolled bool
+		section  Section
+		sftp     bool
+		editor   bool
+		jumpHost bool
+		keyEdit  bool
+		portEdit bool
+		transfer bool
+
 		split     bool
 		monitor   bool
 		titleBar  string
@@ -58,7 +53,6 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "first-launch-zh-dark.png", empty: true, dark: true, language: domain.LanguageChinese},
 		{name: "sidebar-hidden-zh-light.png", empty: true, hideNav: true, language: domain.LanguageChinese},
 		{name: "settings-zh-narrow.png", section: SectionSettings, language: domain.LanguageChinese, width: 860, height: 560},
-		{name: "plugins-zh-dark.png", section: SectionPlugins, language: domain.LanguageChinese, dark: true, wasm: true, list: true},
 		{name: "session-dark.png", dark: true, open: true},
 		{name: "settings-light.png", section: SectionSettings},
 		{name: "settings-with-terminal-light.png", section: SectionSettings, open: true},
@@ -67,7 +61,7 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "settings-scrolled-dark.png", dark: true, section: SectionSettings, open: true, scrolled: true},
 		{name: "titlebar-macos-light.png", titleBar: "darwin", bar: ui.TitleBar{Height: 38, Left: 80, Bottom: 38}, tabs: 2, section: SectionSettings},
 		{name: "titlebar-macos-empty-dark.png", titleBar: "darwin", bar: ui.TitleBar{Height: 38, Left: 80, Bottom: 38}, dark: true},
-		{name: "titlebar-windows-dark.png", titleBar: "windows", bar: ui.TitleBar{Height: 44, Right: 138, Bottom: 44}, tabs: 2, dark: true, section: SectionPlugins},
+		{name: "titlebar-windows-dark.png", titleBar: "windows", bar: ui.TitleBar{Height: 44, Right: 138, Bottom: 44}, tabs: 2, dark: true, section: SectionSettings},
 		{name: "titlebar-windows-empty-dark.png", titleBar: "windows", bar: ui.TitleBar{Height: 44, Right: 138, Bottom: 44}, dark: true},
 		{name: "titlebar-linux-light.png", titleBar: "linux", bar: ui.TitleBar{Height: 48, Left: 120, Bottom: 48}, tabs: 2, section: SectionSettings},
 		{name: "titlebar-linux-split-dark.png", titleBar: "linux", bar: ui.TitleBar{Height: 48, Left: 40, Right: 120, Bottom: 48}, tabs: 2, dark: true},
@@ -80,13 +74,6 @@ func TestWriteSnapshots(t *testing.T) {
 		{name: "key-editor-dark.png", dark: true, section: SectionKeychain, keyEdit: true},
 		{name: "port-editor-dark.png", dark: true, section: SectionPorts, portEdit: true},
 		{name: "sftp-transfers-dark.png", dark: true, sftp: true, transfer: true},
-		{name: "plugins-dark.png", dark: true, section: SectionPlugins, plugins: true},
-		{name: "plugins-wasm-dark.png", dark: true, section: SectionPlugins, wasm: true},
-		{name: "plugin-install-light.png", section: SectionPlugins, wasm: true, preview: true},
-		{name: "plugins-list-dark.png", dark: true, section: SectionPlugins, wasm: true, list: true},
-		{name: "plugins-list-light.png", section: SectionPlugins, wasm: true, list: true},
-		{name: "plugins-empty-light.png", section: SectionPlugins},
-		{name: "plugins-filtered-dark.png", dark: true, section: SectionPlugins, wasm: true, list: true, filtered: true},
 		{name: "split-dark.png", dark: true, split: true},
 		{name: "monitor-dark.png", dark: true, monitor: true},
 	} {
@@ -153,63 +140,6 @@ func TestWriteSnapshots(t *testing.T) {
 				{ID: "t2", Direction: domain.TransferDownload, LocalPath: "/tmp/log.txt", RemotePath: "/srv/app/log.txt", Status: domain.TransferDone, Done: 100, Total: 100},
 				{ID: "t3", Direction: domain.TransferUpload, LocalPath: "/tmp/bad.txt", RemotePath: "/srv/app/bad.txt", Status: domain.TransferFailed, Error: "permission denied", Done: 12, Total: 100},
 			}
-		}
-		if tc.plugins {
-			root := t.TempDir()
-			appToolsPlugin(t, root)
-			manager, err := plugins.Open(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer manager.StopAll()
-			app.SetPlugins(manager)
-			app.pluginDetailsID = "tools"
-			app.pluginViews["tools"] = &pluginView{Root: &pluginNode{Type: "column", Children: []*pluginNode{
-				{Type: "text", Text: "Plugin status: ready"},
-				{Type: "button", Text: "Ping", Event: "ping"},
-			}}}
-		}
-		if tc.wasm {
-			root := t.TempDir()
-			if tc.list {
-				appToolsPlugin(t, root)
-			}
-			manager, err := plugins.Open(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			app.SetPlugins(manager)
-			filename, p := appPluginPackage(t)
-			if tc.preview {
-				app.pluginCandidate, app.pluginInstallPath = &p, filename
-			} else {
-				if _, err := manager.Install(filename); err != nil {
-					t.Fatal(err)
-				}
-				if err := manager.SetGrants(p.ID, p.Permissions); err != nil {
-					t.Fatal(err)
-				}
-				if err := manager.SetEnabled(p.ID, !tc.list); err != nil {
-					t.Fatal(err)
-				}
-				if !tc.list {
-					app.pluginDetailsID = p.ID
-				}
-				app.pluginViews[p.ID] = &pluginView{Root: &pluginNode{Type: "column", Children: []*pluginNode{
-					{Type: "text", Text: "WASM counter: 2"},
-					{Type: "button", Text: "Increment counter", Event: "increment"},
-				}}}
-			}
-		}
-		if tc.section == SectionPlugins && app.Plugins == nil {
-			manager, err := plugins.Open(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			app.SetPlugins(manager)
-		}
-		if tc.filtered {
-			app.pluginQuery = "missing plugin"
 		}
 		if tc.split {
 			app.OpenLocalTerminal()

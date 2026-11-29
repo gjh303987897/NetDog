@@ -181,7 +181,7 @@ exec /app/lib/netdog/netdog "$@"
   <summary>SSH manager and terminal workspace</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <description><p>A native SSH manager with local terminals, SFTP and sandboxed WASM plugins.</p></description>
+  <description><p>A native SSH manager with local terminals, SFTP and formatted command output.</p></description>
   <launchable type="desktop-id">app.netdog.desktop.desktop</launchable>
   <url type="homepage">https://github.com/gjh303987897/NetDog</url>
   <releases><release version="%s"/></releases>

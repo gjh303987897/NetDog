@@ -10,35 +10,46 @@ import (
 )
 
 func (a *App) mobileKeyboardShortcuts(c *ui.Context) {
-	if !a.mobile.apple || a.hostEditor || a.keyEditor || a.sshClose != nil || a.sshConfigImport != nil ||
+	if a.hostEditor || a.keyEditor || a.sshClose != nil || a.sshConfigImport != nil ||
 		a.database.closeID != "" || a.tabRename != nil || a.persistentSSH.draft != nil ||
 		a.Section == SectionPersistentSSH || a.mobile.page == mobileSettings {
 		return
 	}
-	for i := range min(len(a.Sessions), 9) {
-		if c.Shortcut(ui.Super, ui.Key1+ui.Key(i)) && !c.ShortcutRepeated() {
-			a.SelectSession(a.Sessions[i].ID)
-			return
+	platform := "android"
+	if a.mobile.apple {
+		platform = "darwin"
+		for i := range min(len(a.Sessions), 9) {
+			if c.Shortcut(ui.Super, ui.Key1+ui.Key(i)) && !c.ShortcutRepeated() {
+				a.SelectSession(a.Sessions[i].ID)
+				return
+			}
 		}
 	}
 	session, ok := a.session(a.Active)
 	if !ok || a.mobile.page != mobileSessions || a.Section != SectionHosts {
 		return
 	}
-	// The iPad uses the same Command bindings and device-local overrides as
-	// the desktop shortcut registry, for the actions available on mobile.
-	bindings := domain.EffectiveShortcuts(a.Settings.Shortcuts, "darwin")
+	bindings := domain.EffectiveShortcuts(a.Settings.Shortcuts, platform)
 	pressed := func(action domain.ShortcutAction) bool {
 		mods, key := shortcutKey(bindings[action])
 		// Reserve Control and ordinary typing for the terminal. Command+1…9
 		// belong to the session switcher and Command+V is paste.
-		if mods&ui.Super == 0 || key == ui.KeyUnknown {
+		if key == ui.KeyUnknown || a.mobile.apple && mods&ui.Super == 0 {
 			return false
 		}
 		if mods == ui.Super && (key == ui.KeyV || key >= ui.Key1 && key <= ui.Key9) {
 			return false
 		}
 		return c.Shortcut(mods, key) && !c.ShortcutRepeated()
+	}
+	if session.IsTerminal() && a.mobile.terminals[session.ID] != nil &&
+		!a.monitorOpen && a.fileManagers[session.ID] == nil && !a.Settings.TerminalOutputDisabled &&
+		pressed(domain.ShortcutTerminalOutput) {
+		a.toggleTerminalOutput(session.ID)
+		return
+	}
+	if !a.mobile.apple {
+		return
 	}
 	switch {
 	case pressed(domain.ShortcutClosePane):

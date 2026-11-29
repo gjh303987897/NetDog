@@ -30,7 +30,6 @@ func TestTranslationsAndFallback(t *testing.T) {
 		{"zh-Hans", "Unknown diagnostic", "Unknown diagnostic", nil},
 		{"zh-Hans", "Delete %s?", "删除 Settings？", []any{"Settings"}},
 		{"zh-Hans", "Font size: %.0f", "字号：14", []any{float64(14)}},
-		{"zh-Hans", "Read and write this plugin's private data (up to 1 MiB)", "读写此插件的私有数据（最多 1 MiB）", nil},
 		{"zh-Hans", "%s image · %d × %d pixels", "PNG 图片 · 480 × 300 像素", []any{"PNG", 480, 300}},
 		{"zh-Hans", "Image preview of %s", "图片预览：示例.png", []any{"示例.png"}},
 		{"zh-Hans", "Enable file previews", "启用文件预览", nil},

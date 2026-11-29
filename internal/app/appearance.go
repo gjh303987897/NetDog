@@ -90,7 +90,7 @@ func (a *App) navigationSurface(c *ui.Context, e ui.Element, fallback ui.Color) 
 }
 
 // These are MyGo drawing materials used by the host UI, not NetDog
-// extensions. Community and bundled application plugins remain WASM-only.
+// extensions.
 func (a *App) toolbarButton(c *ui.Context, e ui.Element) ui.Element {
 	if a.glassAppearance() {
 		e.Radius(16)

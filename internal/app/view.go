@@ -8,12 +8,10 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"netdog/internal/brand"
 	"netdog/internal/domain"
 	"netdog/internal/i18n"
-	"netdog/internal/plugins/builtin"
 	"netdog/internal/theme"
 )
 
@@ -176,8 +174,6 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 		a.knownHostsPage(c, colors)
 	case SectionVNC:
 		a.vncPage(c, colors)
-	case SectionPlugins:
-		a.pluginsPage(c, colors)
 	case SectionPorts:
 		a.portForwardsPage(c, colors)
 	default:
@@ -399,38 +395,6 @@ func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
 			})
 		})
 	})
-}
-
-func (a *App) pluginViewNode(c *ui.Context, pluginID string, node *pluginNode, depth int) {
-	if node == nil || depth > maxPluginViewDepth {
-		return
-	}
-	switch node.Type {
-	case "column", "row":
-		container := ui.Column(c)
-		if node.Type == "row" {
-			container = ui.Row(c)
-		}
-		container.FillWidth().Gap(6).Children(func() {
-			for _, child := range node.Children {
-				a.pluginViewNode(c, pluginID, child, depth+1)
-			}
-		})
-	case "text":
-		ui.Text(c, node.Text).FontSize(12).Selectable()
-	case "button":
-		if ui.Button(c, node.Text).Clicked() {
-			a.TriggerPluginViewEvent(pluginID, node.Event)
-		}
-	case "progress":
-		if node.Indeterminate {
-			ui.Spinner(c).Label(a.T("Waiting for duration"))
-		} else {
-			ui.Progress(c, node.Value).FillWidth()
-		}
-	case "markdown":
-		markdown.View(c, node.Text, &a.pluginMarkdownOptions).FillWidth()
-	}
 }
 
 func (a *App) portForwardsPage(c *ui.Context, colors theme.Palette) {
@@ -694,6 +658,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			})
 			a.Settings.TerminalFontSize = float32(size)
 			a.terminalHighlightSettings(c)
+			a.terminalOutputSetting(c)
 
 			ui.Text(c, a.T("Updates")).FontSize(13).Bold()
 			ui.Text(c, a.T("Version %s. Installed builds verify signed updates.", a.AppVersion())).FontSize(11).TextColor(c.Theme().TextMuted)
@@ -834,7 +799,6 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 		})
 		ui.SidebarSection(c, a.T("Application"), nil, func() {
 			ui.SidebarItem(c, string(SectionProxmox), iconDesktop, a.T("Proxmox VE"))
-			ui.SidebarItem(c, string(SectionPlugins), iconPlug, a.T("Plugins"))
 			ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
 		})
 	}).Label(a.T("Workspace navigation")).FillWidth().Grow(1).MinHeight(0)
@@ -1247,7 +1211,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 						m.Separator()
 						a.splitMenu(m, target)
 						a.terminalHighlightMenu(m, owner)
-						a.terminalPluginMenu(m, owner)
+						a.terminalOutputMenu(m, owner)
 						m.Separator()
 					}
 					if m.Item(a.T("Rename tab…")).ID("rename-tab").Chosen() {
@@ -1364,11 +1328,6 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 	surface.Children(func() {
 		a.sshReconnectStatus(c, session)
 		a.terminalExtensionViews(c, id, compact)
-		if a.markdownReplacesTerminal(id) {
-			// Rendered Markdown still needs a keyboard target for pane navigation.
-			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
-			return
-		}
 		term := a.terminals[id]
 		if term == nil {
 			ui.Column(c).Fill().Center().Children(func() {
@@ -1415,12 +1374,6 @@ func (a *App) connectionSessionView(c *ui.Context, tab domain.Session, width flo
 		return false
 	}
 	return true
-}
-
-func (a *App) markdownReplacesTerminal(id string) bool {
-	extra := a.terminalExtensions[id]
-	return extra != nil && extra.MarkdownAuto && extra.MarkdownOpen && extra.Markdown != nil &&
-		a.defaultPluginActive(builtin.MarkdownID)
 }
 
 func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
@@ -1601,8 +1554,6 @@ func sectionTitle(section Section) string {
 		return "Persistent sessions"
 	case SectionSettings:
 		return "Settings"
-	case SectionPlugins:
-		return "Plugins"
 	default:
 		return "Hosts"
 	}

@@ -151,7 +151,7 @@ func TestFailedSwapSaveRollsBackAndUnsplitPaneDoesNothing(t *testing.T) {
 	}
 }
 
-func TestSwapPreservesOpenFileManagerAndPluginState(t *testing.T) {
+func TestSwapPreservesOpenFileManagerAndFormattedOutput(t *testing.T) {
 	a, conn := testFileManagerApp(t, t.TempDir())
 	id, shell := a.Active, a.terminals[a.Active]
 	a.Sessions = append(a.Sessions, domain.Session{ID: "child", RootID: id, Title: "Child", Status: domain.SessionConnecting})
@@ -168,7 +168,7 @@ func TestSwapPreservesOpenFileManagerAndPluginState(t *testing.T) {
 	pressShortcut(tt, a.shortcuts()[domain.ShortcutSwapRight])
 	if a.Active != id || a.fileManagers[id] != manager || a.terminals[id] != shell ||
 		a.terminalExtensions[id] != extra || extra.MarkdownPath != "notes.md" || !tt.Focused("File manager") {
-		t.Fatal("swap discarded file-manager or plugin state, or lost its focus")
+		t.Fatal("swap discarded file-manager or formatted output state, or lost its focus")
 	}
 	tt.Advance(50 * time.Millisecond)
 	pressShortcut(tt, a.shortcuts()[domain.ShortcutFileManager])

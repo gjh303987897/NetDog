@@ -167,6 +167,7 @@ func TestFileManagerNativePreviewSelectionAndShellIsolation(t *testing.T) {
 	}
 	writeFilePreviewImage(t, filepath.Join(dir, "b.png"))
 	a, conn := testFileManagerApp(t, dir)
+	a.Settings.TerminalOutputDisabled = true
 	a.WindowOptions("linux")
 	id, original := a.Active, a.terminals[a.Active]
 	a.openFileManager(id)

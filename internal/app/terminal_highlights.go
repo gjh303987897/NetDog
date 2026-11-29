@@ -87,7 +87,7 @@ func (a *App) watchLocalTerminalHighlights(id string, term desktopTerminal, high
 			a.stateMu.Lock()
 			current := a.terminalHighlights[id] == highlight
 			scan := current && highlight.logsEnabled && a.Active == id && a.Section == SectionHosts &&
-				a.activeTool == "" && !a.hostEditor && !a.sftpOpen && !a.markdownReplacesTerminal(id)
+				a.activeTool == "" && !a.hostEditor && !a.sftpOpen
 			a.stateMu.Unlock()
 			if !current {
 				return
@@ -142,7 +142,7 @@ func (a *App) terminalHighlightButton(c *ui.Context, id string) {
 
 func (a *App) terminalHighlightMenu(m *ui.Menu, id string) {
 	highlight := a.terminalHighlights[id]
-	if a.Settings.TerminalEnhancementsDisabled || highlight == nil || a.markdownReplacesTerminal(id) {
+	if a.Settings.TerminalEnhancementsDisabled || highlight == nil {
 		return
 	}
 	if m.Item(a.T("Terminal hints")).ID("terminal-hints").Checked(highlight.composerOpen).

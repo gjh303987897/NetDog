@@ -1,6 +1,6 @@
 # Liquid Glass 界面风格
 
-NetDog 的 Liquid Glass 使用原生 Go + MyGo UI，应用插件仍统一执行 WASM。
+NetDog 的 Liquid Glass 使用原生 Go + MyGo UI。
 这套外观不需要 WebView、HTML、Node.js 或 npm。
 
 ## Apple 官方设计依据

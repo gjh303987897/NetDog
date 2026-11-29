@@ -1,5 +1,5 @@
 // Package monitor collects read-only system metrics locally or over an existing
-// authenticated SSH transport. It has no dependency on views or plugin runtime.
+// authenticated SSH transport. It has no dependency on views.
 package monitor
 
 import (

@@ -45,7 +45,7 @@ func migrateProfile(source, destination string) error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	for _, name := range []string{"native", "plugins", "known_hosts"} {
+	for _, name := range []string{"native", "known_hosts"} {
 		err := fs.WalkDir(root.FS(), name, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				if path == name && errors.Is(err, os.ErrNotExist) {
@@ -55,7 +55,7 @@ func migrateProfile(source, destination string) error {
 			}
 			target := filepath.Join(stage, filepath.FromSlash(path))
 			if entry.IsDir() {
-				if strings.HasPrefix(entry.Name(), ".") && entry.Name() != ".state" {
+				if strings.HasPrefix(entry.Name(), ".") {
 					return fs.SkipDir
 				}
 				return os.MkdirAll(target, 0o700)

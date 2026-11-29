@@ -1,6 +1,6 @@
 # 原生系统监控
 
-系统监控是 NetDog 内置的 Go + MyGo 功能，不通过插件或 WASM 实现。
+系统监控是 NetDog 内置的 Go + MyGo 功能。
 无需向目标机器安装 NetDog agent，不会往终端输入采集命令。
 
 ## 打开与关闭
