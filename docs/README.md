@@ -35,7 +35,7 @@ as WASM. See the [plugin architecture requirements](features/wasm-plugins.md#架
 - [Plugin source layout](../plugins/README.md)
 - [插件迁移：仅支持 WASM](features/plugins.md)
 - [Local CLI and MCP stdio bridge](features/cli.md)
-- [Local cross-compilation, AppImage and Flatpak](features/local-cross-build.md)
+- [Local cross-compilation and manual GitHub Actions desktop builds](features/local-cross-build.md)
 - [Release signing and updates](features/release-signing.md)
 
 Run from the repository root:
@@ -58,7 +58,8 @@ go build -p=1 -tags mygo_nowebview -o netdog-native .
 `gofmt -l .` must produce no output. Packaging uses
 `go run -p=1 ./cmd/netdog-maint package` with the pinned MyGo CLI installed, or
 `go run -p=1 ./cmd/netdog-build` for local cross-platform distribution packages.
-GitHub Actions workflows have been removed; run checks locally.
+Run checks locally. Use **Build Desktop Packages** for manual GitHub Actions
+builds of the desktop distribution packages.
 
 ## Assets and historical records
 

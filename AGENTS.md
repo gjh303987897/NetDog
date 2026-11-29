@@ -162,8 +162,9 @@ go build -p=1 -tags mygo_nowebview -o netdog-native .
 - Run broad tests and cross builds one command at a time. On machines with a
   RAM-backed temporary directory, set `TMPDIR` and `GOTMPDIR` to a directory on
   disk before invoking Go. Local packaging commands apply their own limits.
-- GitHub Actions workflows have been removed. Do not assume automated checks or
-  releases exist; run local checks and report the actual validation performed.
+- The **Build Desktop Packages** workflow runs only when manually dispatched.
+  Run development checks locally and report the validation performed. See
+  `docs/features/local-cross-build.md` for workflow and artifact instructions.
 
 ## Current documentation
 

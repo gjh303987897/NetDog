@@ -63,8 +63,8 @@ Node.js、npm 和前端构建不属于当前工具链。
   的 GTK 和托盘 Ayatana 依赖，不再要求 WebKitGTK。
 - 已删除失效的 ET 二进制工作流及旧 Electron 产物命名、Nix、Homebrew
   辅助脚本。Mosh/ET 使用用户安装的系统客户端，不提供旧版下载器。
-- GitHub Actions 工作流已全部移除。格式、原生约束、测试、竞态、vet、
-  无 WebView 构建和打包均在本地执行；不宣称存在自动 CI 或发布。
+- [Build Desktop Packages](local-cross-build.md#在-github-actions-手动构建)
+  可手动构建桌面包。格式、原生约束、测试、竞态、vet 和无 WebView 构建检查在本地执行。
 - `internal/maintenance` 保留 Issue 格式和垃圾评论事件的纯 Go 校验命令，
   但当前没有自动执行并关闭 Issue 的工作流；命令本身不访问 GitHub API。
 

@@ -82,7 +82,7 @@ MyGo のオプションも指定できます。
 go run ./cmd/netdog-maint package -platform linux/amd64 -o /tmp/netdog-dist
 ```
 
-GitHub Actions ワークフローは削除され、検証とパッケージ作成はローカルで実行します。
+GitHub Actions から[デスクトップ向けのビルドを手動で実行](docs/features/local-cross-build.md#在-github-actions-手动构建)することもできます。
 `mygo-update.key` はコミットせず、リリース環境で `MYGO_UPDATER_PRIVATE_KEY` を設定してください。
 署名とリリース検証は [release-signing.md](docs/features/release-signing.md)を参照してください。
 

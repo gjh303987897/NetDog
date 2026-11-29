@@ -1,0 +1,100 @@
+name: Build Desktop Packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOMAXPROCS: "1"
+  NETDOG_BUILD_JOBS: "1"
+  NETDOG_BUILD_TIMEOUT: 30m
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows and Linux
+            runner: ubuntu-24.04
+            targets: windows/amd64,windows/arm64,linux/amd64,linux/arm64
+            bundle: windows-linux
+            package-count: 6
+          - name: macOS
+            runner: macos-26
+            targets: darwin/amd64,darwin/arm64
+            bundle: macos
+            package-count: 2
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Set up Linux packaging tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak squashfs-tools desktop-file-utils file curl
+          appimagetool="$RUNNER_TEMP/appimagetool"
+          curl --fail --location --retry 3 \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage \
+            --output "$appimagetool"
+          printf '%s  %s\n' \
+            ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 \
+            "$appimagetool" | sha256sum --check
+          chmod +x "$appimagetool"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Build desktop packages
+        shell: bash
+        env:
+          NETDOG_TARGETS: ${{ matrix.targets }}
+        run: go run -p=1 ./cmd/netdog-build -targets "$NETDOG_TARGETS" -out dist/ci
+
+      - name: Verify packages
+        id: verify
+        shell: bash
+        env:
+          EXPECTED_PACKAGES: ${{ matrix.package-count }}
+        run: |
+          shopt -s nullglob
+          manifests=(dist/ci/*/SHA256SUMS)
+          if [[ ${#manifests[@]} -ne 1 ]]; then
+            echo "::error::Expected one build output directory with SHA256SUMS"
+            exit 1
+          fi
+          artifact_dir=${manifests[0]%/SHA256SUMS}
+          (
+            cd "$artifact_dir"
+            packages=(netdog-*.zip netdog-*.AppImage netdog-*.flatpak netdog-*.tar.gz)
+            if [[ ${#packages[@]} -ne "$EXPECTED_PACKAGES" || $(wc -l < SHA256SUMS) -ne "$EXPECTED_PACKAGES" ]]; then
+              echo "::error::Expected $EXPECTED_PACKAGES packages and matching checksum entries"
+              exit 1
+            fi
+            test -s manifest.json
+            shasum -a 256 --strict -c SHA256SUMS
+          )
+          printf 'directory=%s\n' "$artifact_dir" >> "$GITHUB_OUTPUT"
+
+      - name: Upload desktop packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: netdog-${{ matrix.bundle }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ steps.verify.outputs.directory }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -51,7 +51,8 @@ The packaging command enforces `mygo_nowebview`; `mygo.json` sets
 
 For Windows/macOS archives and Linux AppImage/Flatpak, run
 `go run -p=1 ./cmd/netdog-build`; see [local cross-builds](docs/features/local-cross-build.md).
-GitHub Actions workflows have been removed; checks and packaging run locally.
+Run development checks locally. The **Build Desktop Packages** GitHub Actions
+workflow can also build desktop packages on demand.
 
 ## Plugin Requirements
 

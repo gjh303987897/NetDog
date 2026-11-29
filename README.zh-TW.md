@@ -80,7 +80,7 @@ go run ./cmd/netdog-maint package
 go run ./cmd/netdog-maint package -platform linux/amd64 -o /tmp/netdog-dist
 ```
 
-GitHub Actions 工作流程已移除，檢查與打包在本機執行。
+也可透過 GitHub Actions [手動觸發桌面打包](docs/features/local-cross-build.md#在-github-actions-手动构建)。
 更新私鑰 `mygo-update.key` 不可入庫，發行環境使用 `MYGO_UPDATER_PRIVATE_KEY`。
 平台簽章與發行檢查見 [release-signing.md](docs/features/release-signing.md)。
 

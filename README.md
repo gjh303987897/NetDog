@@ -132,8 +132,9 @@ go run ./cmd/netdog-build
 ```
 
 Artifacts and SHA-256 checksums are written to `dist/cross/<version>/`.
-See the [local cross-build guide](docs/features/local-cross-build.md) for
-packaging tools, target selection and platform limitations.
+The **Build Desktop Packages** GitHub Actions workflow also builds these desktop
+packages on demand. See the [cross-build guide](docs/features/local-cross-build.md)
+for local build tools, target selection and workflow downloads.
 
 ## Test
 

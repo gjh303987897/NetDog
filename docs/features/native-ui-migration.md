@@ -71,7 +71,8 @@ go run ./cmd/netdog-maint package
 enforces `mygo_nowebview`; `mygo.json` also sets `linux.webview`
 to false so Linux installers do not require WebKitGTK.
 
-GitHub Actions workflows have been removed; run checks locally.
+Run checks locally. The **Build Desktop Packages** workflow is available for
+[manual desktop builds](local-cross-build.md#在-github-actions-手动构建).
 See the [documentation index](../README.md) for current guides and the boundary
 between current implementation and historical Electron designs.
 

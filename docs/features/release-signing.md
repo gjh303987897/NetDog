@@ -31,7 +31,8 @@ NetDog 默认构建未配置自更新。启用自更新时，在 `mygo.json` 的
 请勿只改构建标签而遗漏安装包元数据。
 Linux 包同时声明 Ayatana AppIndicator 依赖，避免安装后托盘因缺少共享库而降级。
 
-GitHub Actions 构建工作流已移除。发布时在相应平台的本地环境执行：
+[GitHub Actions 手动构建](local-cross-build.md#在-github-actions-手动构建)提供便携桌面包。
+正式签名、公证及发布在相应平台的本地环境执行。
 
 ```sh
 go run ./cmd/netdog-maint set-version vX.Y.Z

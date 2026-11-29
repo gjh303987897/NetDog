@@ -1,6 +1,6 @@
-# 本地交叉编译与打包
+# 桌面交叉编译与打包
 
-入口由 Go 实现，不需要 Node.js、npm 或 GitHub Actions：
+可直接在本地运行 Go 打包命令：
 
 ```sh
 go run -p=1 ./cmd/netdog-build
@@ -29,6 +29,24 @@ Windows ZIP 包含 GUI 可执行文件和 `ghostty-vt.dll`；macOS 压缩包包�
 cd dist/cross/0.0.0
 sha256sum -c SHA256SUMS
 ```
+
+## 在 GitHub Actions 手动构建
+
+工作流进入默认分支后，有仓库写权限的用户可以在 GitHub 选择
+**Actions → Build Desktop Packages → Run workflow**，选定分支后点击按钮启动。
+推送代码不会触发构建。
+
+在该次运行的 **Artifacts** 下载并分别解压两个归档。文件名包含构建所用的提交哈希，
+产物保留 14 天。每组各自上传，另一个任务失败时仍可下载已经成功上传的产物。
+
+| 归档前缀 | 内容 |
+| --- | --- |
+| `netdog-windows-linux-` | x86_64 与 ARM64 的 Windows 便携 ZIP、Linux AppImage 与 Flatpak，共 6 个包 |
+| `netdog-macos-` | Intel 与 Apple Silicon 的 `.tar.gz`，各含一个 `NetDog.app` |
+
+每组都包含 `manifest.json` 和 `SHA256SUMS`。在各自的解压目录中执行
+`shasum -a 256 -c SHA256SUMS` 校验。GitHub 的归档解压后，先用
+`chmod +x` 恢复 AppImage 的执行权限，再运行应用。参见下方的运行示例。
 
 ## 构建环境
 
