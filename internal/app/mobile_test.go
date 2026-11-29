@@ -23,6 +23,9 @@ func TestMobileSSHWorkspace(t *testing.T) {
 	a.MobileWindowOptions("android")
 	a.Settings.Language = domain.LanguageEnglish
 	tt := ui.NewTester(a.View, 360, 760)
+	if err := tt.Click("Hosts"); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText("Edge Gateway") || tt.HasText("Local Terminal") {
 		t.Fatal("mobile host list should show SSH targets only")
 	}
@@ -73,6 +76,9 @@ func TestMobileTerminalThroughJumpHost(t *testing.T) {
 	a.Hosts = []domain.Host{jump.Host, target}
 	defer a.CloseAll()
 	tt := ui.NewTester(a.View, 360, 760)
+	if err := tt.Click("Hosts"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click(target.Label); err != nil {
 		t.Fatal(err)
 	}
@@ -227,8 +233,11 @@ func TestAppleMobileGlassNavigation(t *testing.T) {
 	tt := ui.NewTester(a.View, 390, 844)
 	tt.SetInsets(59, 0, 34, 0)
 	phoneNav, ok := tt.Find("Sessions")
-	if !ok || phoneNav.Y < 730 || phoneNav.Y+phoneNav.H > 810 || navigation.configured == 0 || addHost.configured == 0 {
-		t.Fatalf("expected glass for the host action and safe area navigation on iPhone, nav %+v", phoneNav)
+	if !ok || phoneNav.Y < 730 || phoneNav.Y+phoneNav.H > 810 || navigation.configured == 0 || !tt.HasText("Saved VNC connections") {
+		t.Fatalf("expected glass navigation and Services on iPhone startup, nav %+v", phoneNav)
+	}
+	if err := tt.Click("Hosts"); err != nil || addHost.configured == 0 {
+		t.Fatalf("glass navigation did not open Hosts: %v", err)
 	}
 	if err := tt.Click("Add host"); err != nil || !a.hostEditor {
 		t.Fatalf("glass backdrop intercepted Add host: %v", err)

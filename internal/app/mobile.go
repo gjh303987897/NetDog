@@ -17,10 +17,33 @@ import (
 type mobilePage uint8
 
 const (
-	mobileHosts mobilePage = iota
+	mobileServices mobilePage = iota
+	mobileHosts
 	mobileSessions
 	mobileSettings
 )
+
+type mobileDestination struct {
+	page  mobilePage
+	title string
+	icon  *ui.SVG
+}
+
+func mobileDestinations(wide bool) []mobileDestination {
+	destinations := []mobileDestination{{mobileServices, "Services", iconPlug}}
+	if !wide {
+		destinations = append(destinations, mobileDestination{mobileHosts, "Hosts", iconHosts})
+	}
+	return append(destinations, mobileDestination{mobileSessions, "Sessions", iconTerminal},
+		mobileDestination{mobileSettings, "Settings", iconSettings})
+}
+
+func (a *App) mobileDetailPage(wide bool) mobilePage {
+	if wide && a.mobile.page == mobileHosts {
+		return mobileSessions
+	}
+	return a.mobile.page
+}
 
 type mobileWorkspace struct {
 	apple        bool
@@ -43,6 +66,7 @@ type mobileTerminal struct {
 }
 
 func (a *App) MobileWindowOptions(platform string) mygo.WindowOptions {
+	a.Section = SectionServices
 	a.mobile = &mobileWorkspace{
 		apple:     platform == "ios",
 		terminals: make(map[string]*mobileTerminal),
@@ -151,7 +175,7 @@ func (a *App) mobileView(c *ui.Context) {
 			body.Children(func() {
 				if wide {
 					ui.Column(c.Key("sidebar")).Width(264).Shrink(0).FillHeight().Background(colors.Sidebar).Children(func() {
-						a.mobileHostsView(c, true, colors, colors.Sidebar)
+						a.mobileHostsView(c, true, colors.Sidebar)
 						if !a.mobileGlassEnabled() {
 							a.mobileNavigation(c, true)
 						}
@@ -159,14 +183,13 @@ func (a *App) mobileView(c *ui.Context) {
 					ui.Box(c.Key("sidebar-divider")).Width(1).Shrink(0).FillHeight().Background(c.Theme().Border)
 				}
 				ui.Column(c.Key("detail")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).FillHeight().Children(func() {
-					page := a.mobile.page
-					if wide && page == mobileHosts {
-						page = mobileSessions
-					}
+					page := a.mobileDetailPage(wide)
 					ui.Box(c.Key(page)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
 						switch page {
+						case mobileServices:
+							a.servicesPage(c, colors)
 						case mobileHosts:
-							a.mobileHostsView(c, false, colors, appTheme.Background)
+							a.mobileHostsView(c, false, appTheme.Background)
 						case mobileSessions:
 							a.mobileSessionsView(c, colors, wide)
 						case mobileSettings:
@@ -190,17 +213,13 @@ func (a *App) mobileView(c *ui.Context) {
 func (a *App) mobileNavigation(c *ui.Context, wide bool) {
 	ui.Divider(c)
 	ui.Row(c).Padding(6, 12).Gap(8).Children(func() {
-		for i, title := range []string{"Hosts", "Sessions", "Settings"} {
-			page := mobilePage(i)
-			if wide && page == mobileHosts {
-				continue
-			}
-			button := ui.Button(c.Key(page), a.T(title)).Grow(1).MinWidth(0).Height(44)
-			if page == a.mobile.page || wide && a.mobile.page == mobileHosts && page == mobileSessions {
+		for _, dest := range mobileDestinations(wide) {
+			button := ui.Button(c.Key(dest.page), a.T(dest.title)).Grow(1).MinWidth(0).Height(44)
+			if dest.page == a.mobileDetailPage(wide) {
 				button.Background(c.Theme().Surface)
 			}
 			if button.Clicked() {
-				a.showMobilePage(page)
+				a.showMobilePage(dest.page)
 			}
 		}
 	})
@@ -211,7 +230,10 @@ func (a *App) showMobilePage(page mobilePage) {
 	if page != mobileSessions {
 		a.monitorOpen = false
 	}
-	if page != mobileSettings {
+	switch page {
+	case mobileServices:
+		a.Section = SectionServices
+	case mobileHosts, mobileSessions:
 		a.Section = SectionHosts
 	}
 	if page == mobileSessions {
@@ -219,32 +241,15 @@ func (a *App) showMobilePage(page mobilePage) {
 	}
 }
 
-func (a *App) mobileHostsView(c *ui.Context, wide bool, colors theme.Palette, background ui.Color) {
+func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 	ui.Column(c).Grow(1).Basis(0).FillWidth().MinHeight(0).Padding(12).Gap(10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			workspaceBrandIcon(c)
-			ui.Text(c, brand.Name).FontSize(24).Bold().Grow(1)
+			ui.Text(c, a.T("Known Hosts")).FontSize(24).Bold().Grow(1)
 			a.mobileAddHost(c, background)
 		})
 		if wide && a.mobileGlassEnabled() {
 			a.mobileGlassNavigation(c, true, background)
 		}
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			if ui.Button(c, a.T("Databases (Beta)")).Height(44).Grow(1).MinWidth(0).Clicked() {
-				a.Section = SectionDatabase
-			}
-			if ui.Button(c, a.T("Proxmox VE")).Height(44).Grow(1).MinWidth(0).Clicked() {
-				a.Section = SectionProxmox
-			}
-		})
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			if ui.Button(c, a.T("Persistent sessions")).Height(44).Grow(1).MinWidth(0).Clicked() {
-				a.Section = SectionPersistentSSH
-			}
-			if ui.Button(c, a.T("VNC")).Height(44).Grow(1).MinWidth(0).Clicked() {
-				a.Section = SectionVNC
-			}
-		})
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
 		a.sshConfigImportButton(c, true)
 		if !a.notice.Empty() {
@@ -263,7 +268,6 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, colors theme.Palette, ba
 				if count == 0 {
 					ui.Text(c, a.T("No hosts found")).TextColor(c.Theme().TextMuted)
 				}
-				a.savedConnectionGroups(c, colors)
 			})
 		})
 	})
@@ -323,7 +327,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 			ui.Column(c).Fill().Center().Gap(12).Children(func() {
 				ui.Text(c, a.T("No active sessions")).TextColor(c.Theme().TextMuted)
 				if !wide && ui.Button(c, a.T("Hosts")).Height(44).Clicked() {
-					a.mobile.page = mobileHosts
+					a.showMobilePage(mobileHosts)
 				}
 			})
 			return

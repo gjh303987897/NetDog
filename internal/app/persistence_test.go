@@ -21,7 +21,7 @@ func TestAttachStoreRestoresAndSaves(t *testing.T) {
 	if err := app.AttachStore(s); err != nil {
 		t.Fatal(err)
 	}
-	if app.Section != SectionSettings || app.Selected != "build-1" {
+	if app.Section != SectionServices || app.Selected != "build-1" {
 		t.Fatalf("section=%q selected=%q", app.Section, app.Selected)
 	}
 	app.Section = SectionHosts
@@ -37,7 +37,7 @@ func TestAttachStoreRestoresAndSaves(t *testing.T) {
 	}
 }
 
-func TestAttachStoreRestoresHostsFromLegacyStoragePage(t *testing.T) {
+func TestAttachStoreOpensServicesFromLegacyStoragePage(t *testing.T) {
 	s, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -51,15 +51,15 @@ func TestAttachStoreRestoresHostsFromLegacyStoragePage(t *testing.T) {
 	if err := app.AttachStore(s); err != nil {
 		t.Fatal(err)
 	}
-	if app.Section != SectionHosts {
-		t.Fatalf("restored section = %q, want %q", app.Section, SectionHosts)
+	if app.Section != SectionServices {
+		t.Fatalf("startup section = %q, want %q", app.Section, SectionServices)
 	}
 	state, _, err := s.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Section != string(SectionHosts) {
-		t.Fatalf("persisted section = %q, want %q", state.Section, SectionHosts)
+	if state.Section != string(SectionServices) {
+		t.Fatalf("persisted section = %q, want %q", state.Section, SectionServices)
 	}
 }
 

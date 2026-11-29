@@ -152,14 +152,16 @@ func TestTerminalSidebarExpandsSavedHosts(t *testing.T) {
 func TestSavedHostsOnHomePageScrollAndEdit(t *testing.T) {
 	a := newTestApp()
 	a.Settings.Language = domain.LanguageChinese
+	a.Section = SectionKnownHosts
 	for i := range 20 {
 		label := fmt.Sprintf("Host %02d", i)
 		a.Hosts = append(a.Hosts, domain.Host{ID: label, Label: label, Hostname: "test.example", Protocol: domain.ProtocolSSH})
 	}
 	tt := ui.NewTester(a.View, 860, 560)
 	list, ok := tt.Find(a.T("Saved host list"))
-	if !ok || list.X < sidebarWidth || !tt.HasText(a.T("Trusted host key fingerprints.")) {
-		t.Fatalf("the saved host list is missing from the desktop home page: %+v", list)
+	if !ok || list.X < sidebarWidth || list.W < 500 || !tt.HasText(a.T("Known Hosts")) ||
+		tt.HasText(a.T("Saved hosts")) || tt.HasText(a.T("No known hosts")) || tt.HasText("ssh-ed25519") {
+		t.Fatalf("the Hosts page did not show a full-width saved host list with one heading: %+v", list)
 	}
 	last := a.Hosts[len(a.Hosts)-1]
 	tt.Wheel(list.X+list.W/2, list.Y+list.H/2, 0, 10000)
@@ -414,8 +416,8 @@ func TestSidebarPreferencePersistsAndCanRestoreAfterRelaunch(t *testing.T) {
 	if err := restarted.AttachStore(s); err != nil {
 		t.Fatal(err)
 	}
-	if !restarted.Settings.SidebarHidden || restarted.Section != SectionSettings {
-		t.Fatal("relaunch lost navigation visibility or current page")
+	if !restarted.Settings.SidebarHidden || restarted.Section != SectionServices {
+		t.Fatal("relaunch lost navigation visibility or did not open Services")
 	}
 	tt := ui.NewTester(restarted.View, 1000, 680)
 	if err := tt.Click("Show sidebar"); err != nil {

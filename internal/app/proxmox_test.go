@@ -86,7 +86,7 @@ func TestProxmoxWorkspace(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			click("Proxmox VE")
+			click("Manage Proxmox VE")
 			click("Connect")
 			var session *proxmoxSession
 			waitSSHState(t, a, func() bool {

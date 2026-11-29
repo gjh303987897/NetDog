@@ -39,6 +39,7 @@ func main() {
 	}
 
 	state := app.New()
+	state.Section = app.SectionServices
 	mygo.App.WhenReady(func() {
 		// Read appearance before creating the native window. AttachStore stays
 		// below window creation because it also starts restored sessions.

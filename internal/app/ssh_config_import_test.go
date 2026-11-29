@@ -52,9 +52,12 @@ Host skip-this
 				a.MobileWindowOptions(platform)
 			}
 			tt := ui.NewTester(a.View, width, height)
+			if err := tt.Click("Hosts"); err != nil {
+				t.Fatal(err)
+			}
 			if platform == "linux" {
 				if button, ok := tt.Find("Import SSH config"); !ok || button.X <= sidebarWidth {
-					t.Fatal("import button is missing from the desktop home page")
+					t.Fatal("import button is missing from the desktop Hosts page")
 				}
 			}
 			if err := tt.Click("Import SSH config"); err != nil {

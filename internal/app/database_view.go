@@ -19,7 +19,7 @@ func (a *App) databaseView(c *ui.Context, mobile bool) {
 	ui.Column(c.Key("database-workspace")).Fill().MinWidth(0).MinHeight(0).Children(func() {
 		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			if mobile && workspace.draft == nil && ui.Button(c, a.T("Back")).Height(44).Clicked() {
-				a.showMobilePage(mobileHosts)
+				a.showMobilePage(mobileServices)
 			}
 			ui.Text(c, a.T("Databases (Beta)")).Bold().FontSize(20).SingleLine().Grow(1).MinWidth(0)
 		})

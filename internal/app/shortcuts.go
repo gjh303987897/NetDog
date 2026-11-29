@@ -134,6 +134,8 @@ func (a *App) windowShortcuts(c *ui.Context) {
 				return
 			}
 		}
+	}
+	if (a.Section == SectionHosts && !a.hostEditor && !a.sftpOpen) || a.Section == SectionServices || a.Section == SectionKnownHosts {
 		if mods, key := shortcutKey(bindings[domain.ShortcutNewTerminal]); key != ui.KeyUnknown &&
 			c.Shortcut(mods, key) && !c.ShortcutRepeated() {
 			a.OpenLocalTerminal()

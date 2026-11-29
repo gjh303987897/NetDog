@@ -65,37 +65,35 @@ func mobileGlassRGB(color ui.Color) int {
 
 func (a *App) mobileGlassNavigation(c *ui.Context, wide bool, background ui.Color) {
 	t := c.Theme()
-	selected := a.mobile.page
-	if wide && selected == mobileHosts {
-		selected = mobileSessions
+	selected := a.mobileDetailPage(wide)
+	destinations := mobileDestinations(wide)
+	var selectedIndex float32
+	for i, dest := range destinations {
+		if dest.page == selected {
+			selectedIndex = float32(i)
+			break
+		}
 	}
 	ui.Column(c.Key("mobile-glass-nav")).FillWidth().AlignItems(ui.Center).Padding(6, 12).Shrink(0).Children(func() {
 		ui.Box(c).FillWidth().MaxWidth(440).Children(func() {
 			a.mobile.glass.navigation.draw(c, background, -1)
 			tabs := ui.Row(c).FillWidth().Role(ui.RoleTabList)
-			count, index := float32(3), float32(selected)
-			if wide {
-				count, index = 2, index-1
-			}
-			position := tabs.Animate("selected-page", index, 180*time.Millisecond)
+			position := tabs.Animate("selected-page", selectedIndex, 180*time.Millisecond)
 			selection := t.Text.Alpha(0.09)
 			if c.Preferences().HighContrast {
 				selection = t.Text.Alpha(0.20)
 			}
 			tabs.Draw(func(p *ui.Painter, r ui.Rect) {
-				width := r.W / count
+				width := r.W / float32(len(destinations))
 				if width > 12 && r.H > 12 {
 					pill := ui.Rect{X: r.X + width*position + 6, Y: r.Y + 6, W: width - 12, H: r.H - 12}
 					p.Fill(pill, selection, pill.H/2)
 				}
 			})
 			tabs.Children(func() {
-				for page, title := range []string{"Hosts", "Sessions", "Settings"} {
-					page := mobilePage(page)
-					if wide && page == mobileHosts {
-						continue
-					}
-					label := a.T(title)
+				for _, dest := range destinations {
+					page := dest.page
+					label := a.T(dest.title)
 					button := ui.ButtonBase(c.Key(page)).Role(ui.RoleTab).Label(label).AccessSelected(page == selected).
 						Grow(1).Basis(0).MinWidth(0).MinHeight(54).Padding(7, 4).Radius(26)
 					button.Children(func() {
@@ -104,8 +102,7 @@ func (a *App) mobileGlassNavigation(c *ui.Context, wide bool, background ui.Colo
 							color = t.Text
 						}
 						ui.Column(c).AlignItems(ui.Center).MinWidth(0).Gap(2).Children(func() {
-							icon := [...]*ui.SVG{iconHosts, iconTerminal, iconSettings}[page]
-							ui.Icon(c, icon).FontSize(17).TextColor(color).Role(ui.RoleNone)
+							ui.Icon(c, dest.icon).FontSize(17).TextColor(color).Role(ui.RoleNone)
 							text := ui.Text(c, label).FontSize(max(11, t.FontSize-1)).TextColor(color).SingleLine().Role(ui.RoleNone)
 							if page == selected {
 								text.Bold()

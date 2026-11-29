@@ -158,6 +158,8 @@ func (a *App) paneLimitFeedback(c *ui.Context, rootID string) {
 
 func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 	switch a.Section {
+	case SectionServices:
+		a.servicesPage(c, colors)
 	case SectionDatabase:
 		a.databaseView(c, false)
 	case SectionProxmox:
@@ -190,7 +192,9 @@ func (a *App) pageHeader(c *ui.Context, title, subtitle, actionLabel string, onA
 	ui.Row(c).Padding(14, 18).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).Children(func() {
 			ui.Text(c, a.T(title)).FontSize(22).Bold()
-			ui.Text(c, a.T(subtitle)).FontSize(12).TextColor(c.Theme().TextMuted)
+			if subtitle != "" {
+				ui.Text(c, a.T(subtitle)).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
 		})
 		for _, draw := range secondary {
 			draw()
@@ -343,39 +347,19 @@ func (a *App) snippetsPage(c *ui.Context, colors theme.Palette) {
 
 func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		a.pageHeader(c, "Known Hosts", "Trusted host key fingerprints.", "New host", a.BeginNewHost,
-			func() {
-				if ui.Button(c, a.T("New Local Terminal")).Clicked() {
-					a.OpenLocalTerminal()
-				}
-			}, func() { a.sshConfigImportButton(c, false) })
-		ui.Row(c).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			ui.Scroll(c.Key("known-host-list")).Grow(1).Basis(0).MinWidth(0).Padding(16).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
-					if len(a.Known) == 0 {
-						ui.Text(c, a.T("No known hosts")).Padding(8).TextColor(c.Theme().TextMuted)
-					}
-					for _, known := range a.Known {
-						if known.Matches(a.Query) {
-							a.vaultRow(c, known.Address(), known.KeyType, a.T("Delete %s", known.Address()), func() { a.DeleteKnownHost(known.ID) })
-						}
-					}
-				})
-			})
-			ui.Divider(c).Background(c.Theme().Border)
-			ui.Column(c.Key("home-saved-hosts")).Grow(1).Basis(0).MinWidth(0).Children(func() {
-				hosts := a.visibleHosts(false)
-				a.savedHostsHeading(c, len(hosts), false)
-				ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).
-					FillWidth().Padding(0, 12, 8, 12).Children(func() {
-					ui.Column(c).FillWidth().Gap(8).Children(func() {
-						ui.Column(c).FillWidth().Gap(5).Children(func() { a.savedHostRows(c, colors, hosts) })
-						a.savedConnectionGroups(c, colors)
-					})
-				})
-			})
+		a.pageHeader(c, "Known Hosts", "", "New host", a.BeginNewHost,
+			func() { a.localTerminalButton(c) }, func() { a.sshConfigImportButton(c, false) })
+		ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).
+			FillWidth().Padding(12).Children(func() {
+			ui.Column(c).FillWidth().Gap(5).Children(func() { a.savedHostRows(c, colors, a.visibleHosts(false)) })
 		})
 	})
+}
+
+func (a *App) localTerminalButton(c *ui.Context) {
+	if ui.Button(c, a.T("New Local Terminal")).Clicked() {
+		a.OpenLocalTerminal()
+	}
 }
 
 func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
@@ -389,7 +373,7 @@ func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
 		} else {
 			ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 				if ui.Button(c, a.T("Back")).Height(44).Clicked() {
-					a.showMobilePage(mobileHosts)
+					a.showMobilePage(mobileServices)
 					return
 				}
 				ui.Text(c, a.T("VNC")).FontSize(22).Bold().Grow(1)
@@ -779,9 +763,13 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 	ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).
 		Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).Grow(1).OnChange(func() {
-			a.Selected = ""
-		})
+		if a.Section == SectionServices {
+			a.serviceSearch(c)
+		} else {
+			ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).Grow(1).OnChange(func() {
+				a.Selected = ""
+			})
+		}
 		if inTerminal && !hostsOnly {
 			label := a.T("Show saved hosts only")
 			if ui.ButtonBase(c.Key("show-saved-hosts")).Label(label).Tooltip(label).Size(30, 30).Radius(6).
@@ -834,6 +822,7 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 	var hostButton ui.Rect
 	navigation := ui.Sidebar(c.Key("sidebar-navigation"), &selected, func() {
 		ui.SidebarSection(c, a.T("Vault"), nil, func() {
+			ui.SidebarItem(c, string(SectionServices), iconPlug, a.T("Services"))
 			label := a.T("Hosts")
 			hostButton = ui.SidebarItem(c, string(SectionKnownHosts), iconHosts, label).Label(label).Bounds()
 			ui.SidebarItem(c, string(SectionVNC), iconDesktop, a.T("VNC"))
@@ -1592,6 +1581,8 @@ func formatBytes(size int64) string {
 
 func sectionTitle(section Section) string {
 	switch section {
+	case SectionServices:
+		return "Services"
 	case SectionKeychain:
 		return "Keychain"
 	case SectionSnippets:
@@ -1614,14 +1605,5 @@ func sectionTitle(section Section) string {
 		return "Plugins"
 	default:
 		return "Hosts"
-	}
-}
-
-func parseSection(value string) Section {
-	switch Section(value) {
-	case SectionHosts, SectionKeychain, SectionSnippets, SectionPorts, SectionKnownHosts, SectionVNC, SectionSettings, SectionDatabase, SectionProxmox, SectionPersistentSSH:
-		return Section(value)
-	default:
-		return SectionHosts
 	}
 }

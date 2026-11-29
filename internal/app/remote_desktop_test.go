@@ -67,10 +67,9 @@ func TestVNCListSavesAndUsesPasswordAfterRelaunch(t *testing.T) {
 	if err := restarted.AttachStore(vault); err != nil {
 		t.Fatal(err)
 	}
-	restarted.Section = SectionHosts
 	tt = ui.NewTester(restarted.View, 860, 560)
 	if !tt.HasText("Saved VNC connections") {
-		t.Fatal("the saved VNC connection has no group in the Hosts overview")
+		t.Fatal("the saved VNC connection has no group in Services")
 	}
 	if err := tt.Click("Saved screen"); err != nil {
 		t.Fatal(err)
@@ -83,7 +82,7 @@ func TestVNCListSavesAndUsesPasswordAfterRelaunch(t *testing.T) {
 	}
 }
 
-func TestNativeDesktopOpensFromMobileHostsThroughSSH(t *testing.T) {
+func TestNativeDesktopOpensFromMobileServicesThroughSSH(t *testing.T) {
 	served, input := startDesktopTestServer(t, nil)
 	host := domain.NormalizeHost(domain.Host{ID: "viewer", Label: "Lab screen", Hostname: "desktop.internal", Protocol: domain.ProtocolVNC})
 	jump := sshtest.Start(t, "jump", map[string]string{host.Address(): served})
@@ -107,7 +106,7 @@ func TestNativeDesktopOpensFromMobileHostsThroughSSH(t *testing.T) {
 		}
 	}
 	if !tt.HasText("Saved VNC connections") {
-		t.Fatal("the saved VNC connection has no group in the mobile Hosts overview")
+		t.Fatal("the saved VNC connection has no group in mobile Services")
 	}
 	click("Lab screen")
 	waitSSHState(t, a, func() bool {

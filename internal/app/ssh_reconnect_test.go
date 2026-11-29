@@ -317,6 +317,9 @@ func TestSSHPersistentSessionFallsBackOnFinalTarget(t *testing.T) {
 	host.Hostname, host.Port, host.JumpHostID = "target.internal", 22, jump.Host.ID
 	a.Hosts = []domain.Host{jump.Host, host}
 	tester := ui.NewTester(a.View, 420, 780)
+	if err := tester.Click("Hosts"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tester.Click(host.Label); err != nil {
 		t.Fatal(err)
 	}

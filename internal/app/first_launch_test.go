@@ -51,9 +51,22 @@ func TestFirstLaunchStartsAndStaysEmpty(t *testing.T) {
 func TestFirstLaunchCanOpenLocalTerminalWithoutSavingHost(t *testing.T) {
 	app := New()
 	defer app.CloseAll()
+	vault, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.AttachStore(vault); err != nil {
+		t.Fatal(err)
+	}
 	tt := ui.NewTester(app.View, 1000, 680)
-	if !tt.HasText("No saved hosts") || !tt.HasText("No known hosts") {
-		t.Fatal("missing first-launch empty state")
+	for _, text := range []string{
+		"Saved VNC connections", "No VNC connections saved.",
+		"Saved Proxmox VE connections", "No Proxmox connections saved.",
+		"Saved database connections", "No database connections saved.",
+	} {
+		if !tt.HasText(text) {
+			t.Fatalf("missing first-launch service text %q", text)
+		}
 	}
 	if err := tt.Click("New Local Terminal"); err != nil {
 		t.Fatal(err)

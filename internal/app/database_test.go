@@ -164,7 +164,7 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 					time.Sleep(5 * time.Millisecond)
 				}
 			}
-			click("Databases (Beta)")
+			click("Manage databases")
 			click("Connect")
 			var session *databaseSession
 			wait(func() bool {

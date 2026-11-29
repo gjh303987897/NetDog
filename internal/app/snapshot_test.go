@@ -93,6 +93,7 @@ func TestWriteSnapshots(t *testing.T) {
 		app := newTestApp()
 		if tc.empty {
 			app = New()
+			app.Section = SectionServices
 		}
 		if tc.language != "" {
 			app.Settings.Language = tc.language

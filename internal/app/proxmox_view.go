@@ -22,7 +22,7 @@ func (a *App) proxmoxView(c *ui.Context, mobile bool) {
 		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			if mobile && workspace.draft == nil &&
 				ui.Button(c, a.T("Back")).Height(44).Clicked() {
-				a.showMobilePage(mobileHosts)
+				a.showMobilePage(mobileServices)
 			}
 			ui.Text(c, a.T("Proxmox VE")).Bold().FontSize(20).Grow(1).MinWidth(0).SingleLine()
 		})

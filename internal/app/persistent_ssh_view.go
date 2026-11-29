@@ -17,7 +17,7 @@ func (a *App) persistentSSHView(c *ui.Context, mobile bool) {
 	ui.Column(c.Key("persistent-ssh-workspace")).Fill().MinHeight(0).Children(func() {
 		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			if mobile && ui.Button(c, a.T("Back")).Height(44).Clicked() {
-				a.Section = SectionHosts
+				a.showMobilePage(a.mobile.page)
 			}
 			ui.Text(c, a.T("Persistent sessions")).Bold().FontSize(20).Grow(1).MinWidth(0)
 			if ui.Button(c, a.T("Refresh")).Height(44).

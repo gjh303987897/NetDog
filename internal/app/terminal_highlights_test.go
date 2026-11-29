@@ -57,6 +57,9 @@ func TestTerminalHintsSSH(t *testing.T) {
 			if platform == "desktop" {
 				a.OpenHost(host)
 			} else {
+				if platform == "android" {
+					click("Hosts")
+				}
 				click(host.Label)
 			}
 			id := a.Active

@@ -483,6 +483,7 @@ func TestDirectionalSplitShortcutsAndRealPaneFocus(t *testing.T) {
 
 func TestNewTerminalCustomShortcutAndRepeat(t *testing.T) {
 	a := New()
+	a.Section = SectionServices
 	a.WindowOptions("linux")
 	t.Cleanup(a.CloseAll)
 	if !a.setShortcut(domain.ShortcutNewTerminal, domain.Shortcut{Key: "Enter", Super: true}, false) {

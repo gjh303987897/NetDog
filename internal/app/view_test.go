@@ -153,7 +153,8 @@ func TestManagementNavigationWithOpenSessions(t *testing.T) {
 				{"Keychain", SectionKeychain, "SSH identities and public keys."},
 				{"Snippets", SectionSnippets, "Reusable commands for every host."},
 				{"Port Forwarding", SectionPorts, "Saved local SSH tunnels."},
-				{"Hosts", SectionKnownHosts, "Trusted host key fingerprints."},
+				{"Hosts", SectionKnownHosts, "Known Hosts"},
+				{"Services", SectionServices, "Saved VNC connections"},
 				{"Plugins", SectionPlugins, "Plugin runtime is not attached"},
 			} {
 				clickWorkspaceNavigation(t, tt, app, page.label)

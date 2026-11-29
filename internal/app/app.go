@@ -32,6 +32,7 @@ import (
 type Section string
 
 const (
+	SectionServices      Section = "services"
 	SectionHosts         Section = "hosts"
 	SectionKeychain      Section = "keychain"
 	SectionSnippets      Section = "snippets"
@@ -55,6 +56,7 @@ type App struct {
 
 	Section              Section
 	Query                string
+	serviceQuery         string
 	Selected             string
 	Hosts                []domain.Host
 	Sessions             []domain.Session
@@ -216,9 +218,13 @@ func New() *App {
 
 // visibleHosts filters the vault by connection list and the current query.
 func (a *App) visibleHosts(vncOnly bool) []domain.Host {
+	return a.filterHosts(vncOnly, a.Query)
+}
+
+func (a *App) filterHosts(vncOnly bool, query string) []domain.Host {
 	out := make([]domain.Host, 0, len(a.Hosts))
 	for _, host := range a.Hosts {
-		if (host.Protocol == domain.ProtocolVNC) == vncOnly && host.Matches(a.Query) {
+		if (host.Protocol == domain.ProtocolVNC) == vncOnly && host.Matches(query) {
 			out = append(out, host)
 		}
 	}
@@ -703,6 +709,8 @@ func (a *App) openHostEditor(draft domain.Host) {
 	a.Section = SectionHosts
 	if draft.Protocol == domain.ProtocolVNC {
 		a.Section = SectionVNC
+	} else if a.mobile != nil {
+		a.showMobilePage(mobileHosts)
 	}
 	a.hostDraft = draft
 	a.editingHost = draft.ID
@@ -1487,8 +1495,9 @@ func (a *App) AttachStore(s *store.Store) error {
 	// startup state, which could overwrite the user's original vault.
 	a.store = s
 	a.loadTransferTasks(s)
+	// Always open the services directory. Restored sessions remain in their tabs.
+	a.Section = SectionServices
 	if found {
-		a.Section = parseSection(state.Section)
 		a.Selected = state.Selected
 		a.Hosts = state.Hosts
 		a.Settings = state.Settings

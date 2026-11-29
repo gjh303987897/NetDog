@@ -131,6 +131,9 @@ func TestSSHPersistentSessionDiscoveryOnMobile(t *testing.T) {
 	a.Settings.VerifyHostKeys = false
 	a.Hosts = []domain.Host{server.Host}
 	tester := ui.NewTester(a.View, 420, 780)
+	if err := tester.Click("Hosts"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tester.Click("Connection options for " + server.Host.Label); err != nil {
 		t.Fatal(err)
 	}
