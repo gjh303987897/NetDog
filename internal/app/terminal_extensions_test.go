@@ -491,3 +491,19 @@ func TestTerminalOutputShortcutRestoresFocusedPane(t *testing.T) {
 		t.Fatal("the same shortcut did not restore formatted output")
 	}
 }
+
+func TestTypingOverFormattedResultUsesTheLiveTerminal(t *testing.T) {
+	a, conn := testFileManagerApp(t, t.TempDir())
+	id := a.Active
+	a.extension(id).FFmpeg = ffmpegTestProgress()
+	a.requestPaneFocus(id)
+	tt := ui.NewTester(a.View, 1180, 760)
+	if !tt.HasText("FFmpeg") || !tt.Focused("Terminal") {
+		t.Fatal("formatted view did not preserve keyboard focus")
+	}
+	tt.Type("q")
+	if tt.HasText("FFmpeg") || !tt.Focused("Terminal") {
+		t.Fatal("typing did not return to the original terminal")
+	}
+	waitShortcutInput(t, conn, "q")
+}

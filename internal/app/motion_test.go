@@ -178,7 +178,7 @@ func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 				label = "Close monitor"
 			case "ffmpeg":
 				a.extension("one").FFmpeg = ffmpegTestProgress()
-				label = "Dismiss FFmpeg progress"
+				label = "Show original terminal"
 			case "markdown":
 				if err := a.PreviewMarkdownText("one", "README.md", markdownFixture); err != nil {
 					t.Fatal(err)

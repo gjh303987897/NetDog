@@ -300,8 +300,10 @@ func TestMobileFormattedOutputCanReturnToTheSameTerminal(t *testing.T) {
 			}
 			waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg != nil })
 			tt := ui.NewTester(a.View, 420, 840)
-			if !tt.HasText("FFmpeg") {
-				t.Fatal("mobile terminal did not display FFmpeg progress")
+			formatted, shown := tt.Find("Formatted terminal output")
+			original, mounted := tt.Find("SSH terminal")
+			if !tt.HasText("FFmpeg") || !shown || !mounted || formatted != original || formatted.H < 150 {
+				t.Fatalf("formatted output did not replace the mobile output area: original=%+v formatted=%+v", original, formatted)
 			}
 			keyPlatform := "android"
 			if platform == "ios" {

@@ -1089,6 +1089,7 @@
   "Working… Press q to close and cancel.": "正在处理…按 q 关闭并取消。",
   "h/l navigate · j/k move · Space select · y copy · d cut · p paste · ? help · q shell": "h/l 浏览 · j/k 移动 · 空格选择 · y 复制 · d 剪切 · p 粘贴 · ? 帮助 · q 返回",
   "Show formatted command output": "显示格式化命令输出",
+  "Formatted terminal output": "格式化命令输出",
   "Formatted terminal output is disabled.": "格式化命令输出已关闭。",
   "No changes listed.": "没有列出的改动。",
   "Staged (%d)": "已暂存 (%d)",

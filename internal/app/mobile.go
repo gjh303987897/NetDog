@@ -481,21 +481,30 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	if console {
 		label = a.T("LXC terminal")
 	}
-	surface := ui.ButtonBase(c).Grow(1).MinHeight(0).FillWidth().Padding(0).Clip().Label(label)
-	if connected && a.mobile.apple {
-		a.mobileTerminalInput(c, surface, id, term, lh)
-	}
-	if _, h, ok := surface.Dragged(); ok {
-		term.drag += h
-		step := int(term.drag / lh)
-		term.offset = max(0, min(term.history, term.offset+step))
-		term.drag -= float32(step) * lh
-	}
-	drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
-		term.history, term.offset = frame.History, frame.Offset
+	a.terminalOutputView(c, id, func(c *ui.Context) ui.Element {
+		surface := ui.ButtonBase(c).Fill().MinHeight(0).Padding(0).Clip().Label(label)
+		if connected && a.mobile.apple {
+			a.mobileTerminalInput(c, surface, id, term, lh)
+		}
+		if _, h, ok := surface.Dragged(); ok {
+			term.drag += h
+			step := int(term.drag / lh)
+			term.offset = max(0, min(term.history, term.offset+step))
+			term.drag -= float32(step) * lh
+		}
+		drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
+			term.history, term.offset = frame.History, frame.Offset
+		})
+		return surface
+	}, func() {
+		if a.mobile.apple {
+			a.pendingTerminalFocus = id
+		} else {
+			term.focusInput = true
+		}
 	})
 	if !console {
-		a.terminalExtensionViews(c, id, true)
+		a.terminalMarkdownPanel(c, id, true)
 		if extra := a.terminalExtensions[id]; extra != nil && !a.Settings.TerminalOutputDisabled {
 			if extra.rawOutput {
 				if ui.Button(c, a.T("Show formatted command output")).Clicked() {
@@ -514,6 +523,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 			}
 		}
 		a.terminalHighlightView(c, id, connected, true, func(command string) {
+			a.dismissFormattedTerminalOutput(id)
 			term.session.TypeText(command)
 			term.session.Key(mobileterm.Enter, 0)
 			term.ctrl, term.offset = false, 0
@@ -522,7 +532,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	if !connected {
 		return
 	}
-	a.mobileTerminalKeyboard(c, term)
+	a.mobileTerminalKeyboard(c, id, term)
 }
 
 func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font float32, connected bool,
@@ -586,7 +596,7 @@ func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font f
 	})
 }
 
-func (a *App) mobileTerminalKeyboard(c *ui.Context, term *mobileTerminal) {
+func (a *App) mobileTerminalKeyboard(c *ui.Context, id string, term *mobileTerminal) {
 	ui.Row(c).Padding(4, 8).Gap(4).Children(func() {
 		if ui.Button(c, "Ctrl").KeepFocus().Height(42).Clicked() {
 			term.ctrl = !term.ctrl
@@ -596,6 +606,7 @@ func (a *App) mobileTerminalKeyboard(c *ui.Context, term *mobileTerminal) {
 			code  rune
 		}{{"Esc", mobileterm.Escape}, {"Tab", mobileterm.Tab}, {"←", mobileterm.Left}, {"↑", mobileterm.Up}, {"↓", mobileterm.Down}, {"→", mobileterm.Right}} {
 			if ui.Button(c.Key(key.code), key.label).KeepFocus().MinWidth(30).PaddingX(6).Height(42).Grow(1).Clicked() {
+				a.dismissFormattedTerminalOutput(id)
 				var mods mobileterm.Modifiers
 				if term.ctrl {
 					mods = mobileterm.Ctrl
@@ -625,6 +636,7 @@ func (a *App) mobileTerminalKeyboard(c *ui.Context, term *mobileTerminal) {
 		}
 		send := ui.Button(c, a.T("Send")).KeepFocus().Height(44).Clicked()
 		if input.Submitted() || send {
+			a.dismissFormattedTerminalOutput(id)
 			if term.ctrl {
 				for _, key := range strings.ToLower(term.input) {
 					term.session.Key(key, mobileterm.Ctrl)
@@ -641,6 +653,7 @@ func (a *App) mobileTerminalKeyboard(c *ui.Context, term *mobileTerminal) {
 			term.input, term.ctrl, term.offset = "", false, 0
 		}
 		if ui.Button(c, "↵").Label(a.T("Enter")).KeepFocus().Height(44).Clicked() {
+			a.dismissFormattedTerminalOutput(id)
 			term.session.Key(mobileterm.Enter, 0)
 			term.offset = 0
 		}

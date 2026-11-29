@@ -1327,7 +1327,7 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 	surface := ui.Column(c).Fill().Background(colors.Panel)
 	surface.Children(func() {
 		a.sshReconnectStatus(c, session)
-		a.terminalExtensionViews(c, id, compact)
+		a.terminalMarkdownPanel(c, id, compact)
 		term := a.terminals[id]
 		if term == nil {
 			ui.Column(c).Fill().Center().Children(func() {
@@ -1345,9 +1345,13 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
 			return
 		}
-		view := desktopTerminalView(c, term).Fill()
-		a.terminalFocus(view, id, autoFocus)
+		a.terminalOutputView(c, id, func(c *ui.Context) ui.Element {
+			view := desktopTerminalView(c, term).Fill()
+			a.terminalFocus(view, id, autoFocus)
+			return view
+		}, func() { a.requestPaneFocus(id) })
 		a.terminalHighlightView(c, id, session.Status == domain.SessionConnected, false, func(command string) {
+			a.dismissFormattedTerminalOutput(id)
 			term.Send([]byte(command + "\r"))
 		})
 	})

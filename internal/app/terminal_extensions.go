@@ -74,12 +74,10 @@ func (a *App) startTerminalOutputObserver(id string, extra *terminalExtension, b
 		defer timer.Stop()
 		last := baseline
 		var ffmpeg terminaloutput.FFmpegState
-		var ffmpegVisible bool
-		var lastLens string
-		if len(baseline) > 0 {
-			if lens := terminaloutput.InspectLens(string(baseline)); lens != nil {
-				lastLens = lens.Token
-			}
+		var previousProgress terminaloutput.FFmpegState
+		var previousLens, baselineLens string
+		if lens := terminaloutput.InspectLens(string(baseline)); lens != nil {
+			baselineLens = lens.Token
 		}
 		for {
 			select {
@@ -88,7 +86,7 @@ func (a *App) startTerminalOutputObserver(id string, extra *terminalExtension, b
 			case <-term.Done():
 				a.update(func() {
 					if a.terminalExtensions[id] == extra && extra.stop == stop {
-						extra.FFmpeg, extra.FFmpegDismissed = nil, false
+						extra.FFmpeg, extra.FFmpegDismissed, extra.lens = nil, false, nil
 					}
 				})
 				return
@@ -99,39 +97,44 @@ func (a *App) startTerminalOutputObserver(id string, extra *terminalExtension, b
 				continue
 			}
 			last = bytes.Clone(history)
-			if len(history) == 0 {
-				continue
-			}
 			snapshot := string(history)
 			lens := terminaloutput.InspectLens(snapshot)
-			ffmpeg.Observe(snapshot)
-			var progress *terminaloutput.FFmpegState
-			if ffmpeg.Active() {
-				state := ffmpeg
-				progress = &state
+			if snapshot == "" {
+				ffmpeg = terminaloutput.FFmpegState{}
+			} else {
+				ffmpeg.Observe(snapshot)
 			}
-			if lens != nil {
-				if lens.Token == lastLens {
-					lens = nil
-				} else {
-					lastLens = lens.Token
+			var progress terminaloutput.FFmpegState
+			if ffmpeg.Active() {
+				if _, _, completed := terminaloutput.CompletedTerminalCommand(snapshot); !completed {
+					progress = ffmpeg
 				}
 			}
-			shouldUpdate := ffmpegVisible || progress != nil || lens != nil
-			ffmpegVisible = progress != nil
-			if !shouldUpdate {
+			var lensToken string
+			if lens != nil && lens.Token != baselineLens {
+				lensToken = lens.Token
+			}
+			lensChanged := lensToken != previousLens
+			if !lensChanged && progress == previousProgress {
 				continue
 			}
+			previousProgress, previousLens = progress, lensToken
 			a.update(func() {
 				if a.terminalExtensions[id] != extra || extra.stop != stop || a.Settings.TerminalOutputDisabled {
 					return
 				}
-				if extra.FFmpeg == nil || progress == nil {
+				if extra.FFmpeg == nil || !progress.Active() {
 					extra.FFmpegDismissed = false
 				}
-				extra.FFmpeg = progress
-				if lens != nil {
-					extra.lens = &terminalLensView{Lens: lens, open: true}
+				extra.FFmpeg = nil
+				if progress.Active() {
+					extra.FFmpeg = &progress
+				}
+				if lensChanged {
+					extra.lens = nil
+					if lensToken != "" {
+						extra.lens = &terminalLensView{Lens: lens, open: true}
+					}
 				}
 			})
 		}
@@ -449,26 +452,9 @@ func (a *App) terminalOutputMenu(m *ui.Menu, id string) {
 	}
 }
 
-func (a *App) terminalExtensionViews(c *ui.Context, id string, compact bool) {
+func (a *App) terminalMarkdownPanel(c *ui.Context, id string, compact bool) {
 	extra := a.terminalExtensions[id]
-	if extra == nil || extra.rawOutput || a.Settings.TerminalOutputDisabled {
-		return
-	}
-	a.terminalLensPanel(c, id, extra)
-	if extra.FFmpeg != nil && !extra.FFmpegDismissed {
-		panel := ui.Column(c.Key("ffmpeg-" + id)).FillWidth().Padding(12).Gap(6).Background(c.Theme().Surface)
-		a.panelIntro(c, panel)
-		panel.Children(func() {
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, "FFmpeg").FontSize(11).TextColor(c.Theme().Accent).Grow(1)
-				if ui.Button(c, a.T("Dismiss")).Label(a.T("Dismiss FFmpeg progress")).Clicked() {
-					extra.FFmpegDismissed = true
-				}
-			})
-			a.ffmpegProgress(c, *extra.FFmpeg)
-		})
-	}
-	if !extra.MarkdownOpen {
+	if extra == nil || extra.rawOutput || !extra.MarkdownOpen || a.Settings.TerminalOutputDisabled {
 		return
 	}
 	panel := ui.Column(c.Key("markdown-" + id)).FillWidth().MaxHeightPercent(55).Shrink(1).Gap(6).Padding(10).Background(c.Theme().Surface)
