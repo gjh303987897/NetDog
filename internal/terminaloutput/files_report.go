@@ -168,6 +168,9 @@ func patchReport(output string) *CommandReport {
 		switch {
 		case strings.HasPrefix(line, "diff "), strings.HasPrefix(line, "Only in "), strings.HasPrefix(line, "Files "), strings.HasPrefix(line, "Binary files "), strings.HasPrefix(line, "Common subdirectories: "):
 			row.Heading, row.Text, valid = line, "", true
+			if strings.HasPrefix(line, "diff --git ") {
+				row.Visual = DiffVisual{Stat: true}
+			}
 			contextFormat = false
 		case strings.HasPrefix(line, "***************"), strings.HasPrefix(line, "*** "):
 			row.Tone, valid, contextFormat = ReportAccent, true, true

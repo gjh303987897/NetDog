@@ -28,6 +28,7 @@ application metadata; there is no Node/npm build step or Electron runtime.
 - [Automatic, Classic and Liquid Glass appearance](features/macos-liquid-glass.md)
 - [English and Simplified Chinese localization](features/i18n.md)
 - [Formatted terminal output](features/terminal-output.md)
+- [Visual design proposals for formatted terminal output](features/terminal-output-visual-design.md)
 - [Local cross-compilation and manual GitHub Actions desktop builds](features/local-cross-build.md)
 - [Release signing and updates](features/release-signing.md)
 

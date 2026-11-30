@@ -28,6 +28,8 @@
 
 ## 扩展命令与参数
 
+容量条、状态图标和分组视图的设计与实施进度见[终端命令美化方案](terminal-output-visual-design.md)。
+
 下面列出扩展命令的主要参数和显示形式。可以组合常用选项，例如 `ls -lahS /var/log`、`df -hi /var`、`du -h -d 1 -x /var` 和 `grep -rin -C 2 'timeout' logs/`。参数由当前 Shell 中的命令实现解释。NetDog 在提示符返回后根据实际输出决定能否格式化。
 
 ### 第一批：补齐基础命令
@@ -36,7 +38,7 @@
 | --- | --- | --- |
 | `ls` | 文件和目录参数、多路径、带引号的空格路径、`--`。覆盖 `-A`、`-1`、`-C`、`-d`、`-R`、`-h`、`-n`、`-i`、`-s`、`-F`、`-p`、`-t`、`-S`、`-r`，以及 GNU `--sort`、`--time-style`、`--color` 和 BSD/macOS `-G` 的常见输出。 | 按路径分组，识别隐藏文件、文件类型和符号链接，保留原有显示顺序、大小和时间格式。列边界不明确时保留等宽原表。 |
 | `df` | 路径和设备参数、`-h`、`-H`、`-k`、`-P`、`-a`、`-i`。覆盖 GNU `-T`、`-t`、`-x`、`--total`、`--block-size`、`--output` 的常用列，以及 BSD/macOS 的本地文件系统筛选 `-l`。 | 区分空间和 inode 使用率。存在文件系统类型或合计列时一并展示，自选列按实际输出呈现。 |
-| `du` | 文件和目录参数、`-h`、`-k`、`-m`、`-s`、`-a`、`-c`、`-x`，GNU `--max-depth`、`--apparent-size`、`--exclude`，以及支持 `-d` 的实现。 | 显示目录和文件占用，区分小计与总计，保留原单位和顺序。 |
+| `du` | 文件和目录参数、`-h`、`-k`、`-m`、`-s`、`-a`、`-c`、`-x`，GNU `--max-depth`、`--apparent-size`、`--exclude`，以及支持 `-d` 的实现。 | 按同一父目录下可比较条目的最大值绘制大小对比条，单独显示小计与总计，保留原单位和顺序。 |
 | `find` | 多起始路径、`-name`、`-iname`、`-path`、`-type`、`-size`、`-mtime`、`-newer`、`-user`、`-perm`、`-maxdepth`、`-mindepth`、`-xdev`、`-prune`，覆盖常见逻辑组合。首批解析默认输出、`-print` 和 `-ls`。 | 展示匹配路径或文件详情，保留路径中的空格。`-print0`、任意 `-printf` 和 `-exec` 的输出按原文显示。 |
 | `grep` | `-r`、`-R`、`-i`、`-n`、`-H`、`-h`、`-w`、`-x`、`-v`、`-E`、`-F`、`-e`、`-f`、`-m`、`-A`、`-B`、`-C`、`-o`、`-c`、`-l`、`-L` 及 GNU `--include`、`--exclude`、`--exclude-dir`。 | 区分匹配行、上下文、计数和文件名列表。可识别行号和文件时按文件分组。 |
 | `ps` | 默认列表、`ps aux`、`ps -ef`、`-p`、`-u`、`-o`，以及 Linux 的 `--sort`、`-ww` 和带进程层级的 `--forest`。 | 按实际列展示 PID、用户、CPU、内存、状态和完整命令，保留进程树及自定义列。 |
@@ -60,15 +62,15 @@
 | 命令 | 支持的主要参数和用法 | 显示形式 |
 | --- | --- | --- |
 | `lsof` | `-n`、`-P`、`-p`、`-u`、`-c`、`-i`、`-a`，覆盖常见协议和端口筛选。 | 按进程分组，展示描述符、文件、连接和监听地址。 |
-| `free` | Linux 默认、`-h`、`-b`、`-k`、`-m`、`-g`、`--si`、`-w`、`-t`。 | 分别展示内存与交换空间，突出可用量，保留报告单位。 |
+| `free` | Linux 默认、`-h`、`-b`、`-k`、`-m`、`-g`、`--si`、`-w`、`-t`。 | 内存条基于 `available / total`，交换空间条基于 `used / total`。保留报告字段和单位，总量为零的交换空间显示文字。 |
 | `uptime` | 默认输出及 Linux 常见 `-p`、`-s`。 | 展示运行时间、启动时间或负载均值，以实际输出为准。 |
 | `ip` | Linux 的 `address show`、`link show`、`route show`、`route get`、`neigh show`，常用 `-4`、`-6`、`-br`、`-o`、`dev`、`scope`、`table` 筛选或输出选项。 | 按命令展示网卡、地址、路由或邻居条目，保留接口和地址范围。 |
-| `ping` | 有限次的 `-c`，以及 `-n`、`-q`、`-i`、`-s`。IPv4/IPv6 选项按命令实现区分。 | 命令结束后汇总收发包数、丢包率和延迟，保留错误信息。 |
+| `ping` | 有限次的 `-c`，以及 `-n`、`-q`、`-i`、`-s`。IPv4/IPv6 选项按命令实现区分。 | 命令结束后在顶部用双色条显示回包和丢包比例，并列出收发包数和报告的延迟。 |
 | `dig` | 常见 DNS 记录类型、`@server`、`-x`、`-p`、`-4`、`-6`、`+short`、`+noall +answer`、`+tcp`。 | 展示查询状态、记录、TTL 和查询耗时。短格式只展示实际提供的记录值。 |
 | `curl -I` | `-I` 或 `--head`，可配合 `-L`、`-sS`、`-H`、`--connect-timeout`、`--max-time`、`--http1.1`、`--http2`。 | 区分各次响应的状态行和头字段，保留重定向链。 |
-| `git diff` | 默认补丁、`--cached`、`--staged`、提交范围、`--` 路径过滤、`--stat`、`--numstat`、`--name-only`、`--name-status`、`-U`、`-w`、`--check`。 | 按文件和差异块展示补丁，按输出形式展示计数、文件状态或空白错误。 |
+| `git diff` | 默认补丁、`--cached`、`--staged`、提交范围、`--` 路径过滤、`--stat`、`--numstat`、`--name-only`、`--name-status`、`-U`、`-w`、`--check`。 | `--numstat` 以本次变更行数最多的文件为满宽，对比各文件的增删行，二进制文件有独立标签。`--stat` 保留报告的计数和图形。 |
 | `git log` | 默认、`-n`、`--oneline`、`--decorate`、`--graph`、`--all`、`--since`、`--until`、`--author`、`--grep`、`--stat` 和路径过滤。 | 展示提交、引用和统计，保留可识别的分支图和提交顺序。 |
-| `systemctl` | `status`、`list-units`、`list-unit-files`，配合 `--type`、`--state`、`--failed`、`--all`、`--user`、`--no-pager` 或单元名称。 | 展示单元及加载、运行、失败、启用等状态。`status` 中的诊断日志保留原文。 |
+| `systemctl` | `status`、`list-units`、`list-unit-files`，配合 `--type`、`--state`、`--failed`、`--all`、`--user`、`--no-pager` 或单元名称。也支持省略子命令的 `systemctl --failed --no-pager`。 | 运行状态和子状态显示为带图标的标签，单元文件的启用状态单独展示。`status` 中的诊断日志保留等宽原文。 |
 | `journalctl` | `-u`、`-b`、`-n`、`-p`、`-k`、`--since`、`--until`、`--user`、`--no-pager`，覆盖常见 `-o short`、`short-iso`、`short-precise`、`cat`。 | 在有相应字段时按时间、来源和级别展示日志。`-f` 实时跟随暂时使用原终端。 |
 
 ### 兼容与验收

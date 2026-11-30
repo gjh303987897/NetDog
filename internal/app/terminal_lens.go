@@ -169,7 +169,7 @@ func (a *App) terminalFilesystemCapacity(c *ui.Context, capacity terminalCapacit
 	}
 	t := c.Theme()
 	usedColor, percentageColor := t.Accent, t.Text
-	availableColor := t.Border.Mix(t.TextMuted, 0.45)
+	availableColor := terminalReportTrack(c)
 	switch {
 	case capacity.percent >= 95:
 		usedColor, percentageColor = t.Danger, t.Danger
@@ -185,11 +185,7 @@ func (a *App) terminalFilesystemCapacity(c *ui.Context, capacity terminalCapacit
 		})
 		if capacity.hasPercent {
 			fraction := float64(max(0, min(100, capacity.percent))) / 100
-			bar := ui.Progress(c, fraction).Label(a.T("%s usage", capacity.name)).Height(9).Radius(4.5).FillWidth().
-				TextColor(usedColor).Background(availableColor)
-			if c.Preferences().HighContrast {
-				bar.Border(1, t.Text)
-			}
+			terminalReportBar(c, a.T("%s usage", capacity.name), fraction, usedColor, availableColor)
 		}
 		ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			usedLabel, availableLabel := a.T("Used"), a.T("Available")
@@ -222,9 +218,12 @@ func terminalCapacityLegend(c *ui.Context, label string, color ui.Color, swatch 
 }
 
 func (a *App) terminalCommandReport(c *ui.Context, report *terminaloutput.CommandReport) {
-	if len(report.Rows) == 0 {
+	if len(report.Rows) == 0 && report.Summary == nil {
 		ui.Text(c, a.T("No results")).FontSize(13)
 		return
+	}
+	if report.Summary != nil {
+		a.terminalReportVisual(c, *report.Summary)
 	}
 	if len(report.Columns) != 0 {
 		columns := make([]string, 0, len(report.Columns))
@@ -234,6 +233,15 @@ func (a *App) terminalCommandReport(c *ui.Context, report *terminaloutput.Comman
 		ui.Text(c, strings.Join(columns, " / ")).Bold().FontSize(13).TextColor(c.Theme().Accent)
 	}
 	for _, row := range report.Rows {
+		if usage, ok := row.Visual.(terminaloutput.UsageVisual); ok && usage.Compared {
+			ui.Text(c, a.T("Bars compare entries in the same parent directory.")).FontSize(12).TextColor(c.Theme().TextMuted)
+			break
+		}
+	}
+	for _, row := range report.Rows {
+		if a.terminalReportVisual(c, row) {
+			continue
+		}
 		if row.Heading != "" {
 			ui.Text(c, row.Heading).Bold().FontSize(14).TextColor(c.Theme().Accent).Selectable()
 			if row.Label == "" && row.Text == "" {

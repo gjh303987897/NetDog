@@ -423,6 +423,24 @@ func TestMobileCommandReportPreservesTheSSHSession(t *testing.T) {
 			}
 			pressShortcut(tt, binding)
 			assertGrepReport(t, tt, original)
+			if _, err := io.WriteString(remote, "free -h\r\ntotal used free shared buff/cache available\r\nMem: 2Gi 1Gi 512Mi 0B 512Mi 1Gi\r\ndev$ "); err != nil {
+				t.Fatal(err)
+			}
+			waitTerminalExtension(t, a, func() bool {
+				view := a.extension("one").lens
+				return view != nil && view.Title == "free -h"
+			})
+			tt.Frame()
+			bar, shown := tt.Find("Available memory")
+			if !shown || bar.W < 100 || bar.X < original.X || bar.X+bar.W > original.X+original.W ||
+				!tt.HasText("Available: 1Gi") {
+				t.Fatalf("memory bar should fit in the mobile terminal: bar=%+v terminal=%+v", bar, original)
+			}
+			pressShortcut(tt, binding)
+			if tt.HasText("Available: 1Gi") || !strings.Contains(string(terminal.session.History()), "Mem: 2Gi 1Gi") {
+				t.Fatal("the shortcut did not restore the raw memory report")
+			}
+			pressShortcut(tt, binding)
 			if err := tt.Click("Esc"); err != nil {
 				t.Fatal(err)
 			}

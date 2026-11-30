@@ -43,4 +43,7 @@ var (
 	iconLink         = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m10 7 2.5-2.5a4 4 0 1 1 5.7 5.7L16 12.4m-2 4.6-2.5 2.5a4 4 0 1 1-5.7-5.7L8 11.6m1 3.4 6-6"/></svg>`))
 	iconDrive        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m3.5 14 3-8a2 2 0 0 1 2-1.3h7a2 2 0 0 1 2 1.3l3 8M7 16.5h.1m3.4 0h.1"/><rect x="3.5" y="12.5" width="17" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`))
 	iconContainer    = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5 20 8v8l-8 4.5L4 16V8l8-4.5ZM4 8l8 4.5L20 8m-8 4.5v8M8 5.75l8 4.5"/></svg>`))
+	iconCheck        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>`))
+	iconMinus        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 12h12"/></svg>`))
+	iconAlert        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5 21 20H3L12 3.5Zm0 6v4.5m0 2.5h.01"/></svg>`))
 )

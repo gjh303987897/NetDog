@@ -2,6 +2,7 @@ package terminaloutput
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -52,6 +53,7 @@ func gitDiffSummary(mode, output string) *CommandReport {
 	if output == "" {
 		return report
 	}
+	var maximum float64
 	for line := range strings.SplitSeq(output, "\n") {
 		row := ReportRow{Text: line}
 		switch mode {
@@ -59,7 +61,9 @@ func gitDiffSummary(mode, output string) *CommandReport {
 			if !strings.Contains(line, "|") && !strings.Contains(line, " changed") {
 				return nil
 			}
-			if strings.Contains(line, " changed") {
+			if strings.Contains(line, "|") {
+				row.Visual = DiffVisual{Stat: true}
+			} else {
 				row.Tone = ReportAccent
 			}
 		case "--numstat":
@@ -68,6 +72,14 @@ func gitDiffSummary(mode, output string) *CommandReport {
 				return nil
 			}
 			row.Label, row.Text = "+"+fields[1]+" / -"+fields[2], fields[3]
+			if fields[1] == "-" && fields[2] == "-" {
+				row.Visual = DiffVisual{Binary: true}
+			} else if added, err := strconv.ParseUint(fields[1], 10, 64); err == nil {
+				if removed, err := strconv.ParseUint(fields[2], 10, 64); err == nil {
+					row.Visual = DiffVisual{Added: added, Removed: removed}
+					maximum = max(maximum, float64(added)+float64(removed))
+				}
+			}
 		case "--name-status":
 			if !gitStatusField.MatchString(line) {
 				return nil
@@ -77,6 +89,14 @@ func gitDiffSummary(mode, output string) *CommandReport {
 			row.Tone = ReportWarning
 		}
 		report.add(row)
+	}
+	if mode == "--numstat" {
+		for i := range report.Rows {
+			if visual, ok := report.Rows[i].Visual.(DiffVisual); ok && !visual.Binary {
+				visual.Scale = maximum
+				report.Rows[i].Visual = visual
+			}
+		}
 	}
 	return report
 }

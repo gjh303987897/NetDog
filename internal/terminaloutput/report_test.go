@@ -75,7 +75,9 @@ func TestCommandReportExamples(t *testing.T) {
 			if lens == nil || lens.Report == nil || len(lens.Report.Rows) == 0 {
 				t.Fatalf("command was not formatted: %+v", lens)
 			}
-			if row := lens.Report.Rows[0]; row != example.row {
+			row := lens.Report.Rows[0]
+			row.Visual = nil
+			if row != example.row {
 				t.Fatalf("first report row = %+v, want %+v", row, example.row)
 			}
 		})

@@ -45,7 +45,7 @@ func inspectLsof(args []string, output string) *CommandReport {
 }
 
 func inspectFree(args []string, output string) *CommandReport {
-	_, operands, ok := parseOptions(args, "bhkmgtwolv", "--bytes --human --kibi --mebi --gibi --tebi --pebi --kilo --mega --giga --tera --peta --si --wide --total --lohi")
+	options, operands, ok := parseOptions(args, "bhkmgtwolv", "--bytes --human --kibi --mebi --gibi --tebi --pebi --kilo --mega --giga --tera --peta --si --wide --total --lohi")
 	if !ok || len(operands) > 0 {
 		return nil
 	}
@@ -55,6 +55,10 @@ func inspectFree(args []string, output string) *CommandReport {
 		return nil
 	}
 	report := &CommandReport{}
+	base := float64(1024)
+	if hasOption(options, "--si") {
+		base = 1000
+	}
 	for line := range strings.SplitSeq(body, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 4 || !strings.HasSuffix(fields[0], ":") {
@@ -71,7 +75,11 @@ func inspectFree(args []string, output string) *CommandReport {
 			}
 			details = append(details, columns[index]+" "+field)
 		}
-		report.add(ReportRow{Heading: label, Text: strings.Join(details, "  ·  ")})
+		row := ReportRow{Heading: label, Text: strings.Join(details, "  ·  ")}
+		if visual, ok := memoryVisual(label, columns, fields[1:], base); ok {
+			row.Visual = visual
+		}
+		report.add(row)
 	}
 	if report.Total == 0 {
 		return nil
@@ -160,6 +168,7 @@ func inspectPing(args []string, output string) *CommandReport {
 	}
 	report := &CommandReport{}
 	summary := false
+	var packetStats *PingVisual
 	for line := range strings.SplitSeq(output, "\n") {
 		if line == "" {
 			continue
@@ -168,9 +177,19 @@ func inspectPing(args []string, output string) *CommandReport {
 		switch {
 		case strings.HasPrefix(line, "--- ") && strings.Contains(line, "ping statistics"):
 			row.Heading, row.Text = line, ""
-		case strings.Contains(line, "packets transmitted") && strings.Contains(line, "packet loss"):
+		case strings.Contains(line, " transmitted,") && strings.Contains(line, "packet loss"):
 			summary, row.Tone = true, ReportAccent
+			packetStats = parsePingVisual(line)
+			if packetStats != nil {
+				row.Visual = packetStats
+				report.Summary = &row
+				continue
+			}
 		case strings.HasPrefix(line, "rtt "), strings.HasPrefix(line, "round-trip "):
+			if packetStats != nil && packetStats.RTT == "" {
+				packetStats.RTT = line
+				continue
+			}
 			row.Tone = ReportAccent
 		case strings.Contains(line, "Unreachable"), strings.Contains(line, "timeout"):
 			row.Tone = ReportWarning
@@ -266,10 +285,14 @@ func inspectCurl(args []string, output string) *CommandReport {
 
 func inspectSystemctl(args []string, output string) *CommandReport {
 	_, operands, ok := parseOptions(args, "t:aln:qh", "--type= --state= --failed --all --user --system --no-pager --no-legend --full --plain --lines= --quiet")
-	if !ok || len(operands) == 0 || !containsField([]string{"status", "list-units", "list-unit-files"}, operands[0]) {
+	if !ok {
 		return nil
 	}
-	if output == "" && operands[0] == "status" {
+	action := "list-units"
+	if len(operands) != 0 {
+		action = operands[0]
+	}
+	if !containsField([]string{"status", "list-units", "list-unit-files"}, action) || output == "" && action == "status" {
 		return nil
 	}
 	report := &CommandReport{}
@@ -281,20 +304,17 @@ func inspectSystemctl(args []string, output string) *CommandReport {
 		row := ReportRow{Text: line}
 		text := strings.TrimSpace(line)
 		switch {
-		case strings.HasPrefix(text, "●") && operands[0] == "status":
+		case action == "status" && systemStatusHeading(line):
 			row.Heading, row.Text, recognized = text, "", true
 		case strings.HasPrefix(text, "Unit ") && strings.Contains(text, "could not be found"):
 			return nil
-		case strings.Contains(text, "Active: failed") || strings.Contains(text, " failed "):
-			row.Tone, recognized = ReportRemoved, true
-		case strings.Contains(text, "Active: active") || strings.Contains(text, " running "):
-			row.Tone, recognized = ReportAdded, true
-		case strings.HasPrefix(text, "Active:"):
-			recognized = true
 		case strings.HasPrefix(text, "UNIT ") || strings.HasPrefix(text, "UNIT FILE "):
 			row.Tone, recognized = ReportAccent, true
-		case strings.Contains(text, " loaded ") || strings.HasSuffix(text, "unit files listed.") || strings.HasSuffix(text, "units listed."):
+		case strings.HasSuffix(text, "unit files listed.") || strings.HasSuffix(text, "units listed."):
 			recognized = true
+		}
+		if visual, ok := parseServiceVisual(action, text); ok {
+			row.Visual, recognized = visual, true
 		}
 		report.add(row)
 	}

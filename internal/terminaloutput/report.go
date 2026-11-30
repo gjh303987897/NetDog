@@ -20,12 +20,14 @@ const (
 type ReportRow struct {
 	Heading, Label, Text string
 	Tone                 ReportTone
+	Visual               ReportVisual
 }
 
 type CommandReport struct {
 	Columns []string
 	Rows    []ReportRow
 	Total   int
+	Summary *ReportRow
 }
 
 func (r *CommandReport) add(row ReportRow) {
@@ -71,17 +73,23 @@ func inspectDU(args []string, output string) *CommandReport {
 		return nil
 	}
 	report := &CommandReport{}
+	var paths []string
+	lastRow := strings.Count(output, "\n")
 	for line := range strings.SplitSeq(output, "\n") {
 		fields := usageRow.FindStringSubmatch(line)
 		if fields == nil {
 			return nil
 		}
 		row := ReportRow{Label: fields[1], Text: fields[2]}
-		if fields[2] == "total" && hasOption(options, "-c", "--total") {
+		if fields[2] == "total" && hasOption(options, "-c", "--total") && report.Total == lastRow {
 			row.Tone = ReportAccent
+			row.Visual = UsageVisual{Total: true}
+		} else {
+			paths = append(paths, usagePath(fields[2]))
 		}
 		report.add(row)
 	}
+	addUsageComparisons(report, paths, options)
 	return report
 }
 

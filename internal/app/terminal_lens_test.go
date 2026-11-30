@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
+	"netdog/internal/terminaloutput"
 )
 
 func TestDesktopComposePSUsesTheTerminalViewport(t *testing.T) {
@@ -169,6 +170,52 @@ func TestTerminalLensRendersDirectoryAndFilesystemResults(t *testing.T) {
 	}
 	if tt.HasText("95% used") || !strings.Contains(term.Text(), "95% /mount here") {
 		t.Fatal("switching back did not restore the original filesystem report")
+	}
+}
+
+func TestTerminalLensVisualReportsFitNarrowPanes(t *testing.T) {
+	a := terminalOutputApp(t)
+	for _, fixture := range []struct {
+		command, output, indicator, text string
+	}{
+		{"free -h", "total used free shared buff/cache available\nMem: 16Gi 5Gi 3Gi 1Gi 7Gi 12Gi\nSwap: 0B 0B 0B",
+			"Available memory", "Swap total is zero."},
+		{"du -h -d 1 /var", "4G\t/var/log\n1G\t/var/cache\n5G\t/var",
+			"Size comparison for /var/cache", "Subtotal for /var"},
+		{"ping -c 10 localhost", "10 packets transmitted, 8 received, 20% packet loss\nrtt min/avg/max/mdev = 1/2/3/1 ms",
+			"Packets received", "Packet loss: 20%"},
+		{"git diff --numstat", "5\t2\ta.txt\n2\t1\tb.txt\n-\t-\timage.png",
+			"Changed lines in a.txt, +5 and −2", "Binary file"},
+		{"systemctl status demo", "○ demo.service - Demo\n     Active: active (exited)\n     Loaded: loaded (/etc/systemd/system/demo.service; enabled; preset: enabled)",
+			"", "Active state: active (exited)"},
+	} {
+		t.Run(fixture.command, func(t *testing.T) {
+			lens := terminaloutput.InspectLens("dev$ " + fixture.command + "\n" + fixture.output + "\ndev$ ")
+			if lens == nil {
+				t.Fatal("result was not recognized")
+			}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Column(c).FillWidth().Gap(8).Children(func() { a.terminalLensResult(c, lens) })
+			}, 340, 530, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: true, HighContrast: true}})
+			if !tt.HasText(fixture.text) {
+				t.Fatalf("missing %q", fixture.text)
+			}
+			if fixture.indicator != "" {
+				bar, found := tt.Find(fixture.indicator)
+				if !found || bar.W < 100 || bar.X < 0 || bar.X+bar.W > 340 {
+					t.Fatalf("indicator does not fit the pane: %+v", bar)
+				}
+				if fixture.command == "git diff --numstat" {
+					img := tt.Image()
+					y := int(bar.Y + bar.H/2)
+					first := img.RGBAAt(int(bar.X+bar.W*0.2), y)
+					second := img.RGBAAt(int(bar.X+bar.W*0.9), y)
+					if first == second {
+						t.Fatal("Git additions and removals were drawn with the same color")
+					}
+				}
+			}
+		})
 	}
 }
 
