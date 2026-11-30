@@ -3,7 +3,6 @@ package app
 import (
 	"io"
 	"sync"
-	"time"
 
 	sshTransport "netdog/internal/transport/ssh"
 )
@@ -46,7 +45,6 @@ func (p *sshPTY) attach(conn *sshTransport.Conn, reconnect bool) bool {
 	}
 	p.signal()
 	p.wakeSize()
-	go conn.KeepAlive(10*time.Second, 5*time.Second)
 	return true
 }
 

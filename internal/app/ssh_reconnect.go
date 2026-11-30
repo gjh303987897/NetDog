@@ -27,6 +27,7 @@ type sshSession struct {
 	attachOnly      bool
 	cleaningTmux    bool
 	openFiles       bool
+	latency         []sshTransport.LatencySample
 }
 
 type sshDial struct {
@@ -201,6 +202,14 @@ func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.C
 	s.connection = nil
 	a.sessionConns[id] = conn
 	route := conn.Route()
+	s.latency = make([]sshTransport.LatencySample, len(route))
+	go conn.MonitorLatency(10*time.Second, 5*time.Second, func(sample sshTransport.LatencySample) {
+		a.update(func() {
+			if a.sshSessions[id] == s && a.sessionConns[id] == conn {
+				s.latency[sample.Hop] = sample
+			}
+		})
+	})
 	a.probeSavedHostOS(conn, route)
 	a.activateTransfers(a.transferRoute(route))
 	a.setSessionStatus(id, domain.SessionConnected)

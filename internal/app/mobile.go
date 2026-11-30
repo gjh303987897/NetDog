@@ -488,6 +488,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	if console {
 		label = a.T("LXC terminal")
 	}
+	a.sshLatencyView(c, id)
 	a.terminalOutputView(c, id, func(c *ui.Context) ui.Element {
 		surface := ui.ButtonBase(c).Fill().MinHeight(0).Padding(0).Clip().Label(label)
 		if connected && a.mobile.apple {

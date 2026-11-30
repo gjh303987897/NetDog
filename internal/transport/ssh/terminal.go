@@ -121,27 +121,9 @@ func RetryableTerminalDialError(err error) bool {
 		(errors.As(err, &channel) && channel.Reason == ssh.ConnectionFailed)
 }
 
-// KeepAlive detects connections that silently stop delivering packets. A
-// negative reply still proves the server received and answered the request.
-func (c *Conn) KeepAlive(interval, timeout time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-c.done:
-			return
-		case <-ticker.C:
-			if err := c.probe(timeout); err != nil {
-				_ = c.Close()
-				return
-			}
-		}
-	}
-}
-
 func (c *Conn) probe(timeout time.Duration) error {
 	timer := time.AfterFunc(timeout, func() { _ = c.Close() })
-	_, _, err := c.client.SendRequest("keepalive@openssh.com", true, nil)
+	_, err := latencyProbe(c.client)
 	if !timer.Stop() && err == nil {
 		return context.DeadlineExceeded
 	}

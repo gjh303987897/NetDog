@@ -26,6 +26,7 @@ type HostKeyApprover func(hostname, keyType, fingerprint string) bool
 // Conn is an SSH PTY session used by plugins/terminal.
 type Conn struct {
 	client          *ssh.Client
+	hops            []*ssh.Client
 	session         *ssh.Session
 	stdin           io.WriteCloser
 	stdout          io.Reader
@@ -89,10 +90,11 @@ func DialTerminal(ctx context.Context, route []domain.Host, knownHostsPath strin
 	if options.TmuxName != "" && !ValidTmuxSessionName(options.TmuxName) {
 		return nil, errors.New("invalid tmux session name")
 	}
-	client, err := dialClientRoute(ctx, route, knownHostsPath, verify, approve, options.OnProgress)
+	hops, err := dialClientRoute(ctx, route, knownHostsPath, verify, approve, options.OnProgress)
 	if err != nil {
 		return nil, err
 	}
+	client := hops[len(hops)-1]
 	stopped := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
 		_ = client.Close()
@@ -124,6 +126,7 @@ func DialTerminal(ctx context.Context, route []domain.Host, knownHostsPath strin
 		return nil, err
 	}
 	conn.tmuxUnavailable = tmuxUnavailable
+	conn.hops = hops
 	return conn, nil
 }
 

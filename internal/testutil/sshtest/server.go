@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -20,17 +21,19 @@ import (
 )
 
 type Server struct {
-	Host       domain.Host
-	Forwarded  chan string
-	Active     atomic.Int32
-	Accepted   atomic.Int32
-	RejectNew  atomic.Bool
-	StallPTY   atomic.Bool
-	Key        ssh.PublicKey
-	Disconnect func()
-	files      sftp.Handlers
-	exec       func(context.Context, string) (string, uint32)
-	terminal   func(command string, channel ssh.Channel) uint32
+	Host           domain.Host
+	Forwarded      chan string
+	Active         atomic.Int32
+	Accepted       atomic.Int32
+	RejectNew      atomic.Bool
+	StallPTY       atomic.Bool
+	KeepAlives     atomic.Int32
+	KeepAliveDelay atomic.Int64
+	Key            ssh.PublicKey
+	Disconnect     func()
+	files          sftp.Handlers
+	exec           func(context.Context, string) (string, uint32)
+	terminal       func(command string, channel ssh.Channel) uint32
 }
 
 // Start accepts a distinct username/password and only the given forwarding
@@ -122,7 +125,7 @@ func start(t testing.TB, id string, routes map[string]string, execute func(conte
 					return
 				}
 				defer conn.Close()
-				go ssh.DiscardRequests(requests)
+				go s.serveRequests(ctx, requests)
 				for ch := range channels {
 					wg.Add(1)
 					go func() {
@@ -140,6 +143,24 @@ func start(t testing.TB, id string, routes map[string]string, execute func(conte
 		wg.Wait()
 	})
 	return s
+}
+
+func (s *Server) serveRequests(ctx context.Context, requests <-chan *ssh.Request) {
+	for req := range requests {
+		if req.Type == "keepalive@openssh.com" {
+			s.KeepAlives.Add(1)
+			if delay := time.Duration(s.KeepAliveDelay.Load()); delay > 0 {
+				timer := time.NewTimer(delay)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return
+				case <-timer.C:
+				}
+			}
+		}
+		_ = req.Reply(false, nil)
+	}
 }
 
 func (s *Server) serveChannel(ctx context.Context, ch ssh.NewChannel, routes map[string]string) {

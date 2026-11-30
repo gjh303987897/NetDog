@@ -80,6 +80,11 @@ func TestSSHReconnectThroughJumpKeepsTerminal(t *testing.T) {
 				}
 				return true
 			})
+			waitSSHState(t, a, func() bool {
+				samples := a.sshSessions[id].latency
+				return len(samples) == 2 && samples[0].State == sshTransport.LatencyMeasured &&
+					samples[1].State == sshTransport.LatencyMeasured
+			})
 			input := func(text string) {
 				if desktop != nil {
 					desktop.Send([]byte(text))
@@ -111,6 +116,11 @@ func TestSSHReconnectThroughJumpKeepsTerminal(t *testing.T) {
 			waitSSHState(t, a, func() bool {
 				tab, _ := a.session(id)
 				return tab.Status == domain.SessionConnected && a.sessionConns[id] != original
+			})
+			waitSSHState(t, a, func() bool {
+				samples := a.sshSessions[id].latency
+				return len(samples) == 2 && samples[0].State == sshTransport.LatencyMeasured &&
+					samples[1].State == sshTransport.LatencyMeasured && jump.KeepAlives.Load() >= 2 && server.KeepAlives.Load() >= 2
 			})
 			input("after-reconnect")
 			waitSSHState(t, a, func() bool {

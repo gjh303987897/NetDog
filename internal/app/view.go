@@ -1351,6 +1351,7 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
 			return
 		}
+		a.sshLatencyView(c, id)
 		a.terminalOutputView(c, id, func(c *ui.Context) ui.Element {
 			view := desktopTerminalView(c, term).Fill()
 			a.terminalFocus(view, id, autoFocus)
