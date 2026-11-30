@@ -11,10 +11,10 @@
 | `ffmpeg` | 识别实际转码进度，例如 `ffmpeg -i input.mov output.mp4`。`ffmpeg --version` 保持原文。 | 显示处理时间、速度和估算进度。任务完成、失败或中断时面板自动收起。 |
 | `git status` | 默认长格式，`-s`、`-sb`、`-bs`、`--short`、`--porcelain`、`--porcelain=v1`。支持 `-b`、`--branch` 和 `--untracked-files=no`、`normal`、`all` 及对应的 `-uno`、`-unormal`、`-uall`。长格式解析依赖可识别的 Git 文案。 | 按已暂存、未暂存、未跟踪和冲突分组。 |
 | `docker ps` | 默认表格，支持 `-a`、`--all`、`--no-trunc` 及其组合。也识别 `docker container ls`、`list`、`ps`。 | 显示容器名称、镜像、状态与端口。 |
-| `docker compose ps` | `docker compose ps -a` 或 `docker compose ps --all`，使用默认表格，可带末尾 `ENGINE` 列，最多显示前 100 个容器。 | 按服务分组，包含已停止的容器，突出重启中、健康检查未通过和非零退出。 |
+| `docker compose ps` | `docker compose ps -a` 或 `docker compose ps --all`，使用默认表格，可带末尾 `ENGINE` 列，最多显示前 100 个容器。 | 按服务分组，组标题带容器图标。包含已停止的容器，突出重启中、健康检查未通过和非零退出。 |
 | `ls` | `ls`、`ls -a`。 | 以等宽字体展示目录内容，保留原输出的列和文件名。 |
-| `ls` 长列表 | `ls -l`、`ls -al`、`ls -la`、`ls -a -l`、`ls -l -a`。识别常见 Linux 和 macOS 长列表。 | 逐项展示文件名、权限、所有者、所属组、大小与修改时间。 |
-| `df` | `df`、`df -h`、`df -P`、`df -k`。 | 按挂载点展示使用率进度条与总量、已用和可用空间，突出高使用率，保留原单位。 |
+| `ls` 长列表 | `ls -l`、`ls -al`、`ls -la`、`ls -a -l`、`ls -l -a`。识别常见 Linux 和 macOS 长列表。 | 用图标区分文件、目录、符号链接和设备，逐项展示文件名、权限、所有者、所属组、大小与修改时间。 |
+| `df` | `df`、`df -h`、`df -lh`、`df -P`、`df -k`。 | 按挂载点展示双色容量条，标出已用和可用空间，保留命令报告的数值和单位。条形比例以 `df` 报告的使用率为准。 |
 
 ## 设置与切换
 

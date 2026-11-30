@@ -115,7 +115,9 @@ func TestTerminalLensRendersDirectoryAndFilesystemResults(t *testing.T) {
 	a := terminalOutputApp(t)
 	term := extensionTerminal(t, a, "one")
 	a.watchTerminalExtensions("one", term)
-	tt := ui.NewTester(a.View, 1000, 760)
+	tt := ui.NewTesterWith(a.View, 1000, 760, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
 	original, ok := tt.Find("Terminal")
 	if !ok {
 		t.Fatal("original terminal is missing")
@@ -127,8 +129,8 @@ func TestTerminalLensRendersDirectoryAndFilesystemResults(t *testing.T) {
 		{"ls -a", ".  ..  .hidden  another file\r\n", []string{".hidden  another file"}},
 		{"ls -al", "total 4\r\n-rw-r--r-- 1 admin staff 25 Nov 30 10:21 'another file'\r\n",
 			[]string{"'another file'", "Owner: admin", "-rw-r--r--"}},
-		{"df -h", "Filesystem Size Used Avail Use% Mounted on\r\n/dev/vda1 20G 19G 1G 95% /mount here\r\n",
-			[]string{"/mount here", "95% used", "Total: 20G", "Available: 1G"}},
+		{"df -lh", "Filesystem Size Used Avail Use% Mounted on\r\n/dev/vda1 20G 19G 1G 95% /mount here\r\n",
+			[]string{"/mount here", "95% used", "Total: 20G", "Used: 19G", "Available: 1G"}},
 	} {
 		prompt := "dev$ "
 		if fixture.command != "ls -a" {
@@ -149,6 +151,18 @@ func TestTerminalLensRendersDirectoryAndFilesystemResults(t *testing.T) {
 				t.Errorf("%s: formatted view is missing %q", fixture.command, label)
 			}
 		}
+	}
+	bar, ok := tt.Find("Disk space usage")
+	if !ok || bar.W < 100 || bar.H < 5 {
+		t.Fatalf("missing capacity bar: %+v", bar)
+	}
+	img := tt.Image()
+	sampleBar := func(fraction float32) [4]uint8 {
+		pixel := img.RGBAAt(int(bar.X+bar.W*fraction), int(bar.Y+bar.H/2))
+		return [4]uint8{pixel.R, pixel.G, pixel.B, pixel.A}
+	}
+	if sampleBar(0.2) != sampleBar(0.9) || sampleBar(0.9) == sampleBar(0.975) {
+		t.Fatalf("capacity bar %v drawn with samples %v, %v, %v", bar, sampleBar(0.2), sampleBar(0.9), sampleBar(0.975))
 	}
 	if err := tt.Click("Show original terminal"); err != nil {
 		t.Fatal(err)

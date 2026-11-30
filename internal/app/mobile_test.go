@@ -349,6 +349,20 @@ func TestMobileComposePSUsesTheSSHViewport(t *testing.T) {
 			if _, err := io.ReadFull(remote, input[:]); err != nil || input[0] != '\x1b' {
 				t.Fatalf("SSH peer received %q, want Escape (%v)", input, err)
 			}
+
+			if _, err := io.WriteString(remote, "df -lh\r\nFilesystem Size Used Avail Use% Mounted on\r\n/dev/vda1 20G 19G 1G 95% /\r\ndev$ "); err != nil {
+				t.Fatal(err)
+			}
+			waitTerminalExtension(t, a, func() bool {
+				view := a.extension("one").lens
+				return view != nil && view.Filesystems != nil
+			})
+			tt.Frame()
+			bar, shown := tt.Find("Disk space usage")
+			if !shown || bar.W < 100 || bar.X < original.X || bar.X+bar.W > original.X+original.W ||
+				!tt.HasText("Available: 1G") || !tt.HasText("Used: 19G") {
+				t.Fatalf("filesystem capacity should fit in the mobile terminal: bar=%+v terminal=%+v", bar, original)
+			}
 		})
 	}
 }

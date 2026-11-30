@@ -61,14 +61,23 @@ func (a *App) terminalDirectoryResult(c *ui.Context, result *terminaloutput.Dire
 			ui.Divider(c)
 		}
 		if entry.Heading != "" {
-			ui.Text(c, entry.Heading).FontSize(14).Bold().TextColor(c.Theme().Accent).Selectable()
+			terminalResultHeading(c, iconFolderClosed, entry.Heading, c.Theme().Accent)
 			continue
 		}
 		nameColor := c.Theme().Text
-		if entry.Mode[0] == 'd' || entry.Mode[0] == 'l' {
-			nameColor = c.Theme().Accent
+		icon := iconFile
+		switch entry.Mode[0] {
+		case 'd':
+			icon, nameColor = iconFolderClosed, c.Theme().Accent
+		case 'l':
+			icon, nameColor = iconLink, c.Theme().Accent
+		case 'b', 'c':
+			icon = iconDrive
 		}
-		ui.Text(c, entry.Name).Font("monospace").FontSize(13).TextColor(nameColor).Bold().Selectable()
+		ui.Row(c).Gap(7).AlignItems(ui.Start).Children(func() {
+			ui.Icon(c, icon).FontSize(15).TextColor(nameColor).Shrink(0).AccessHidden(true)
+			ui.Text(c, entry.Name).Font("monospace").FontSize(13).TextColor(nameColor).Bold().Grow(1).MinWidth(0).Selectable()
+		})
 		ui.Row(c).Wrap().Gap(8).Children(func() {
 			ui.Text(c, entry.Mode).Font("monospace").FontSize(12).Selectable()
 			for _, detail := range []string{
@@ -90,6 +99,13 @@ func (a *App) terminalDirectoryResult(c *ui.Context, result *terminaloutput.Dire
 	}
 }
 
+func terminalResultHeading(c *ui.Context, icon *ui.SVG, text string, color ui.Color) {
+	ui.Row(c).Gap(7).AlignItems(ui.Start).Children(func() {
+		ui.Icon(c, icon).FontSize(16).TextColor(color).Shrink(0).AccessHidden(true)
+		ui.Text(c, text).FontSize(14).Bold().TextColor(color).Grow(1).MinWidth(0).Selectable()
+	})
+}
+
 func (a *App) terminalFilesystemResult(c *ui.Context, result *terminaloutput.FilesystemUsage) {
 	if result.Table != "" {
 		ui.Text(c, result.Table).Font("monospace").FontSize(13).FillWidth().Selectable()
@@ -109,59 +125,100 @@ func (a *App) terminalFilesystemResult(c *ui.Context, result *terminaloutput.Fil
 		if index != 0 {
 			ui.Divider(c)
 		}
+		space := terminalCapacity{
+			name: a.T("Disk space"), percentage: a.T("%d%% used", entry.Percent),
+			percent: entry.Percent, hasPercent: entry.HasPercent,
+		}
+		inodes := terminalCapacity{
+			name: a.T("Inodes"), percentage: a.T("%d%% inodes used", entry.InodePercent),
+			percent: entry.InodePercent, hasPercent: entry.HasInodePercent,
+		}
 		if len(entry.Fields) != 0 {
 			for index, value := range entry.Fields {
 				ui.Text(c, result.Columns[index]+" · "+value).FontSize(12).Selectable()
 			}
 		} else {
 			if entry.Mount != "" {
-				ui.Text(c, entry.Mount).Bold().FontSize(14).Selectable()
+				terminalResultHeading(c, iconDrive, entry.Mount, c.Theme().Text)
 			}
 			for _, detail := range []string{entry.Source, entry.Type} {
 				if detail != "" {
 					ui.Text(c, detail).FontSize(12).TextColor(c.Theme().TextMuted).Selectable()
 				}
 			}
-			a.terminalUsageDetail(c, entry.Total, entry.Used, entry.Available)
-			a.terminalUsageDetail(c, entry.Inodes, entry.InodesUsed, entry.InodesFree)
+			space.total, space.used, space.available = entry.Total, entry.Used, entry.Available
+			inodes.total, inodes.used, inodes.available = entry.Inodes, entry.InodesUsed, entry.InodesFree
 		}
-		if entry.HasPercent {
-			a.terminalUsageProgress(c, a.T("%d%% used", entry.Percent), entry.Percent)
-		}
-		if entry.HasInodePercent {
-			a.terminalUsageProgress(c, a.T("%d%% inodes used", entry.InodePercent), entry.InodePercent)
-		}
+		a.terminalFilesystemCapacity(c, space)
+		a.terminalFilesystemCapacity(c, inodes)
 	}
 	if result.Truncated {
 		ui.Text(c, a.T("Showing the first 150 entries.")).FontSize(12).TextColor(c.Theme().TextMuted)
 	}
 }
 
-func (a *App) terminalUsageDetail(c *ui.Context, total, used, free string) {
-	if total == "" && used == "" && free == "" {
+type terminalCapacity struct {
+	name, percentage, total, used, available string
+	percent                                  int
+	hasPercent                               bool
+}
+
+func (a *App) terminalFilesystemCapacity(c *ui.Context, capacity terminalCapacity) {
+	if !capacity.hasPercent && capacity.total == "" && capacity.used == "" && capacity.available == "" {
 		return
 	}
-	ui.Row(c).Wrap().Gap(8).Children(func() {
-		for _, item := range []struct{ label, value string }{
-			{"Total: %s", total}, {"Used: %s", used}, {"Available: %s", free},
-		} {
-			if item.value != "" {
-				ui.Text(c, a.T(item.label, item.value)).FontSize(12).TextColor(c.Theme().TextMuted).Selectable()
+	t := c.Theme()
+	usedColor, percentageColor := t.Accent, t.Text
+	availableColor := t.Border.Mix(t.TextMuted, 0.45)
+	switch {
+	case capacity.percent >= 95:
+		usedColor, percentageColor = t.Danger, t.Danger
+	case capacity.percent >= 85:
+		usedColor, percentageColor = t.Warning, t.Warning
+	}
+	ui.Column(c).FillWidth().Gap(5).Children(func() {
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, capacity.name).FontSize(12).Bold().Grow(1).MinWidth(0)
+			if capacity.hasPercent {
+				ui.Text(c, capacity.percentage).FontSize(12).Bold().TextColor(percentageColor).Selectable()
+			}
+		})
+		if capacity.hasPercent {
+			fraction := float64(max(0, min(100, capacity.percent))) / 100
+			bar := ui.Progress(c, fraction).Label(a.T("%s usage", capacity.name)).Height(9).Radius(4.5).FillWidth().
+				TextColor(usedColor).Background(availableColor)
+			if c.Preferences().HighContrast {
+				bar.Border(1, t.Text)
 			}
 		}
+		ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+			usedLabel, availableLabel := a.T("Used"), a.T("Available")
+			if capacity.used != "" {
+				usedLabel = a.T("Used: %s", capacity.used)
+			}
+			if capacity.available != "" {
+				availableLabel = a.T("Available: %s", capacity.available)
+			}
+			if capacity.hasPercent || capacity.used != "" {
+				terminalCapacityLegend(c, usedLabel, usedColor, capacity.hasPercent)
+			}
+			if capacity.hasPercent || capacity.available != "" {
+				terminalCapacityLegend(c, availableLabel, availableColor, capacity.hasPercent)
+			}
+			if capacity.total != "" {
+				ui.Text(c, a.T("Total: %s", capacity.total)).FontSize(12).TextColor(t.TextMuted).Selectable()
+			}
+		})
 	})
 }
 
-func (a *App) terminalUsageProgress(c *ui.Context, label string, percent int) {
-	color := c.Theme().Text
-	switch {
-	case percent >= 95:
-		color = c.Theme().Danger
-	case percent >= 85:
-		color = c.Theme().Warning
-	}
-	ui.Text(c, label).FontSize(13).TextColor(color).Selectable()
-	ui.Progress(c, float64(max(0, min(100, percent)))/100).Label(label).FillWidth()
+func terminalCapacityLegend(c *ui.Context, label string, color ui.Color, swatch bool) {
+	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+		if swatch {
+			ui.Box(c).Size(8, 8).Shrink(0).Radius(2).Background(color).AccessHidden(true)
+		}
+		ui.Text(c, label).FontSize(12).Selectable()
+	})
 }
 
 func (a *App) terminalCommandReport(c *ui.Context, report *terminaloutput.CommandReport) {
@@ -223,7 +280,7 @@ func (a *App) composePSResult(c *ui.Context, result *terminaloutput.ComposePSRes
 	visible := 0
 	for _, service := range result.Services {
 		ui.Column(c.Key(service.Name)).FillWidth().MinWidth(0).Gap(6).PaddingY(4).Children(func() {
-			ui.Text(c, service.Name).Bold().FontSize(14).TextColor(c.Theme().Accent).Selectable()
+			terminalResultHeading(c, iconContainer, service.Name, c.Theme().Accent)
 			for index, container := range service.Containers {
 				ui.Column(c.Key(index)).FillWidth().MinWidth(0).Gap(3).Padding(8).Radius(5).
 					Border(1, c.Theme().Border).Children(func() {
