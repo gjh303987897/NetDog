@@ -51,6 +51,7 @@ type App struct {
 	Window         *mygo.Window
 	mobile         *mobileWorkspace
 	remoteDesktops map[string]*remoteDesktop
+	recent         recentConnectionState
 
 	Section              Section
 	Query                string
@@ -251,6 +252,10 @@ func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) s
 		session.SSHSessionName = name
 	}
 	a.addSessionTab(session)
+	switch host.Protocol {
+	case domain.ProtocolSSH, domain.ProtocolVNC, domain.ProtocolRDP, domain.ProtocolTelnet, domain.ProtocolSerial:
+		a.trackRecentConnection(id, hostConnectionRef(host))
+	}
 	a.startHostSession(id, host)
 	a.persist()
 	return id
@@ -444,6 +449,9 @@ func (a *App) setSessionStatus(id string, status domain.SessionStatus) {
 			a.Sessions[i].Status = status
 			a.Sessions[i].Error = ""
 			a.Sessions[i].ExitCode = nil
+			if status == domain.SessionConnected {
+				a.recordRecentConnection(id)
+			}
 			return
 		}
 	}
@@ -560,6 +568,7 @@ func neighborSessionTab(sessions []domain.Session, index int) string {
 }
 
 func (a *App) releaseSession(id string) {
+	delete(a.recent.pending, id)
 	delete(a.openingPanes, id)
 	delete(a.terminalHighlights, id)
 	a.disconnectDatabase(id)
@@ -664,6 +673,7 @@ func (a *App) CloseAll() {
 		}
 	}
 	a.Sessions = nil
+	clear(a.recent.pending)
 	a.Active = ""
 	a.focusedTerminal = ""
 	a.pendingTerminalFocus = ""
@@ -1485,6 +1495,8 @@ func (a *App) AttachStore(s *store.Store) error {
 	a.store = s
 	a.loadTransferTasks(s)
 	a.connectionGroups, a.connectionGroupError = s.LoadConnectionGroups()
+	a.recent.history, a.recent.loadError = s.LoadRecentConnections()
+	a.recent.saveFailed = false
 	// Always open the services directory. Restored sessions remain in their tabs.
 	a.Section = SectionServices
 	if found {

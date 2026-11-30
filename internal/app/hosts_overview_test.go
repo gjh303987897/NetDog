@@ -3,6 +3,7 @@ package app
 import (
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -68,6 +69,9 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 			if !tt.HasText("Saved Proxmox VE connections") || !tt.HasText("Saved database connections") || tt.HasText(host.Label) != wide {
 				t.Fatal("saved services are missing from the startup page or SSH hosts are mixed in")
 			}
+			if !tt.HasText("Recent connections") || !tt.HasText("No recent connections.") {
+				t.Fatal("new installations should show the empty history section")
+			}
 			if !wide {
 				click("Hosts")
 				if !tt.HasText(host.Label) || tt.HasText(proxmox.Name) || tt.HasText(db.Name) || tt.HasText("Saved VNC connections") {
@@ -98,6 +102,38 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 			tt.Frame()
 			if len(a.Sessions) != 2 || !tt.HasText("overview_records") {
 				t.Fatal("saved database did not open in its own session tab")
+			}
+
+			reopened := New()
+			t.Cleanup(reopened.CloseAll)
+			if layout.platform != "" {
+				reopened.MobileWindowOptions(layout.platform)
+			}
+			if err := reopened.AttachStore(vault); err != nil {
+				t.Fatal(err)
+			}
+			want := domain.RecentConnections{databaseConnectionRef(db.ID), proxmoxConnectionRef(proxmox.ID)}
+			if !slices.Equal(reopened.recent.history, want) {
+				t.Fatalf("reopened history = %v, want %v", reopened.recent.history, want)
+			}
+			restarted := ui.NewTester(reopened.View, layout.width, layout.height)
+			title, titleFound := restarted.Find("Recent connections")
+			recentDB, dbFound := restarted.Find(db.Name)
+			recentPVE, pveFound := restarted.Find(proxmox.Name)
+			saved, savedFound := restarted.Find("Saved VNC connections")
+			if !titleFound || !dbFound || !pveFound || !savedFound || !(title.Y < recentDB.Y && recentDB.Y < recentPVE.Y && recentPVE.Y < saved.Y) {
+				t.Fatal("the first section did not show the most recent service first")
+			}
+			if err := restarted.Click(proxmox.Name); err != nil {
+				t.Fatal(err)
+			}
+			waitSSHState(t, reopened, func() bool {
+				pve := reopened.proxmox.sessions[reopened.Active]
+				return pve != nil && pve.client != nil
+			})
+			want[0], want[1] = want[1], want[0]
+			if !slices.Equal(reopened.recent.history, want) {
+				t.Fatalf("reopening from the list did not move the service to the top: %v", reopened.recent.history)
 			}
 		})
 	}

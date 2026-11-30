@@ -42,10 +42,12 @@ func (a *App) serviceSearch(c *ui.Context) {
 
 func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 	query := strings.ToLower(strings.TrimSpace(a.serviceQuery))
+	catalog := a.connectionCatalog()
+	a.recentConnectionsView(c, colors, catalog, query)
 	var grouped []savedConnection
 	hasGrouped := make(map[Section]bool)
 	ungrouped := make(map[Section][]savedConnection)
-	for _, conn := range a.connectionCatalog() {
+	for _, conn := range catalog {
 		if !a.matchesConnection(conn, query) {
 			continue
 		}

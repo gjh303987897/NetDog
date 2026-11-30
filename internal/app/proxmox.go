@@ -275,6 +275,7 @@ func (a *App) connectProxmox(config domain.ProxmoxConnection) {
 	session := &proxmoxSession{id: id, config: config, category: "guests"}
 	workspace.sessions[id], workspace.notice = session, i18n.Message{}
 	a.addSessionTab(domain.Session{ID: id, Kind: domain.SessionProxmox, Title: config.Name})
+	a.trackRecentConnection(id, proxmoxConnectionRef(config.ID))
 	if err != nil {
 		session.notice = i18n.M(err.Error())
 		a.setSessionError(id, err.Error())

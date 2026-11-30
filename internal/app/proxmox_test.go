@@ -201,6 +201,7 @@ func TestProxmoxFailedConnectionStaysInTab(t *testing.T) {
 	a := New()
 	a.Settings.Language = domain.LanguageEnglish
 	t.Cleanup(a.CloseAll)
+	a.proxmox.connections = []domain.ProxmoxConnection{config}
 	a.addSessionTab(domain.Session{ID: "shell", Title: "Existing shell", Local: true})
 	a.connectProxmox(config)
 	id := a.Active
@@ -217,6 +218,9 @@ func TestProxmoxFailedConnectionStaysInTab(t *testing.T) {
 	}
 	if a.Active != "shell" || len(a.Sessions) != 1 {
 		t.Fatal("closing the failed tab did not return to the terminal")
+	}
+	if len(a.recent.history) != 0 || len(a.recent.pending) != 0 {
+		t.Fatal("a failed connection was recorded or left pending after the tab closed")
 	}
 }
 

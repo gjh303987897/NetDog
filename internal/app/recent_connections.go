@@ -1,0 +1,95 @@
+package app
+
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+
+	"netdog/internal/domain"
+	"netdog/internal/theme"
+)
+
+type recentConnectionState struct {
+	history    domain.RecentConnections
+	pending    map[string]domain.ConnectionRef
+	loadError  error
+	saveFailed bool
+}
+
+func (a *App) trackRecentConnection(id string, ref domain.ConnectionRef) {
+	if ref.ID == "" {
+		return
+	}
+	if a.recent.pending == nil {
+		a.recent.pending = make(map[string]domain.ConnectionRef)
+	}
+	a.recent.pending[id] = ref
+}
+
+func (a *App) recordRecentConnection(id string) {
+	ref, tracked := a.recent.pending[id]
+	if !tracked {
+		return
+	}
+	delete(a.recent.pending, id)
+	if !a.hasRecentProfile(ref) {
+		return
+	}
+	history := a.recent.history.Remember(ref)
+	if slices.Equal(history, a.recent.history) && !a.recent.saveFailed {
+		return
+	}
+	a.recent.history = history
+	if a.store != nil && a.recent.loadError == nil {
+		a.recent.saveFailed = a.store.SaveRecentConnections(history) != nil
+	}
+}
+
+func (a *App) hasRecentProfile(ref domain.ConnectionRef) bool {
+	switch ref.Kind {
+	case domain.HostConnection:
+		return slices.ContainsFunc(a.Hosts, func(host domain.Host) bool { return host.ID == ref.ID })
+	case domain.DatabaseConnectionKind:
+		return slices.ContainsFunc(a.database.connections, func(config domain.DatabaseConnection) bool { return config.ID == ref.ID })
+	case domain.ProxmoxConnectionKind:
+		return slices.ContainsFunc(a.proxmox.connections, func(config domain.ProxmoxConnection) bool { return config.ID == ref.ID })
+	default:
+		return false
+	}
+}
+
+func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog []savedConnection, query string) {
+	references := make(map[domain.ConnectionRef]savedConnection, len(catalog))
+	for _, conn := range catalog {
+		references[conn.Ref] = conn
+	}
+	section := c.Key("recent-connections")
+	ui.Column(section).FillWidth().MinWidth(0).Padding(8).Gap(6).
+		Radius(9).Border(1, c.Theme().Border).Children(func() {
+		ui.Text(section, a.T("Recent connections")).Padding(2, 4).FontSize(14).FontWeight(600)
+		shown, hasRecent := false, false
+		for _, ref := range a.recent.history {
+			conn, found := references[ref]
+			if !found {
+				continue
+			}
+			hasRecent = true
+			if a.matchesConnection(conn, query) {
+				shown = true
+				a.overviewConnectionRow(section, colors, conn)
+			}
+		}
+		if a.recent.loadError != nil {
+			ui.Text(section, a.T("Could not load recent connections.")).TextColor(c.Theme().Danger).Padding(2, 4)
+		} else if !shown {
+			label := "No recent connections."
+			if query != "" && hasRecent {
+				label = "No matching connections."
+			}
+			ui.Text(section, a.T(label)).TextColor(c.Theme().TextMuted).Padding(2, 4)
+		}
+		if a.recent.saveFailed {
+			ui.Text(section, a.T("Could not save recent connections.")).TextColor(c.Theme().Danger).Padding(2, 4)
+		}
+	})
+}

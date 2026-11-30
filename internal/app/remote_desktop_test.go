@@ -117,6 +117,9 @@ func TestNativeDesktopOpensFromMobileServicesThroughSSH(t *testing.T) {
 	if a.mobile.page != mobileSessions || len(a.Sessions) != 1 || a.Sessions[0].Desktop != domain.ProtocolVNC || len(a.mobile.terminals) != 0 {
 		t.Fatal("saved VNC host did not open the native viewer")
 	}
+	if len(a.recent.history) != 1 || a.recent.history[0] != hostConnectionRef(host) {
+		t.Fatalf("recent connections should contain the VNC target: %v", a.recent.history)
+	}
 	if tt.HasText("SFTP") {
 		t.Fatal("terminal actions should not show in a remote desktop session")
 	}

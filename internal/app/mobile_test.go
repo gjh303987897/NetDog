@@ -119,6 +119,9 @@ func TestMobileTerminalThroughJumpHost(t *testing.T) {
 		}
 		return strings.Contains(output.String(), "mobile-echo")
 	})
+	waitSSHState(t, a, func() bool {
+		return len(a.recent.history) == 1 && a.recent.history[0] == hostConnectionRef(target)
+	})
 	select {
 	case forwarded := <-jump.Forwarded:
 		if forwarded != address(target) {

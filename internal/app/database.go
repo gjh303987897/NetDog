@@ -164,6 +164,7 @@ func (a *App) connectDatabase(config domain.DatabaseConnection, temporaryFile st
 	session := &databaseSession{id: id, ctx: ctx, cancel: cancel, config: config, temporaryFile: temporaryFile, row: -1}
 	workspace.sessions[id], workspace.notice = session, i18n.Message{}
 	a.addSessionTab(domain.Session{ID: id, Kind: domain.SessionDatabase, Title: config.Name})
+	a.trackRecentConnection(id, databaseConnectionRef(config.ID))
 	fail := func(notice i18n.Message) {
 		session.operation = nil
 		session.notice, session.failed = notice, true
