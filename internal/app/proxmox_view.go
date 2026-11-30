@@ -91,10 +91,13 @@ func (a *App) proxmoxConnectionsView(c *ui.Context) {
 				workspace.draft = &domain.ProxmoxConnection{}
 				workspace.notice, workspace.deleteID = i18n.Message{}, ""
 			}
+			a.connectionGroupButton(c, SectionProxmox, domain.ConnectionRef{})
 			if len(workspace.connections) == 0 {
 				ui.Text(c, a.T("No Proxmox connections saved.")).TextColor(c.Theme().TextMuted)
 			}
-			for _, connection := range workspace.connections {
+			drawGroupedConnections(a, c, workspace.connections, func(conn domain.ProxmoxConnection) string {
+				return a.connectionGroups.Name(proxmoxConnectionRef(conn.ID), "")
+			}, func(c *ui.Context, connection domain.ProxmoxConnection) {
 				ui.Column(c.Key(connection.ID)).FillWidth().Padding(12).Gap(6).
 					Background(c.Theme().Surface).Radius(8).Children(func() {
 					ui.Text(c, connection.Name).Bold().SingleLine()
@@ -121,12 +124,13 @@ func (a *App) proxmoxConnectionsView(c *ui.Context) {
 						if ui.Button(c, a.T("Edit")).Height(44).Clicked() {
 							workspace.draft, workspace.notice, workspace.deleteID = &connection, i18n.Message{}, ""
 						}
+						a.connectionGroupButton(c, SectionProxmox, proxmoxConnectionRef(connection.ID))
 						if ui.Button(c, a.T("Delete")).Height(44).Clicked() {
 							workspace.deleteID = connection.ID
 						}
 					})
 				})
-			}
+			})
 		})
 	})
 }

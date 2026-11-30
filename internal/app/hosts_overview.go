@@ -1,18 +1,19 @@
 package app
 
 import (
-	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
+	"netdog/internal/domain"
 	"netdog/internal/theme"
 )
 
 func (a *App) servicesPage(c *ui.Context, colors theme.Palette) {
 	ui.Column(c.Key("services-page")).Fill().MinWidth(0).MinHeight(0).Background(colors.Panel).Children(func() {
 		if a.mobile == nil {
-			a.pageHeader(c, "Services", "", "New Local Terminal", func() { a.OpenLocalTerminal() })
+			a.pageHeader(c, "Services", "", "New Local Terminal", func() { a.OpenLocalTerminal() },
+				func() { a.connectionGroupButton(c, SectionServices, domain.ConnectionRef{}) })
 		} else {
 			ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("Services")).FontSize(24).Bold().Grow(1).MinWidth(0)
@@ -20,7 +21,10 @@ func (a *App) servicesPage(c *ui.Context, colors theme.Palette) {
 					a.Section = SectionPersistentSSH
 				}
 			})
-			ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Children(func() { a.serviceSearch(c) })
+			ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+				a.serviceSearch(c)
+				a.connectionGroupButton(c, SectionServices, domain.ConnectionRef{})
+			})
 			ui.Divider(c)
 		}
 		ui.Scroll(c.Key("service-list")).Grow(1).MinHeight(0).FillWidth().Children(func() {
@@ -37,91 +41,76 @@ func (a *App) serviceSearch(c *ui.Context) {
 }
 
 func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
-	a.loadProxmoxConnections()
-	a.loadDatabaseConnections()
 	query := strings.ToLower(strings.TrimSpace(a.serviceQuery))
-	matches := func(fields ...string) bool {
-		for _, field := range fields {
-			if strings.Contains(strings.ToLower(field), query) {
-				return true
-			}
+	var grouped []savedConnection
+	hasGrouped := make(map[Section]bool)
+	ungrouped := make(map[Section][]savedConnection)
+	for _, conn := range a.connectionCatalog() {
+		if !a.matchesConnection(conn, query) {
+			continue
 		}
-		return false
+		if a.connectionGroupName(conn) != "" {
+			grouped = append(grouped, conn)
+			hasGrouped[conn.section] = true
+		} else if conn.section != SectionKnownHosts {
+			ungrouped[conn.section] = append(ungrouped[conn.section], conn)
+		}
 	}
-	empty := func(label string) {
-		if query != "" {
-			label = "No matching connections."
-		}
-		ui.Text(c, a.T(label)).Padding(2, 4, 6, 4).TextColor(c.Theme().TextMuted)
-	}
-	a.serviceGroup(c, SectionVNC, "Saved VNC connections", "Manage VNC", func() {
-		hosts := a.filterHosts(true, query)
-		if len(hosts) == 0 {
-			empty("No VNC connections saved.")
-		}
-		for _, host := range hosts {
-			if a.mobile != nil {
-				a.mobileHostRow(c, host)
-			} else {
-				a.hostRow(c, colors, host)
-			}
-		}
+	drawGroupedConnections(a, c.Key("custom-groups"), grouped, a.connectionGroupName, func(c *ui.Context, conn savedConnection) {
+		a.overviewConnectionRow(c, colors, conn)
 	})
-	a.serviceGroup(c, SectionProxmox, "Saved Proxmox connections", "Manage Proxmox VE", func() {
-		if a.proxmox.loadError != nil {
-			ui.Text(c, a.T("Could not load saved Proxmox connections.")).TextColor(c.Theme().Danger)
-			return
-		}
-		shown := false
-		for _, config := range a.proxmox.connections {
-			if !matches(config.Name, config.Endpoint) {
-				continue
+	for _, service := range []struct {
+		section                      Section
+		title, action, empty, failed string
+		err                          error
+	}{
+		{SectionVNC, "Saved VNC connections", "Manage VNC", "No VNC connections saved.", "", nil},
+		{SectionProxmox, "Saved Proxmox connections", "Manage Proxmox VE", "No Proxmox connections saved.", "Could not load saved Proxmox connections.", a.proxmox.loadError},
+		{SectionDatabase, "Saved database connections", "Manage databases", "No database connections saved.", "Could not load saved database connections.", a.database.loadError},
+	} {
+		a.serviceGroup(c, service.section, service.title, service.action, func() {
+			if service.err != nil {
+				ui.Text(c, a.T(service.failed)).TextColor(c.Theme().Danger)
+				return
 			}
-			shown = true
-			if savedConnectionRow(c.Key(config.ID), colors, iconHosts, config.Name, config.Endpoint, true) {
-				a.connectProxmox(config)
-				c.Invalidate()
-			}
-		}
-		if !shown {
-			empty("No Proxmox connections saved.")
-		}
-	})
-	a.serviceGroup(c, SectionDatabase, "Saved database connections", "Manage databases", func() {
-		if a.database.loadError != nil {
-			ui.Text(c, a.T("Could not load saved database connections.")).TextColor(c.Theme().Danger)
-			return
-		}
-		shown := false
-		for _, config := range a.database.connections {
-			engine := string(config.Engine)
-			if !matches(config.Name, engine, config.Address(), config.Database, config.File) {
-				continue
-			}
-			shown = true
-			name, location := config.Name, config.Address()
-			if config.File != "" {
-				location = config.File
-				if name == "" {
-					name = filepath.Base(config.File)
+			connections := ungrouped[service.section]
+			if len(connections) == 0 {
+				label := service.empty
+				if query != "" {
+					label = "No matching connections."
+				} else if hasGrouped[service.section] {
+					label = "No ungrouped connections."
 				}
-			} else if config.Database != "" {
-				location += " / " + config.Database
+				ui.Text(c, a.T(label)).Padding(2, 4, 6, 4).TextColor(c.Theme().TextMuted)
 			}
-			supported := config.Engine.Supported()
-			detail := engine + " · " + location
-			if !supported {
-				detail = engine + " · " + a.T("This database engine is no longer supported.")
+			for _, conn := range connections {
+				a.overviewConnectionRow(c, colors, conn)
 			}
-			if savedConnectionRow(c.Key(config.ID), colors, iconDatabase, name, detail, supported) {
-				a.connectDatabase(config, "")
-				c.Invalidate()
-			}
+		})
+	}
+}
+
+func (a *App) overviewConnectionRow(c *ui.Context, colors theme.Palette, conn savedConnection) {
+	c = c.Key(conn.Ref.Key())
+	switch {
+	case conn.host != nil:
+		a.savedHostConnectionRow(c, colors, *conn.host)
+	case conn.proxmox != nil:
+		if savedConnectionRow(c, colors, iconHosts, conn.name, conn.detail, true) {
+			a.connectProxmox(*conn.proxmox)
+			c.Invalidate()
 		}
-		if !shown {
-			empty("No database connections saved.")
+	case conn.database != nil:
+		supported := conn.database.Engine.Supported()
+		detail := conn.detail
+		if !supported {
+			detail = a.T("This database engine is no longer supported.")
 		}
-	})
+		if savedConnectionRow(c, colors, iconDatabase, conn.name, conn.protocol+" · "+detail, supported) {
+			a.connectDatabase(*conn.database, "")
+			c.Invalidate()
+		}
+	}
 }
 
 func (a *App) serviceGroup(c *ui.Context, section Section, title, action string, content func()) {

@@ -89,10 +89,13 @@ func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 				ui.Text(c, a.T("Could not load database connections: %s", workspace.loadError)).TextColor(c.Theme().Danger)
 				return
 			}
+			a.connectionGroupButton(c, SectionDatabase, domain.ConnectionRef{})
 			if len(workspace.connections) == 0 {
 				ui.Text(c, a.T("No database connections saved.")).TextColor(c.Theme().TextMuted)
 			}
-			for _, config := range workspace.connections {
+			drawGroupedConnections(a, c, workspace.connections, func(conn domain.DatabaseConnection) string {
+				return a.connectionGroups.Name(databaseConnectionRef(conn.ID), "")
+			}, func(c *ui.Context, config domain.DatabaseConnection) {
 				ui.Column(c.Key(config.ID)).FillWidth().Padding(12).Gap(6).Radius(8).Background(c.Theme().Surface).Children(func() {
 					ui.Text(c, config.Name).Bold().SingleLine()
 					location := config.Address() + " / " + config.Database
@@ -104,7 +107,7 @@ func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 					if !supported {
 						ui.Text(c, a.T("This database engine is no longer supported.")).TextColor(c.Theme().TextMuted).FontSize(12)
 					}
-					ui.Row(c).Gap(6).Children(func() {
+					ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 						if workspace.deleteID == config.ID {
 							if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
 								workspace.deleteID = ""
@@ -127,12 +130,13 @@ func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 								workspace.notice = i18n.Message{}
 							}
 						}
+						a.connectionGroupButton(c, SectionDatabase, databaseConnectionRef(config.ID))
 						if ui.Button(c, a.T("Delete")).Height(44).Clicked() {
 							workspace.deleteID = config.ID
 						}
 					})
 				})
-			}
+			})
 		})
 	})
 }

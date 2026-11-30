@@ -345,6 +345,9 @@ func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		a.pageHeader(c, "Known Hosts", "", "New host", a.BeginNewHost,
 			func() { a.localTerminalButton(c) }, func() { a.sshConfigImportButton(c, false) })
+		ui.Row(c).FillWidth().Padding(12, 12, 0, 12).Children(func() {
+			a.connectionGroupButton(c, SectionKnownHosts, domain.ConnectionRef{})
+		})
 		ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).
 			FillWidth().Padding(12).Children(func() {
 			ui.Column(c).FillWidth().Gap(5).Children(func() { a.savedHostRows(c, colors, a.visibleHosts(false)) })
@@ -365,7 +368,8 @@ func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
 	}
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		if a.mobile == nil {
-			a.pageHeader(c, "VNC", "Saved VNC connections", "Add VNC", a.beginNewVNC)
+			a.pageHeader(c, "VNC", "Saved VNC connections", "Add VNC", a.beginNewVNC,
+				func() { a.connectionGroupButton(c, SectionVNC, domain.ConnectionRef{}) })
 		} else {
 			ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 				if ui.Button(c, a.T("Back")).Height(44).Clicked() {
@@ -377,7 +381,10 @@ func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
 					a.beginNewVNC()
 				}
 			})
-			ui.TextInput(c, &a.Query).Label(a.T("Search hosts")).Placeholder(a.T("Search hosts")).FillWidth().Margin(0, 12, 4, 12)
+			ui.Row(c).FillWidth().Padding(0, 12, 4, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &a.Query).Label(a.T("Search hosts")).Placeholder(a.T("Search hosts")).Grow(1).MinWidth(0)
+				a.connectionGroupButton(c, SectionVNC, domain.ConnectionRef{})
+			})
 		}
 		ui.Scroll(c.Key("vnc-connections")).FillWidth().Grow(1).MinHeight(0).Padding(12).Children(func() {
 			ui.Column(c).FillWidth().Gap(5).Children(func() {
@@ -385,13 +392,7 @@ func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
 				if len(hosts) == 0 {
 					ui.Text(c, a.T("No VNC connections found")).Padding(8).TextColor(c.Theme().TextMuted)
 				}
-				for _, host := range hosts {
-					if a.mobile != nil {
-						a.mobileHostRow(c, host)
-					} else {
-						a.hostRow(c, colors, host)
-					}
-				}
+				a.groupedHostRows(c, colors, hosts)
 			})
 		})
 	})
@@ -852,7 +853,19 @@ func (a *App) savedHostRows(c *ui.Context, colors theme.Palette, hosts []domain.
 	if len(hosts) == 0 {
 		a.emptySavedHosts(c)
 	}
-	for _, host := range hosts {
+	a.groupedHostRows(c, colors, hosts)
+}
+
+func (a *App) groupedHostRows(c *ui.Context, colors theme.Palette, hosts []domain.Host) {
+	drawGroupedConnections(a, c, hosts, func(host domain.Host) string {
+		return a.connectionGroups.Name(hostConnectionRef(host), host.Group)
+	}, func(c *ui.Context, host domain.Host) { a.savedHostConnectionRow(c, colors, host) })
+}
+
+func (a *App) savedHostConnectionRow(c *ui.Context, colors theme.Palette, host domain.Host) {
+	if a.mobile != nil {
+		a.mobileHostRow(c, host)
+	} else {
 		a.hostRow(c, colors, host)
 	}
 }
@@ -931,6 +944,9 @@ func (a *App) hostRow(c *ui.Context, colors theme.Palette, host domain.Host) {
 		if m.Item(a.T("Edit")).Chosen() {
 			a.EditHost(host.ID)
 		}
+		if m.Item(a.T("Change group…")).Chosen() {
+			a.openConnectionGroupDialog(savedHostSection(host), hostConnectionRef(host))
+		}
 		m.Separator()
 		if m.Item(a.T("Delete")).Chosen() {
 			a.DeleteHost(host.ID)
@@ -1002,9 +1018,6 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 								a.hostDraft.Port = n
 							}
 						}
-					})
-					ui.Column(c).Grow(1).Children(func() {
-						a.field(c, "Group", &a.hostDraft.Group, "Production")
 					})
 				})
 				ui.Row(c).FillWidth().AlignItems(ui.End).Gap(12).Children(func() {

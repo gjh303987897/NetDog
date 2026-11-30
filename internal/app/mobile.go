@@ -178,7 +178,7 @@ func (a *App) mobileView(c *ui.Context) {
 			body.Children(func() {
 				if wide {
 					ui.Column(c.Key("sidebar")).Width(264).Shrink(0).FillHeight().Background(colors.Sidebar).Children(func() {
-						a.mobileHostsView(c, true, colors.Sidebar)
+						a.mobileHostsView(c, true, colors, colors.Sidebar)
 						if !a.mobileGlassEnabled() {
 							a.mobileNavigation(c, true)
 						}
@@ -192,7 +192,7 @@ func (a *App) mobileView(c *ui.Context) {
 						case mobileServices:
 							a.servicesPage(c, colors)
 						case mobileHosts:
-							a.mobileHostsView(c, false, appTheme.Background)
+							a.mobileHostsView(c, false, colors, appTheme.Background)
 						case mobileSessions:
 							a.mobileSessionsView(c, colors, wide)
 						case mobileSettings:
@@ -245,7 +245,7 @@ func (a *App) showMobilePage(page mobilePage) {
 	}
 }
 
-func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
+func (a *App) mobileHostsView(c *ui.Context, wide bool, colors theme.Palette, background ui.Color) {
 	ui.Column(c).Grow(1).Basis(0).FillWidth().MinHeight(0).Padding(12).Gap(10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("Known Hosts")).FontSize(24).Bold().Grow(1)
@@ -255,23 +255,25 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, background ui.Color) {
 			a.mobileGlassNavigation(c, true, background)
 		}
 		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
-		a.sshConfigImportButton(c, true)
+		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+			a.sshConfigImportButton(c, true)
+			a.connectionGroupButton(c, SectionKnownHosts, domain.ConnectionRef{})
+		})
 		if !a.notice.Empty() {
 			ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
 		}
 		ui.Scroll(c).Fill().Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				count := 0
+				var hosts []domain.Host
 				for _, host := range a.visibleHosts(false) {
-					if host.Protocol != domain.ProtocolSSH && !host.Protocol.IsRemoteDesktop() {
-						continue
+					if host.Protocol == domain.ProtocolSSH || host.Protocol.IsRemoteDesktop() {
+						hosts = append(hosts, host)
 					}
-					count++
-					a.mobileHostRow(c, host)
 				}
-				if count == 0 {
+				if len(hosts) == 0 {
 					ui.Text(c, a.T("No hosts found")).TextColor(c.Theme().TextMuted)
 				}
+				a.groupedHostRows(c, colors, hosts)
 			})
 		})
 	})
@@ -319,6 +321,9 @@ func (a *App) mobileHostRow(c *ui.Context, host domain.Host) {
 			}
 			if m.Item(a.T("Edit")).Chosen() {
 				a.EditHost(host.ID)
+			}
+			if m.Item(a.T("Change group…")).Chosen() {
+				a.openConnectionGroupDialog(savedHostSection(host), hostConnectionRef(host))
 			}
 		}).Label(a.T("Connection options for %s", host.Label)).Height(52).Shrink(0)
 	})

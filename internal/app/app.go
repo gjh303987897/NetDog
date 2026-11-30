@@ -55,6 +55,9 @@ type App struct {
 	Section              Section
 	Query                string
 	serviceQuery         string
+	connectionGroups     domain.ConnectionGroups
+	connectionGroupError error
+	connectionGroupEdit  *connectionGroupDialog
 	Selected             string
 	Hosts                []domain.Host
 	Sessions             []domain.Session
@@ -205,14 +208,14 @@ func New() *App {
 
 // visibleHosts filters the vault by connection list and the current query.
 func (a *App) visibleHosts(vncOnly bool) []domain.Host {
-	return a.filterHosts(vncOnly, a.Query)
-}
-
-func (a *App) filterHosts(vncOnly bool, query string) []domain.Host {
 	out := make([]domain.Host, 0, len(a.Hosts))
 	for _, host := range a.Hosts {
-		if (host.Protocol == domain.ProtocolVNC) == vncOnly && host.Matches(query) {
-			out = append(out, host)
+		if (host.Protocol == domain.ProtocolVNC) == vncOnly {
+			searchable := host
+			searchable.Group = a.connectionGroups.Name(hostConnectionRef(host), host.Group)
+			if searchable.Matches(a.Query) {
+				out = append(out, host)
+			}
 		}
 	}
 	return out
@@ -1479,6 +1482,7 @@ func (a *App) AttachStore(s *store.Store) error {
 	// startup state, which could overwrite the user's original vault.
 	a.store = s
 	a.loadTransferTasks(s)
+	a.connectionGroups, a.connectionGroupError = s.LoadConnectionGroups()
 	// Always open the services directory. Restored sessions remain in their tabs.
 	a.Section = SectionServices
 	if found {
@@ -1681,6 +1685,7 @@ func (a *App) View(c *ui.Context) {
 		a.databaseCloseView(c)
 		a.sshConfigImportView(c)
 		a.sshCloseView(c)
+		a.connectionGroupDialogView(c)
 		a.persistentTaskDialog(c)
 		a.reconcilePersistentSSH()
 		return
@@ -1692,6 +1697,7 @@ func (a *App) View(c *ui.Context) {
 	a.databaseCloseView(c)
 	a.sshConfigImportView(c)
 	a.sshCloseView(c)
+	a.connectionGroupDialogView(c)
 	a.persistentTaskDialog(c)
 	a.reconcilePersistentSSH()
 }
