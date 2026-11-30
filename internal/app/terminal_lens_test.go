@@ -110,3 +110,50 @@ func TestTerminalLensShowsCompletedCommandsAndKeepsOriginalTerminal(t *testing.T
 		t.Fatal("disabling formatted output should remove its view and preserve the terminal")
 	}
 }
+
+func TestTerminalLensRendersDirectoryAndFilesystemResults(t *testing.T) {
+	a := terminalOutputApp(t)
+	term := extensionTerminal(t, a, "one")
+	a.watchTerminalExtensions("one", term)
+	tt := ui.NewTester(a.View, 1000, 760)
+	original, ok := tt.Find("Terminal")
+	if !ok {
+		t.Fatal("original terminal is missing")
+	}
+	for _, fixture := range []struct {
+		command, output string
+		labels          []string
+	}{
+		{"ls -a", ".  ..  .hidden  another file\r\n", []string{".hidden  another file"}},
+		{"ls -al", "total 4\r\n-rw-r--r-- 1 admin staff 25 Nov 30 10:21 'another file'\r\n",
+			[]string{"'another file'", "Owner: admin", "-rw-r--r--"}},
+		{"df -h", "Filesystem Size Used Avail Use% Mounted on\r\n/dev/vda1 20G 19G 1G 95% /mount here\r\n",
+			[]string{"/mount here", "95% used", "Total: 20G", "Available: 1G"}},
+	} {
+		prompt := "dev$ "
+		if fixture.command != "ls -a" {
+			prompt = ""
+		}
+		term.Feed([]byte(prompt + fixture.command + "\r\n" + fixture.output + "dev$ "))
+		waitTerminalExtension(t, a, func() bool {
+			lens := a.extension("one").lens
+			return lens != nil && lens.Title == fixture.command
+		})
+		tt.Frame()
+		formatted, found := tt.Find("Formatted terminal output")
+		if !found || formatted != original {
+			t.Fatalf("%s: formatted view did not match terminal viewport: %+v", fixture.command, formatted)
+		}
+		for _, label := range fixture.labels {
+			if !tt.HasText(label) {
+				t.Errorf("%s: formatted view is missing %q", fixture.command, label)
+			}
+		}
+	}
+	if err := tt.Click("Show original terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("95% used") || !strings.Contains(term.Text(), "95% /mount here") {
+		t.Fatal("switching back did not restore the original filesystem report")
+	}
+}

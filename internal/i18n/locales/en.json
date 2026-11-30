@@ -1104,6 +1104,15 @@
   "Unhealthy": "Unhealthy",
   "Failed exit": "Failed exit",
   "Exited normally": "Exited normally",
+  "Owner: %s": "Owner: %s",
+  "Group: %s": "Group: %s",
+  "Size: %s": "Size: %s",
+  "No filesystems listed.": "No filesystems listed.",
+  "Reported units: %s": "Reported units: %s",
+  "%d%% used": "%d%% used",
+  "Total: %s": "Total: %s",
+  "Used: %s": "Used: %s",
+  "Available: %s": "Available: %s",
   "%s\nPorts: %s": "%s\nPorts: %s",
   "Showing the first 100 containers.": "Showing the first 100 containers."
 }

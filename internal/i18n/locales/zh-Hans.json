@@ -1104,6 +1104,15 @@
   "Unhealthy": "健康检查未通过",
   "Failed exit": "异常退出",
   "Exited normally": "正常退出",
+  "Owner: %s": "所有者：%s",
+  "Group: %s": "所属组：%s",
+  "Size: %s": "大小：%s",
+  "No filesystems listed.": "没有列出的文件系统。",
+  "Reported units: %s": "命令报告的单位：%s",
+  "%d%% used": "已使用 %d%%",
+  "Total: %s": "总量：%s",
+  "Used: %s": "已用：%s",
+  "Available: %s": "可用：%s",
   "%s\nPorts: %s": "%s\n端口：%s",
   "Showing the first 100 containers.": "显示前 100 个容器。"
 }

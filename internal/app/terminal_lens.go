@@ -27,12 +27,87 @@ func (a *App) terminalLensMenu(m *ui.Menu, id string, extra *terminalExtension) 
 }
 
 func (a *App) terminalLensResult(c *ui.Context, lens *terminaloutput.Lens) {
-	if lens.Compose != nil {
+	switch {
+	case lens.Compose != nil:
 		a.composePSResult(c, lens.Compose)
+	case lens.Directory != nil:
+		a.terminalDirectoryResult(c, lens.Directory)
+	case lens.Filesystems != nil:
+		a.terminalFilesystemResult(c, lens.Filesystems)
+	default:
+		for _, row := range lens.Rows {
+			ui.Text(c, row.Text(a.Locale())).FontSize(13).Selectable()
+		}
+	}
+}
+
+func (a *App) terminalDirectoryResult(c *ui.Context, result *terminaloutput.DirectoryListing) {
+	if result.Columns != "" {
+		ui.Text(c, result.Columns).Font("monospace").FontSize(13).FillWidth().Selectable()
 		return
 	}
-	for _, row := range lens.Rows {
-		ui.Text(c, row.Text(a.Locale())).FontSize(13).Selectable()
+	if len(result.Entries) == 0 {
+		ui.Text(c, a.T("No files")).FontSize(13)
+		return
+	}
+	for index, entry := range result.Entries {
+		if index != 0 {
+			ui.Divider(c)
+		}
+		nameColor := c.Theme().Text
+		if entry.Mode[0] == 'd' || entry.Mode[0] == 'l' {
+			nameColor = c.Theme().Accent
+		}
+		ui.Text(c, entry.Name).Font("monospace").FontSize(13).TextColor(nameColor).Bold().Selectable()
+		ui.Row(c).Wrap().Gap(8).Children(func() {
+			ui.Text(c, entry.Mode).Font("monospace").FontSize(12).Selectable()
+			for _, detail := range []string{
+				a.T("Owner: %s", entry.Owner), a.T("Group: %s", entry.Group),
+				a.T("Size: %s", entry.Size), entry.Modified,
+			} {
+				ui.Text(c, detail).FontSize(12).TextColor(c.Theme().TextMuted).Selectable()
+			}
+		})
+	}
+	if result.Truncated {
+		ui.Text(c, a.T("Showing the first 150 entries.")).FontSize(12).TextColor(c.Theme().TextMuted)
+	}
+}
+
+func (a *App) terminalFilesystemResult(c *ui.Context, result *terminaloutput.FilesystemUsage) {
+	if len(result.Entries) == 0 {
+		ui.Text(c, a.T("No filesystems listed.")).FontSize(13)
+		return
+	}
+	if result.Units != "" {
+		ui.Text(c, a.T("Reported units: %s", result.Units)).FontSize(12).TextColor(c.Theme().TextMuted)
+	}
+	for index, entry := range result.Entries {
+		if index != 0 {
+			ui.Divider(c)
+		}
+		ui.Text(c, entry.Mount).Bold().FontSize(14).Selectable()
+		ui.Text(c, entry.Source).FontSize(12).TextColor(c.Theme().TextMuted).Selectable()
+		label := a.T("%d%% used", entry.Percent)
+		color := c.Theme().Text
+		switch {
+		case entry.Percent >= 95:
+			color = c.Theme().Danger
+		case entry.Percent >= 85:
+			color = c.Theme().Warning
+		}
+		ui.Text(c, label).FontSize(13).TextColor(color).Selectable()
+		ui.Progress(c, float64(max(0, min(100, entry.Percent)))/100).Label(label).FillWidth()
+		ui.Row(c).Wrap().Gap(8).Children(func() {
+			for _, detail := range []string{
+				a.T("Total: %s", entry.Total), a.T("Used: %s", entry.Used), a.T("Available: %s", entry.Available),
+			} {
+				ui.Text(c, detail).FontSize(12).TextColor(c.Theme().TextMuted).Selectable()
+			}
+		})
+	}
+	if result.Truncated {
+		ui.Text(c, a.T("Showing the first 150 entries.")).FontSize(12).TextColor(c.Theme().TextMuted)
 	}
 }
 

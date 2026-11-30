@@ -111,6 +111,8 @@ type Lens struct {
 	Title, Token string
 	Rows         []i18n.Message
 	Compose      *ComposePSResult
+	Directory    *DirectoryListing
+	Filesystems  *FilesystemUsage
 }
 
 func InspectLens(snapshot string) *Lens {
@@ -119,21 +121,30 @@ func InspectLens(snapshot string) *Lens {
 		return nil
 	}
 	args := strings.Fields(command)
-	if len(args) < 2 {
+	if len(args) == 0 {
 		return nil
 	}
 	var result Lens
 	switch args[0] {
 	case "git":
-		result.Title, result.Rows = "git status", gitStatus(args[1:], output)
+		if len(args) >= 2 {
+			result.Title, result.Rows = "git status", gitStatus(args[1:], output)
+		}
 	case "docker":
+		if len(args) < 2 {
+			return nil
+		}
 		if args[1] == "compose" {
 			result.Title, result.Compose = command, dockerComposePS(args[1:], output)
 		} else {
 			result.Title, result.Rows = "docker ps", dockerPS(args[1:], output)
 		}
+	case "ls":
+		result.Title, result.Directory = command, inspectLS(args[1:], output)
+	case "df":
+		result.Title, result.Filesystems = command, inspectDF(args[1:], output)
 	}
-	if len(result.Rows) == 0 && result.Compose == nil {
+	if len(result.Rows) == 0 && result.Compose == nil && result.Directory == nil && result.Filesystems == nil {
 		return nil
 	}
 	result.Token = snapshotToken(snapshot)
