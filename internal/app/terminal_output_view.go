@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
@@ -54,8 +56,10 @@ func (a *App) formattedTerminalView(c *ui.Context, id string, extra *terminalExt
 		progress = nil
 	}
 	title := "FFmpeg"
+	resultKey := "ffmpeg-progress"
 	if progress == nil {
 		title = extra.lens.Title
+		resultKey = extra.lens.Token
 	}
 	background := c.Theme().Surface.Alpha(1)
 	surface := ui.Column(c.Key("formatted")).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(1).
@@ -80,7 +84,9 @@ func (a *App) formattedTerminalView(c *ui.Context, id string, extra *terminalExt
 			}
 		})
 		ui.Scroll(c).Label(title).Grow(1).MinHeight(0).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Padding(10).Gap(8).Radius(6).Border(1, c.Theme().Border).Children(func() {
+			result := ui.Column(c.Key(resultKey)).FillWidth().Padding(10).Gap(8).Radius(6).Border(1, c.Theme().Border)
+			introPose(c, result, ui.Pose{Y: 5, Fade: 0.22}, 150*time.Millisecond)
+			result.Children(func() {
 				if progress != nil {
 					a.ffmpegProgress(c, *progress)
 				} else {

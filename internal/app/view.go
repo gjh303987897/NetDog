@@ -533,7 +533,9 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 		return
 	}
 	ui.Scroll(c.Key("settings-scroll")).Fill().Background(colors.Panel).Children(func() {
-		ui.Column(c).MaxWidth(680).FillWidth().Padding(28).Gap(18).Children(func() {
+		page := ui.Column(c).MaxWidth(680).FillWidth().Padding(28).Gap(18)
+		introPose(c, page, ui.Pose{X: -8, Fade: 0.10}, settingsPageIntroDuration)
+		page.Children(func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("Settings")).FontSize(24).Bold().Grow(1)
 				if ui.Button(c, a.T("Keyboard shortcuts")).Clicked() {

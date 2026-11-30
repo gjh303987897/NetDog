@@ -29,21 +29,25 @@ func (a *App) panelIntro(c *ui.Context, panel ui.Element) {
 	if !a.glassAppearance() {
 		return
 	}
-	entered := ui.Local(panel, "panel-entered", func() bool { return false })
+	introPose(c, panel, ui.Pose{Fade: 0.65}, 160*time.Millisecond)
+}
+
+// Animate the painted content from its entry pose while keeping layout fixed.
+func introPose(c *ui.Context, element ui.Element, from ui.Pose, duration time.Duration) {
+	entered := ui.Local(element, "intro-entered", func() bool { return false })
 	pose := ui.Pose{}
 	if !*entered {
 		*entered = true
 		if !c.Preferences().ReduceMotion && !c.Instant() {
-			// Keep controls visible and usable even in the first frame.
-			pose.Fade = 0.65
+			pose = from
 			c.Invalidate()
 		}
 	}
 	if c.Preferences().ReduceMotion {
 		// Pose fades otherwise keep animating under Reduce Motion. Explicitly
 		// settle this optional decoration, including preference changes mid-fade.
-		panel.Opacity(1)
+		element.Opacity(1)
 		return
 	}
-	panel.AnimatePose(pose, ui.Animation{Duration: 160 * time.Millisecond})
+	element.AnimatePose(pose, ui.Animation{Duration: duration})
 }

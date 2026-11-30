@@ -419,7 +419,9 @@ func (a *App) mobileSettingsView(c *ui.Context) {
 		return
 	}
 	ui.Scroll(c).Fill().Children(func() {
-		ui.Column(c).FillWidth().Padding(14).Gap(12).Children(func() {
+		page := ui.Column(c).FillWidth().Padding(14).Gap(12)
+		introPose(c, page, ui.Pose{X: -8, Fade: 0.10}, settingsPageIntroDuration)
+		page.Children(func() {
 			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
 			if a.mobile.glass != nil {
 				ui.Row(c.Key("mobile-ui-style")).Gap(8).AlignItems(ui.Center).Children(func() {
