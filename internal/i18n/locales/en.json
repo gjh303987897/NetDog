@@ -1099,6 +1099,11 @@
   "Showing the first 150 entries.": "Showing the first 150 entries.",
   "No containers listed.": "No containers listed.",
   "Containers: %d": "Containers: %d",
+  "Ports: %s": "Ports: %s",
+  "Restarting": "Restarting",
+  "Unhealthy": "Unhealthy",
+  "Failed exit": "Failed exit",
+  "Exited normally": "Exited normally",
   "%s\nPorts: %s": "%s\nPorts: %s",
   "Showing the first 100 containers.": "Showing the first 100 containers."
 }

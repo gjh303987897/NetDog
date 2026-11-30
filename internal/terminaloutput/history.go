@@ -110,6 +110,7 @@ func Tail(data []byte, limit int) []byte {
 type Lens struct {
 	Title, Token string
 	Rows         []i18n.Message
+	Compose      *ComposePSResult
 }
 
 func InspectLens(snapshot string) *Lens {
@@ -121,16 +122,20 @@ func InspectLens(snapshot string) *Lens {
 	if len(args) < 2 {
 		return nil
 	}
-	var rows []i18n.Message
-	var title string
+	var result Lens
 	switch args[0] {
 	case "git":
-		title, rows = "git status", gitStatus(args[1:], output)
+		result.Title, result.Rows = "git status", gitStatus(args[1:], output)
 	case "docker":
-		title, rows = "docker ps", dockerPS(args[1:], output)
+		if args[1] == "compose" {
+			result.Title, result.Compose = command, dockerComposePS(args[1:], output)
+		} else {
+			result.Title, result.Rows = "docker ps", dockerPS(args[1:], output)
+		}
 	}
-	if len(rows) == 0 {
+	if len(result.Rows) == 0 && result.Compose == nil {
 		return nil
 	}
-	return &Lens{Title: title, Token: snapshotToken(snapshot), Rows: rows}
+	result.Token = snapshotToken(snapshot)
+	return &result
 }

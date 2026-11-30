@@ -3,10 +3,54 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"netdog/internal/domain"
 )
+
+func TestDesktopComposePSUsesTheTerminalViewport(t *testing.T) {
+	a, conn := testFileManagerApp(t, t.TempDir())
+	a.WindowOptions("linux")
+	id := a.Active
+	term := a.terminals[id]
+	a.watchTerminalExtensions(id, term)
+	a.requestPaneFocus(id)
+	tt := ui.NewTester(a.View, 900, 780)
+	original, ok := tt.Find("Terminal")
+	if !ok {
+		t.Fatal("original terminal is missing")
+	}
+	cols, rows := term.Size()
+	if _, err := conn.writer.Write([]byte(composePSFixture)); err != nil {
+		t.Fatal(err)
+	}
+	waitTerminalExtension(t, a, func() bool {
+		view := a.terminalExtensions[id].lens
+		return view != nil && view.Compose != nil
+	})
+	tt.Frame()
+	assertComposeOutput(t, tt, original)
+	if w, h := term.Size(); w != cols || h != rows {
+		t.Fatalf("formatting resized the PTY from %dx%d to %dx%d", cols, rows, w, h)
+	}
+	if err := tt.Click("Show original terminal"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("Unhealthy ·") || !strings.Contains(term.Text(), "Up 2 seconds (unhealthy)") {
+		t.Fatal("returning to the original terminal lost the raw Compose table")
+	}
+	pressShortcut(tt, a.shortcuts()[domain.ShortcutTerminalOutput])
+	assertComposeOutput(t, tt, original)
+	tt.Type("q")
+	if tt.HasText("Unhealthy ·") || a.terminals[id] != term {
+		t.Fatal("typing did not return to the same terminal")
+	}
+	waitShortcutInput(t, conn, "q")
+}
 
 func TestTerminalLensShowsCompletedCommandsAndKeepsOriginalTerminal(t *testing.T) {
 	a := terminalOutputApp(t)

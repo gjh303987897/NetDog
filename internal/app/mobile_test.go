@@ -281,6 +281,78 @@ func (s *testMobileGlassSurface) NativeView() uintptr { return s.handle }
 func (s *testMobileGlassSurface) Configure(int, int)  { s.configured++ }
 func (s *testMobileGlassSurface) Close() error        { return nil }
 
+const composePSFixture = "dev$ docker compose ps -a\r\n" +
+	"NAME          IMAGE   COMMAND           SERVICE   CREATED         STATUS                     PORTS\r\n" +
+	"demo-web-1    nginx   \"nginx -g run\"    web       4 seconds ago   Up 2 seconds (unhealthy)   0.0.0.0:8080->80/tcp\r\n" +
+	"dev$ "
+
+func assertComposeOutput(t *testing.T, tt *ui.Tester, original ui.Rect) {
+	t.Helper()
+	formatted, shown := tt.Find("Formatted terminal output")
+	if !shown || formatted != original {
+		t.Fatalf("the Compose result did not replace the terminal viewport: original=%+v formatted=%+v", original, formatted)
+	}
+	for _, text := range []string{"docker compose ps -a", "web", "demo-web-1", "nginx", "Unhealthy · Up 2 seconds (unhealthy)", "Ports: 0.0.0.0:8080->80/tcp"} {
+		if !tt.HasText(text) {
+			t.Fatalf("missing Compose result text %q", text)
+		}
+	}
+}
+
+func TestMobileComposePSUsesTheSSHViewport(t *testing.T) {
+	for _, platform := range []string{"android", "ios"} {
+		t.Run(platform, func(t *testing.T) {
+			a := newTestApp()
+			t.Cleanup(a.CloseAll)
+			a.MobileWindowOptions(platform)
+			a.Settings.Language = domain.LanguageEnglish
+			a.Sessions = []domain.Session{{ID: "one", Title: "SSH test", Status: domain.SessionConnected}}
+			a.Active = "one"
+			a.showMobilePage(mobileSessions)
+			client, remote := net.Pipe()
+			defer remote.Close()
+			a.attachMobileStream("one", mobileTestPTY{client}, func(error) {})
+			terminal := a.mobile.terminals["one"]
+			tt := ui.NewTester(a.View, 420, 840)
+			original, ok := tt.Find("SSH terminal")
+			if !ok {
+				t.Fatal("original SSH terminal is missing")
+			}
+			if _, err := io.WriteString(remote, composePSFixture); err != nil {
+				t.Fatal(err)
+			}
+			waitTerminalExtension(t, a, func() bool { return a.extension("one").lens != nil })
+			tt.Frame()
+			assertComposeOutput(t, tt, original)
+			keyPlatform := platform
+			if platform == "ios" {
+				keyPlatform = "darwin"
+			}
+			binding := domain.DefaultShortcuts(keyPlatform)[domain.ShortcutTerminalOutput]
+			pressShortcut(tt, binding)
+			if tt.HasText("Unhealthy ·") || !strings.Contains(string(terminal.session.History()), "Up 2 seconds (unhealthy)") {
+				t.Fatal("the shortcut did not restore the complete terminal output")
+			}
+			pressShortcut(tt, binding)
+			assertComposeOutput(t, tt, original)
+			if err := tt.Click("Esc"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if tt.HasText("Unhealthy ·") || a.mobile.terminals["one"] != terminal {
+				t.Fatal("terminal input did not return to the same SSH session")
+			}
+			if err := remote.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			var input [1]byte
+			if _, err := io.ReadFull(remote, input[:]); err != nil || input[0] != '\x1b' {
+				t.Fatalf("SSH peer received %q, want Escape (%v)", input, err)
+			}
+		})
+	}
+}
+
 func TestMobileFormattedOutputCanReturnToTheSameTerminal(t *testing.T) {
 	for _, platform := range []string{"android", "ios"} {
 		t.Run(platform, func(t *testing.T) {

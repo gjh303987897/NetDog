@@ -1099,6 +1099,11 @@
   "Showing the first 150 entries.": "显示前 150 项。",
   "No containers listed.": "没有列出的容器。",
   "Containers: %d": "容器数：%d",
+  "Ports: %s": "端口：%s",
+  "Restarting": "正在重启",
+  "Unhealthy": "健康检查未通过",
+  "Failed exit": "异常退出",
+  "Exited normally": "正常退出",
   "%s\nPorts: %s": "%s\n端口：%s",
   "Showing the first 100 containers.": "显示前 100 个容器。"
 }
