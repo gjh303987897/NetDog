@@ -32,6 +32,7 @@ type databaseWorkspace struct {
 	notice        i18n.Message
 	sessions      map[string]*databaseSession
 	closeID       string
+	savedQuery    string
 }
 
 type databaseSession struct {

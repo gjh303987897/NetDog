@@ -90,10 +90,23 @@ func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
 				return
 			}
 			a.connectionGroupButton(c, SectionDatabase, domain.ConnectionRef{})
-			if len(workspace.connections) == 0 {
-				ui.Text(c, a.T("No database connections saved.")).TextColor(c.Theme().TextMuted)
+			ui.TextInput(c.Key("connection-search"), &workspace.savedQuery).Label(a.T("Search saved connections")).
+				Placeholder(a.T("Search saved connections")).FillWidth().Height(44)
+			query := strings.ToLower(strings.TrimSpace(workspace.savedQuery))
+			connections := workspace.connections
+			if query != "" {
+				connections = slices.DeleteFunc(slices.Clone(connections), func(conn domain.DatabaseConnection) bool {
+					return !a.matchesConnection(savedDatabaseConnection(&conn), query)
+				})
 			}
-			drawGroupedConnections(a, c, workspace.connections, func(conn domain.DatabaseConnection) string {
+			if len(connections) == 0 {
+				message := "No database connections saved."
+				if query != "" {
+					message = "No matching connections."
+				}
+				ui.Text(c, a.T(message)).TextColor(c.Theme().TextMuted)
+			}
+			drawGroupedConnections(a, c, connections, query != "", func(conn domain.DatabaseConnection) string {
 				return a.connectionGroups.Name(databaseConnectionRef(conn.ID), "")
 			}, func(c *ui.Context, config domain.DatabaseConnection) {
 				ui.Column(c.Key(config.ID)).FillWidth().Padding(12).Gap(6).Radius(8).Background(c.Theme().Surface).Children(func() {

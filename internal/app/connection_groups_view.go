@@ -40,13 +40,20 @@ func bucketConnections[T any](values []T, nameOf func(T) string) []connectionGro
 	return groups
 }
 
-func drawGroupedConnections[T any](a *App, c *ui.Context, values []T, nameOf func(T) string, draw func(*ui.Context, T)) {
+func drawGroupedConnections[T any](a *App, c *ui.Context, values []T, searching bool, nameOf func(T) string, draw func(*ui.Context, T)) {
+	if !a.groupNotice.Empty() {
+		ui.Text(c, a.groupNotice.Text(a.Locale())).FontSize(12).TextColor(c.Theme().Danger)
+	}
 	groups := bucketConnections(values, nameOf)
 	for _, group := range groups {
 		groupContext := c.Key("group").Key(group.key)
 		ui.Column(groupContext).FillWidth().MinWidth(0).Gap(5).Children(func() {
-			if group.name != "" || len(groups) > 1 {
-				a.connectionGroupHeading(groupContext, group.name)
+			if group.key != "" {
+				if !a.connectionGroupHeading(groupContext, group.key, group.name, searching) {
+					return
+				}
+			} else if len(groups) > 1 {
+				ui.Text(groupContext, a.T("Ungrouped")).FontSize(14).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(4, 2)
 			}
 			for _, value := range group.items {
 				draw(groupContext, value)
@@ -55,11 +62,40 @@ func drawGroupedConnections[T any](a *App, c *ui.Context, values []T, nameOf fun
 	}
 }
 
-func (a *App) connectionGroupHeading(c *ui.Context, name string) {
-	if name == "" {
-		name = a.T("Ungrouped")
+func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching bool) bool {
+	expanded := searching || !a.connectionGroups.Collapsed[key]
+	height := float32(32)
+	if a.mobile != nil {
+		height = 44
 	}
-	ui.Text(c, name).FontSize(14).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(4, 2).SingleLine()
+	ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
+		disclosure := "▸"
+		if expanded {
+			disclosure = "▾"
+		}
+		if ui.ButtonBase(c.Key("toggle")).Label(name).Expanded(expanded).Disabled(searching).
+			Grow(1).MinWidth(0).Height(height).Padding(0, 6).Radius(6).Justify(ui.Start).KeepFocus().Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, disclosure).Role(ui.RoleNone).Shrink(0).TextColor(c.Theme().TextMuted)
+				ui.Text(c, name).FontSize(14).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+			})
+		}).Clicked() {
+			a.groupNotice = a.persistConnectionGroups(a.connectionGroups.WithCollapsed(key, expanded))
+			if a.groupNotice.Empty() {
+				expanded = !expanded
+			}
+			c.Invalidate()
+		}
+		ui.PopoverMenuButton(c.Key("actions"), "…", func(menu *ui.Menu) {
+			if menu.Item(a.T("Rename group…")).Chosen() {
+				a.connectionGroupAdmin = &connectionGroupManagement{source: key, name: name}
+			}
+			if menu.Item(a.T("Disband group…")).Chosen() {
+				a.connectionGroupAdmin = &connectionGroupManagement{source: key, name: name, disband: true}
+			}
+		}).Label(a.T("Actions for group %s", name)).Height(height).MinWidth(height).Shrink(0)
+	})
+	return expanded
 }
 
 func (a *App) connectionGroupButton(c *ui.Context, section Section, ref domain.ConnectionRef) {

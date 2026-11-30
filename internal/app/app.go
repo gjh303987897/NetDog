@@ -55,9 +55,11 @@ type App struct {
 	Section              Section
 	Query                string
 	serviceQuery         string
-	connectionGroups     domain.ConnectionGroups
+	connectionGroups     domain.ConnectionGroupState
 	connectionGroupError error
 	connectionGroupEdit  *connectionGroupDialog
+	connectionGroupAdmin *connectionGroupManagement
+	groupNotice          i18n.Message
 	Selected             string
 	Hosts                []domain.Host
 	Sessions             []domain.Session
@@ -1686,6 +1688,7 @@ func (a *App) View(c *ui.Context) {
 		a.sshConfigImportView(c)
 		a.sshCloseView(c)
 		a.connectionGroupDialogView(c)
+		a.connectionGroupManagementView(c)
 		a.persistentTaskDialog(c)
 		a.reconcilePersistentSSH()
 		return
@@ -1698,6 +1701,7 @@ func (a *App) View(c *ui.Context) {
 	a.sshConfigImportView(c)
 	a.sshCloseView(c)
 	a.connectionGroupDialogView(c)
+	a.connectionGroupManagementView(c)
 	a.persistentTaskDialog(c)
 	a.reconcilePersistentSSH()
 }

@@ -39,12 +39,16 @@ func savedHostSection(host domain.Host) Section {
 }
 
 func (a *App) connectionCatalog() []savedConnection {
+	return a.savedConnections(false)
+}
+
+func (a *App) savedConnections(includeDesktopOnly bool) []savedConnection {
 	a.loadProxmoxConnections()
 	a.loadDatabaseConnections()
 	var catalog []savedConnection
 	for i := range a.Hosts {
 		host := &a.Hosts[i]
-		if a.mobile != nil && host.Protocol != domain.ProtocolSSH && !host.Protocol.IsRemoteDesktop() {
+		if !includeDesktopOnly && a.mobile != nil && host.Protocol != domain.ProtocolSSH && !host.Protocol.IsRemoteDesktop() {
 			continue
 		}
 		catalog = append(catalog, savedConnection{
@@ -53,29 +57,35 @@ func (a *App) connectionCatalog() []savedConnection {
 		})
 	}
 	for i := range a.proxmox.connections {
-		config := &a.proxmox.connections[i]
-		catalog = append(catalog, savedConnection{
-			ConnectionGroupMember: domain.ConnectionGroupMember{Ref: proxmoxConnectionRef(config.ID)},
-			section:               SectionProxmox, name: config.Name, detail: config.Endpoint, protocol: "Proxmox VE", proxmox: config,
-		})
+		catalog = append(catalog, savedProxmoxConnection(&a.proxmox.connections[i]))
 	}
 	for i := range a.database.connections {
-		config := &a.database.connections[i]
-		name, location := config.Name, config.Address()
-		if config.File != "" {
-			location = config.File
-			if name == "" {
-				name = filepath.Base(config.File)
-			}
-		} else if config.Database != "" {
-			location += " / " + config.Database
-		}
-		catalog = append(catalog, savedConnection{
-			ConnectionGroupMember: domain.ConnectionGroupMember{Ref: databaseConnectionRef(config.ID)},
-			section:               SectionDatabase, name: name, detail: location, protocol: string(config.Engine), database: config,
-		})
+		catalog = append(catalog, savedDatabaseConnection(&a.database.connections[i]))
 	}
 	return catalog
+}
+
+func savedProxmoxConnection(config *domain.ProxmoxConnection) savedConnection {
+	return savedConnection{
+		ConnectionGroupMember: domain.ConnectionGroupMember{Ref: proxmoxConnectionRef(config.ID)},
+		section:               SectionProxmox, name: config.Name, detail: config.Endpoint, protocol: "Proxmox VE", proxmox: config,
+	}
+}
+
+func savedDatabaseConnection(config *domain.DatabaseConnection) savedConnection {
+	name, location := config.Name, config.Address()
+	if config.File != "" {
+		location = config.File
+		if name == "" {
+			name = filepath.Base(config.File)
+		}
+	} else if config.Database != "" {
+		location += " / " + config.Database
+	}
+	return savedConnection{
+		ConnectionGroupMember: domain.ConnectionGroupMember{Ref: databaseConnectionRef(config.ID)},
+		section:               SectionDatabase, name: name, detail: location, protocol: string(config.Engine), database: config,
+	}
 }
 
 func (a *App) connectionGroupName(conn savedConnection) string {
@@ -151,14 +161,21 @@ func (a *App) saveConnectionGroup(dialog *connectionGroupDialog, catalog []saved
 		dialog.pending = moves
 		return
 	}
+	next := a.connectionGroups
+	next.ConnectionGroups = updated
+	if dialog.err = a.persistConnectionGroups(next); dialog.err.Empty() {
+		a.connectionGroupEdit = nil
+	}
+}
+
+func (a *App) persistConnectionGroups(next domain.ConnectionGroupState) i18n.Message {
 	if a.store == nil || a.connectionGroupError != nil {
-		dialog.err = i18n.M("Connection groups are unavailable.")
-		return
+		return i18n.M("Connection groups are unavailable.")
 	}
-	if err := a.store.SaveConnectionGroups(updated); err != nil {
-		dialog.err = i18n.M("Could not save connection groups: %s", err)
-		return
+	if err := a.store.SaveConnectionGroups(next); err != nil {
+		return i18n.M("Could not save connection groups: %s", err)
 	}
-	a.connectionGroups = updated
-	a.connectionGroupEdit = nil
+	a.connectionGroups = next
+	a.groupNotice = i18n.Message{}
+	return i18n.Message{}
 }

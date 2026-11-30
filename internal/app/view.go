@@ -735,7 +735,7 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 	ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).
 		Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-		if a.Section == SectionServices {
+		if a.Section == SectionServices && !hostsOnly {
 			a.serviceSearch(c)
 		} else {
 			ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).Grow(1).OnChange(func() {
@@ -857,7 +857,7 @@ func (a *App) savedHostRows(c *ui.Context, colors theme.Palette, hosts []domain.
 }
 
 func (a *App) groupedHostRows(c *ui.Context, colors theme.Palette, hosts []domain.Host) {
-	drawGroupedConnections(a, c, hosts, func(host domain.Host) string {
+	drawGroupedConnections(a, c, hosts, strings.TrimSpace(a.Query) != "", func(host domain.Host) string {
 		return a.connectionGroups.Name(hostConnectionRef(host), host.Group)
 	}, func(c *ui.Context, host domain.Host) { a.savedHostConnectionRow(c, colors, host) })
 }

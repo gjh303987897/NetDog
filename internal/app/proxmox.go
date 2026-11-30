@@ -32,6 +32,7 @@ type proxmoxWorkspace struct {
 	consoles    map[string]*proxmoxConsole
 	visibleID   string
 	suspended   bool
+	savedQuery  string
 }
 
 type proxmoxSession struct {

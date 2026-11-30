@@ -92,10 +92,23 @@ func (a *App) proxmoxConnectionsView(c *ui.Context) {
 				workspace.notice, workspace.deleteID = i18n.Message{}, ""
 			}
 			a.connectionGroupButton(c, SectionProxmox, domain.ConnectionRef{})
-			if len(workspace.connections) == 0 {
-				ui.Text(c, a.T("No Proxmox connections saved.")).TextColor(c.Theme().TextMuted)
+			ui.TextInput(c.Key("connection-search"), &workspace.savedQuery).Label(a.T("Search saved connections")).
+				Placeholder(a.T("Search saved connections")).FillWidth().Height(44)
+			query := strings.ToLower(strings.TrimSpace(workspace.savedQuery))
+			connections := workspace.connections
+			if query != "" {
+				connections = slices.DeleteFunc(slices.Clone(connections), func(conn domain.ProxmoxConnection) bool {
+					return !a.matchesConnection(savedProxmoxConnection(&conn), query)
+				})
 			}
-			drawGroupedConnections(a, c, workspace.connections, func(conn domain.ProxmoxConnection) string {
+			if len(connections) == 0 {
+				message := "No Proxmox connections saved."
+				if query != "" {
+					message = "No matching connections."
+				}
+				ui.Text(c, a.T(message)).TextColor(c.Theme().TextMuted)
+			}
+			drawGroupedConnections(a, c, connections, query != "", func(conn domain.ProxmoxConnection) string {
 				return a.connectionGroups.Name(proxmoxConnectionRef(conn.ID), "")
 			}, func(c *ui.Context, connection domain.ProxmoxConnection) {
 				ui.Column(c.Key(connection.ID)).FillWidth().Padding(12).Gap(6).

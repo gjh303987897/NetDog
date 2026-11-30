@@ -56,7 +56,7 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 			ungrouped[conn.section] = append(ungrouped[conn.section], conn)
 		}
 	}
-	drawGroupedConnections(a, c.Key("custom-groups"), grouped, a.connectionGroupName, func(c *ui.Context, conn savedConnection) {
+	drawGroupedConnections(a, c.Key("custom-groups"), grouped, query != "", a.connectionGroupName, func(c *ui.Context, conn savedConnection) {
 		a.overviewConnectionRow(c, colors, conn)
 	})
 	for _, service := range []struct {

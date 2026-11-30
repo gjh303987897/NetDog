@@ -26,6 +26,38 @@ func ConnectionGroupKey(name string) string { return strings.ToLower(strings.Tri
 // An explicit empty override moves an imported host to Ungrouped.
 type ConnectionGroups map[string]string
 
+// ConnectionGroupState is the device-local directory layout and memberships.
+type ConnectionGroupState struct {
+	ConnectionGroups `json:"memberships,omitempty"`
+	Collapsed        map[string]bool `json:"collapsed,omitempty"`
+}
+
+func (s ConnectionGroupState) WithCollapsed(key string, collapsed bool) ConnectionGroupState {
+	next := make(map[string]bool, len(s.Collapsed)+1)
+	maps.Copy(next, s.Collapsed)
+	if collapsed {
+		next[key] = true
+	} else {
+		delete(next, key)
+	}
+	s.Collapsed = next
+	return s
+}
+
+// ReassignGroup moves all supplied members of source to target. Renaming
+// carries the source layout along; merging keeps the target layout.
+func (s ConnectionGroupState) ReassignGroup(members []ConnectionGroupMember, source, target string, merging bool) ConnectionGroupState {
+	s.ConnectionGroups, _ = s.Assign(members, target)
+	targetKey := ConnectionGroupKey(target)
+	if source == targetKey {
+		return s
+	}
+	if targetKey != "" && !merging {
+		s = s.WithCollapsed(targetKey, s.Collapsed[source])
+	}
+	return s.WithCollapsed(source, false)
+}
+
 func (g ConnectionGroups) Name(ref ConnectionRef, imported string) string {
 	if name, ok := g[ref.Key()]; ok {
 		return name
