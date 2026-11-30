@@ -79,7 +79,7 @@ func TerminalText(text string) string {
 					}
 				}
 			}
-		case '\r', '\a', '\x00':
+		case '\r', '\a':
 		default:
 			out.WriteByte(text[i])
 		}
@@ -113,22 +113,27 @@ type Lens struct {
 	Compose      *ComposePSResult
 	Directory    *DirectoryListing
 	Filesystems  *FilesystemUsage
+	Report       *CommandReport
 }
 
 func InspectLens(snapshot string) *Lens {
 	command, output, ok := CompletedTerminalCommand(snapshot)
-	if !ok {
+	if !ok || !readableOutput(output) {
 		return nil
 	}
-	args := strings.Fields(command)
-	if len(args) == 0 {
+	args, ok := commandWords(command)
+	if !ok {
 		return nil
 	}
 	var result Lens
 	switch args[0] {
 	case "git":
 		if len(args) >= 2 {
-			result.Title, result.Rows = "git status", gitStatus(args[1:], output)
+			if args[1] == "status" {
+				result.Title, result.Rows = "git status", gitStatus(args[1:], output)
+			} else {
+				result.Title, result.Report = command, inspectGitReport(args[1], args[2:], output)
+			}
 		}
 	case "docker":
 		if len(args) < 2 {
@@ -143,8 +148,10 @@ func InspectLens(snapshot string) *Lens {
 		result.Title, result.Directory = command, inspectLS(args[1:], output)
 	case "df":
 		result.Title, result.Filesystems = command, inspectDF(args[1:], output)
+	default:
+		result.Title, result.Report = command, inspectReport(args[0], args[1:], output)
 	}
-	if len(result.Rows) == 0 && result.Compose == nil && result.Directory == nil && result.Filesystems == nil {
+	if len(result.Rows) == 0 && result.Compose == nil && result.Directory == nil && result.Filesystems == nil && result.Report == nil {
 		return nil
 	}
 	result.Token = snapshotToken(snapshot)

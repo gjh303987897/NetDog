@@ -157,3 +157,39 @@ func TestTerminalLensRendersDirectoryAndFilesystemResults(t *testing.T) {
 		t.Fatal("switching back did not restore the original filesystem report")
 	}
 }
+
+func TestDesktopCommandReportPreservesTheTerminal(t *testing.T) {
+	a, conn := testFileManagerApp(t, t.TempDir())
+	a.WindowOptions("linux")
+	id := a.Active
+	term := a.terminals[id]
+	a.watchTerminalExtensions(id, term)
+	a.requestPaneFocus(id)
+	tt := ui.NewTester(a.View, 900, 780)
+	original, ok := tt.Find("Terminal")
+	if !ok {
+		t.Fatal("original terminal is missing")
+	}
+	if _, err := conn.writer.Write([]byte(commandReportFixture)); err != nil {
+		t.Fatal(err)
+	}
+	waitTerminalExtension(t, a, func() bool {
+		view := a.terminalExtensions[id].lens
+		return view != nil && view.Report != nil
+	})
+	tt.Frame()
+	assertGrepReport(t, tt, original)
+	if err := tt.Click("Show original terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if _, shown := tt.Find("Formatted terminal output"); shown || !strings.Contains(term.Text(), "logs/app log:7:request timeout") {
+		t.Fatal("the button did not restore the original output")
+	}
+	pressShortcut(tt, a.shortcuts()[domain.ShortcutTerminalOutput])
+	assertGrepReport(t, tt, original)
+	tt.Type("q")
+	if _, shown := tt.Find("Formatted terminal output"); shown || a.terminals[id] != term {
+		t.Fatal("typing did not return to the same terminal")
+	}
+	waitShortcutInput(t, conn, "q")
+}

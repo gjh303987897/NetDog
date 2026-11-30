@@ -353,6 +353,80 @@ func TestMobileComposePSUsesTheSSHViewport(t *testing.T) {
 	}
 }
 
+const commandReportFixture = "dev$ grep -rnC1 timeout logs/\r\n" +
+	"logs/app log-6-before\r\nlogs/app log:7:request timeout\r\ndev$ "
+
+func assertGrepReport(t *testing.T, tt *ui.Tester, original ui.Rect) {
+	t.Helper()
+	formatted, shown := tt.Find("Formatted terminal output")
+	if !shown || formatted != original {
+		t.Fatalf("report did not use the original viewport: original=%+v formatted=%+v", original, formatted)
+	}
+	for _, text := range []string{"logs/app log", "before", "request timeout"} {
+		if !tt.HasText(text) {
+			t.Fatalf("missing formatted result %q", text)
+		}
+	}
+}
+
+func TestMobileCommandReportPreservesTheSSHSession(t *testing.T) {
+	for _, platform := range []string{"android", "ios"} {
+		t.Run(platform, func(t *testing.T) {
+			a := newTestApp()
+			t.Cleanup(a.CloseAll)
+			a.MobileWindowOptions(platform)
+			a.Settings.Language = domain.LanguageEnglish
+			a.Sessions = []domain.Session{{ID: "one", Title: "SSH test", Status: domain.SessionConnected}}
+			a.Active = "one"
+			a.showMobilePage(mobileSessions)
+			client, remote := net.Pipe()
+			defer remote.Close()
+			a.attachMobileStream("one", mobileTestPTY{client}, func(error) {})
+			terminal := a.mobile.terminals["one"]
+			tt := ui.NewTester(a.View, 420, 840)
+			original, ok := tt.Find("SSH terminal")
+			if !ok {
+				t.Fatal("original SSH terminal is missing")
+			}
+			if _, err := io.WriteString(remote, commandReportFixture); err != nil {
+				t.Fatal(err)
+			}
+			waitTerminalExtension(t, a, func() bool {
+				view := a.extension("one").lens
+				return view != nil && view.Report != nil
+			})
+			tt.Frame()
+			assertGrepReport(t, tt, original)
+			keyPlatform := platform
+			if platform == "ios" {
+				keyPlatform = "darwin"
+			}
+			binding := domain.DefaultShortcuts(keyPlatform)[domain.ShortcutTerminalOutput]
+			pressShortcut(tt, binding)
+			if _, shown := tt.Find("Formatted terminal output"); shown ||
+				!strings.Contains(string(terminal.session.History()), "logs/app log:7:request timeout") {
+				t.Fatal("the shortcut did not restore the original output")
+			}
+			pressShortcut(tt, binding)
+			assertGrepReport(t, tt, original)
+			if err := tt.Click("Esc"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if _, shown := tt.Find("Formatted terminal output"); shown || a.mobile.terminals["one"] != terminal {
+				t.Fatal("input did not return to the same SSH session")
+			}
+			if err := remote.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			var input [1]byte
+			if _, err := io.ReadFull(remote, input[:]); err != nil || input[0] != '\x1b' {
+				t.Fatalf("SSH peer received %q, want Escape (%v)", input, err)
+			}
+		})
+	}
+}
+
 func TestMobileFormattedOutputCanReturnToTheSameTerminal(t *testing.T) {
 	for _, platform := range []string{"android", "ios"} {
 		t.Run(platform, func(t *testing.T) {

@@ -1114,5 +1114,15 @@
   "Used: %s": "已用：%s",
   "Available: %s": "可用：%s",
   "%s\nPorts: %s": "%s\n端口：%s",
-  "Showing the first 100 containers.": "显示前 100 个容器。"
+  "Showing the first 100 containers.": "显示前 100 个容器。",
+  "Inode: %s": "Inode：%s",
+  "Blocks: %s": "区块数：%s",
+  "%d%% inodes used": "已使用 %d%% 的 inode",
+  "Showing %d of %d entries.": "显示 %d 项，共 %d 项。",
+  "Lines": "行数",
+  "Words": "词数",
+  "No results": "没有结果",
+  "Characters": "字符数",
+  "Bytes": "字节数",
+  "Maximum line length": "最长行长度"
 }

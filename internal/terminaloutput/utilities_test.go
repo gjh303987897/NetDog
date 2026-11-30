@@ -69,9 +69,8 @@ func TestUtilitiesKeepErrorsAndUnsupportedOutputRaw(t *testing.T) {
 		{"ls", "ls: cannot open directory '.': Permission denied"},
 		{"ls -a", "Get-ChildItem: Parameter name 'a' is ambiguous."},
 		{"ls -al", "total 1\ninvalid listing"},
-		{"ls /tmp", "one two"},
 		{"ls -a | cat", "one two"},
-		{"df -i", "Filesystem Inodes IUsed IFree IUse% Mounted on"},
+		{"df --output=unknown", "df: option --output: field 'unknown' unknown"},
 		{"df", "df: cannot read table of mounted file systems"},
 		{"df", "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/vda1 1 1 0 100% /\ndf: /share: Stale file handle"},
 	} {

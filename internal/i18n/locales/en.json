@@ -1114,5 +1114,15 @@
   "Used: %s": "Used: %s",
   "Available: %s": "Available: %s",
   "%s\nPorts: %s": "%s\nPorts: %s",
-  "Showing the first 100 containers.": "Showing the first 100 containers."
+  "Showing the first 100 containers.": "Showing the first 100 containers.",
+  "Inode: %s": "Inode: %s",
+  "Blocks: %s": "Blocks: %s",
+  "%d%% inodes used": "%d%% inodes used",
+  "Showing %d of %d entries.": "Showing %d of %d entries.",
+  "Lines": "Lines",
+  "Words": "Words",
+  "No results": "No results",
+  "Characters": "Characters",
+  "Bytes": "Bytes",
+  "Maximum line length": "Maximum line length"
 }
