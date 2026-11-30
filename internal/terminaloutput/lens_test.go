@@ -2,6 +2,7 @@ package terminaloutput
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,24 @@ func TestInspectLens(t *testing.T) {
 	for _, command := range []string{"git log", "git status --porcelain=v2", "docker run", "docker ps --format=json", "echo git status"} {
 		if got := InspectLens("host$ " + command + "\r\n" + header + "host$ "); got != nil {
 			t.Fatalf("unsupported command produced a summary: %q", command)
+		}
+	}
+}
+
+func TestFormattedCommandAliasesSharePreferenceKeys(t *testing.T) {
+	registered := FormattedCommands()
+	for _, fixture := range []struct{ command, output, key string }{
+		{"docker container list --all", "CONTAINER ID   IMAGE   COMMAND   CREATED   STATUS   PORTS   NAMES", "docker ps"},
+		{"docker compose ps --all", "NAME   IMAGE   COMMAND   SERVICE   CREATED   STATUS   PORTS", "docker compose ps"},
+		{"ls -a", "file", "ls"},
+		{"git status -sb", "## main", "git status"},
+		{"git log --oneline", "a1b2c3d message", "git log"},
+		{"curl --head https://example.com", "HTTP/2 200", "curl -I"},
+		{"ping6 -c 1 ::1", "1 packets transmitted, 1 received, 0% packet loss", "ping"},
+	} {
+		got := utilityLens(fixture.command, fixture.output)
+		if got == nil || got.Command != fixture.key || !slices.Contains(registered, got.Command) {
+			t.Errorf("%s did not use the registered preference %q: %+v", fixture.command, fixture.key, got)
 		}
 	}
 }

@@ -53,55 +53,14 @@ func commandError(name, output string) bool {
 	return false
 }
 
-func inspectReport(name string, args []string, output string) *CommandReport {
-	if !readableOutput(output) || commandError(name, output) {
-		return nil
-	}
-	switch name {
-	case "du":
-		return inspectDU(args, output)
-	case "find":
-		return inspectFind(args, output)
-	case "grep":
-		return inspectGrep(args, output)
-	case "ps":
-		return inspectPS(args, output)
-	case "ss":
-		return inspectSS(args, output)
-	case "stat":
-		return inspectStat(args, output)
-	case "tree":
-		return inspectTree(args, output)
-	case "lsblk", "findmnt":
-		return inspectMountTable(name, args, output)
-	case "tar":
-		return inspectTar(args, output)
-	case "diff":
-		return inspectDiff(args, output)
-	case "wc":
-		return inspectWC(args, output)
-	case "uniq":
-		return inspectUniq(args, output)
-	case "lsof":
-		return inspectLsof(args, output)
-	case "free":
-		return inspectFree(args, output)
-	case "uptime":
-		return inspectUptime(args, output)
-	case "ip":
-		return inspectIP(args, output)
-	case "ping", "ping6":
-		return inspectPing(args, output)
-	case "dig":
-		return inspectDig(args, output)
-	case "curl":
-		return inspectCurl(args, output)
-	case "systemctl":
-		return inspectSystemctl(args, output)
-	case "journalctl":
-		return inspectJournal(args, output)
-	}
-	return nil
+var reportParsers = map[string]func([]string, string) *CommandReport{
+	"du": inspectDU, "find": inspectFind, "grep": inspectGrep, "ps": inspectPS, "ss": inspectSS,
+	"stat": inspectStat, "tree": inspectTree, "tar": inspectTar, "diff": inspectDiff,
+	"wc": inspectWC, "uniq": inspectUniq, "lsof": inspectLsof, "free": inspectFree,
+	"uptime": inspectUptime, "ip": inspectIP, "ping": inspectPing, "dig": inspectDig,
+	"curl -I": inspectCurl, "systemctl": inspectSystemctl, "journalctl": inspectJournal,
+	"lsblk":   func(args []string, output string) *CommandReport { return inspectMountTable("lsblk", args, output) },
+	"findmnt": func(args []string, output string) *CommandReport { return inspectMountTable("findmnt", args, output) },
 }
 
 var usageRow = regexp.MustCompile(`^(` + quantity + `)(?:\t| +)(.+)$`)

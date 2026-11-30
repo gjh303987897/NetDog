@@ -4,14 +4,30 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
+	"netdog/internal/terminaloutput"
 )
+
+func (a *App) terminalOutputLens(extra *terminalExtension) *terminalLensView {
+	if extra.lens != nil && a.Settings.TerminalCommandOutputEnabled(extra.lens.Command) {
+		return extra.lens
+	}
+	return nil
+}
+
+func (a *App) terminalOutputFFmpeg(extra *terminalExtension) *terminaloutput.FFmpegState {
+	if a.Settings.TerminalCommandOutputEnabled(terminaloutput.FFmpegCommand) {
+		return extra.FFmpeg
+	}
+	return nil
+}
 
 func (a *App) formattedTerminalOutput(id string) *terminalExtension {
 	extra := a.terminalExtensions[id]
 	if a.Settings.TerminalOutputDisabled || extra == nil || extra.rawOutput {
 		return nil
 	}
-	if extra.FFmpeg != nil && !extra.FFmpegDismissed || extra.lens != nil && extra.lens.open {
+	lens := a.terminalOutputLens(extra)
+	if a.terminalOutputFFmpeg(extra) != nil && !extra.FFmpegDismissed || lens != nil && lens.open {
 		return extra
 	}
 	return nil
@@ -33,7 +49,7 @@ func (a *App) terminalOutputView(c *ui.Context, id string, terminalView func(*ui
 }
 
 func (a *App) formattedTerminalView(c *ui.Context, id string, extra *terminalExtension, restoreFocus func()) {
-	progress := extra.FFmpeg
+	progress := a.terminalOutputFFmpeg(extra)
 	if extra.FFmpegDismissed {
 		progress = nil
 	}
@@ -59,7 +75,7 @@ func (a *App) formattedTerminalView(c *ui.Context, id string, extra *terminalExt
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 			ui.Text(c, title).Bold().FontSize(15).Grow(1).MinWidth(0).SingleLine()
 			if ui.Button(c, a.T("Show original terminal")).KeepFocus().Clicked() {
-				extra.dismissFormattedResult()
+				a.dismissFormattedResult(extra)
 				restoreFocus()
 			}
 		})
@@ -75,18 +91,18 @@ func (a *App) formattedTerminalView(c *ui.Context, id string, extra *terminalExt
 	})
 }
 
-func (extra *terminalExtension) dismissFormattedResult() {
-	if extra.FFmpeg != nil {
+func (a *App) dismissFormattedResult(extra *terminalExtension) {
+	if a.terminalOutputFFmpeg(extra) != nil {
 		extra.FFmpegDismissed = true
 	}
-	if extra.lens != nil {
-		extra.lens.open = false
+	if lens := a.terminalOutputLens(extra); lens != nil {
+		lens.open = false
 	}
 }
 
 func (a *App) dismissFormattedTerminalOutput(id string) {
 	if extra := a.formattedTerminalOutput(id); extra != nil {
-		extra.dismissFormattedResult()
+		a.dismissFormattedResult(extra)
 	}
 }
 
@@ -129,5 +145,5 @@ func (a *App) observeFormattedTerminalInput(id string, event ui.InputEvent) {
 	default:
 		return
 	}
-	extra.dismissFormattedResult()
+	a.dismissFormattedResult(extra)
 }

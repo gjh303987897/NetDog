@@ -22,7 +22,12 @@ func TestTerminalHighlightsPreserveVaultSettings(t *testing.T) {
 	if state.Settings.TerminalOutputDisabled || state.Settings.TerminalEnhancementsDisabled || state.Settings.TerminalLogDisabled || state.Settings.TerminalStatusDisabled {
 		t.Fatal("enhanced terminal rendering should default to enabled for legacy vaults")
 	}
+	if !state.Settings.TerminalCommandOutputEnabled("ffmpeg") {
+		t.Fatal("legacy vault should enable every command by default")
+	}
 	state.Settings.TerminalOutputDisabled = true
+	state.Settings.SetTerminalCommandOutputEnabled("ffmpeg", false)
+	state.Settings.SetTerminalCommandOutputEnabled("docker compose ps", false)
 	state.Settings.TerminalEnhancementsDisabled = true
 	state.Settings.TerminalLogDisabled = true
 	state.Settings.TerminalStatusDisabled = true
@@ -41,5 +46,9 @@ func TestTerminalHighlightsPreserveVaultSettings(t *testing.T) {
 	if !loaded.Settings.TerminalOutputDisabled || !loaded.Settings.TerminalEnhancementsDisabled || !loaded.Settings.TerminalLogDisabled || !loaded.Settings.TerminalStatusDisabled ||
 		loaded.Settings.TerminalFontSize != 17 || loaded.Hosts[0].TerminalLogRules != state.Hosts[0].TerminalLogRules {
 		t.Fatal("terminal preferences were lost or affected existing vault settings")
+	}
+	if loaded.Settings.TerminalCommandOutputEnabled("ffmpeg") || loaded.Settings.TerminalCommandOutputEnabled("docker compose ps") ||
+		!loaded.Settings.TerminalCommandOutputEnabled("docker ps") {
+		t.Fatal("vault round trip lost individual command preferences")
 	}
 }

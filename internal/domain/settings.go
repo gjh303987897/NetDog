@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"maps"
+	"strings"
+)
 
 // ThemeMode selects the application appearance.
 type ThemeMode string
@@ -120,10 +123,36 @@ type Settings struct {
 	SyncMinutes          int                         `json:"syncMinutes,omitempty"`
 	SyncUpdatedAt        int64                       `json:"syncUpdatedAt,omitempty"`
 
-	TerminalOutputDisabled       bool `json:"terminalOutputDisabled,omitempty"`
-	TerminalEnhancementsDisabled bool `json:"terminalEnhancementsDisabled,omitempty"`
-	TerminalLogDisabled          bool `json:"terminalLogDisabled,omitempty"`
-	TerminalStatusDisabled       bool `json:"terminalStatusDisabled,omitempty"`
+	TerminalOutputDisabled        bool            `json:"terminalOutputDisabled,omitempty"`
+	TerminalCommandOutputDisabled map[string]bool `json:"terminalCommandOutputDisabled,omitempty"`
+	TerminalEnhancementsDisabled  bool            `json:"terminalEnhancementsDisabled,omitempty"`
+	TerminalLogDisabled           bool            `json:"terminalLogDisabled,omitempty"`
+	TerminalStatusDisabled        bool            `json:"terminalStatusDisabled,omitempty"`
+}
+
+// TerminalCommandOutputEnabled reads the individual preference, independently
+// of the master switch, so a paused setting can still be edited.
+func (s Settings) TerminalCommandOutputEnabled(command string) bool {
+	return !s.TerminalCommandOutputDisabled[command]
+}
+
+func (s *Settings) SetTerminalCommandOutputEnabled(command string, enabled bool) {
+	if command == "" || s.TerminalCommandOutputEnabled(command) == enabled {
+		return
+	}
+	disabled := maps.Clone(s.TerminalCommandOutputDisabled)
+	if enabled {
+		delete(disabled, command)
+	} else {
+		if disabled == nil {
+			disabled = make(map[string]bool)
+		}
+		disabled[command] = true
+	}
+	if len(disabled) == 0 {
+		disabled = nil
+	}
+	s.TerminalCommandOutputDisabled = disabled
 }
 
 // DefaultSettings returns safe defaults matching the former renderer.

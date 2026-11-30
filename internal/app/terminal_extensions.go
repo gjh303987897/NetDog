@@ -173,32 +173,25 @@ func (a *App) toggleTerminalOutput(id string) {
 		return
 	}
 	extra := a.extension(id)
+	lens := a.terminalOutputLens(extra)
+	progress := a.terminalOutputFFmpeg(extra)
 	switch {
 	case extra.rawOutput:
 		extra.rawOutput = false
-	case extra.MarkdownOpen || extra.FFmpeg != nil && !extra.FFmpegDismissed || extra.lens != nil && extra.lens.open:
+	case extra.MarkdownOpen || progress != nil && !extra.FFmpegDismissed || lens != nil && lens.open:
 		extra.rawOutput = true
-	case extra.Markdown != nil || extra.FFmpeg != nil || extra.lens != nil:
+	case extra.Markdown != nil || progress != nil || lens != nil:
 		// Also restore a result the user hid with its own panel controls.
 		extra.MarkdownOpen = extra.Markdown != nil
-		extra.FFmpegDismissed = false
-		if extra.lens != nil {
-			extra.lens.open = true
+		if progress != nil {
+			extra.FFmpegDismissed = false
 		}
-	default:
+		if lens != nil {
+			lens.open = true
+		}
+	case extra.FFmpeg == nil && extra.lens == nil:
 		extra.rawOutput = true
 	}
-}
-
-func (a *App) terminalOutputSetting(c *ui.Context) {
-	label := a.T("Show formatted command output")
-	enabled := !a.Settings.TerminalOutputDisabled
-	ui.Row(c.Key("terminal-formatted-output")).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Switch(c, &enabled).Label(label).Changed() {
-			_ = a.SetTerminalOutputEnabled(enabled)
-		}
-		ui.Text(c, label).Grow(1)
-	})
 }
 
 func (a *App) closeTerminalExtensions(id string) {
@@ -425,8 +418,8 @@ func (a *App) terminalOutputMenu(m *ui.Menu, id string) {
 		}
 		return
 	}
-	a.terminalLensMenu(m, id, extra)
-	if extra.FFmpeg != nil {
+	a.terminalLensMenu(m, id, a.terminalOutputLens(extra))
+	if a.terminalOutputFFmpeg(extra) != nil {
 		label := "Hide FFmpeg progress"
 		if extra.FFmpegDismissed {
 			label = "Show FFmpeg progress"

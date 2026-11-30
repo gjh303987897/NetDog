@@ -78,11 +78,16 @@ func TestSyncKeepsTerminalRenderingPreferenceOnThisDevice(t *testing.T) {
 	defer app.CloseAll()
 	app.Settings.TerminalOutputDisabled = true
 	app.Settings.TerminalEnhancementsDisabled = true
-	if app.portableState().Settings.TerminalOutputDisabled || app.portableState().Settings.TerminalEnhancementsDisabled {
+	app.Settings.SetTerminalCommandOutputEnabled("ls", false)
+	portable := app.portableState().Settings
+	if portable.TerminalOutputDisabled || portable.TerminalEnhancementsDisabled || portable.TerminalCommandOutputDisabled != nil {
 		t.Fatal("terminal rendering preference was included in metadata sync")
 	}
-	app.applySyncedState(store.State{Settings: domain.DefaultSettings()}, time.Unix(200, 0))
-	if !app.Settings.TerminalOutputDisabled || !app.Settings.TerminalEnhancementsDisabled {
+	incoming := domain.DefaultSettings()
+	incoming.SetTerminalCommandOutputEnabled("df", false)
+	app.applySyncedState(store.State{Settings: incoming}, time.Unix(200, 0))
+	if !app.Settings.TerminalOutputDisabled || !app.Settings.TerminalEnhancementsDisabled ||
+		app.Settings.TerminalCommandOutputEnabled("ls") || !app.Settings.TerminalCommandOutputEnabled("df") {
 		t.Fatal("sync overwrote the device's terminal rendering preference")
 	}
 }

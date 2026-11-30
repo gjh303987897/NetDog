@@ -4,6 +4,8 @@ package terminaloutput
 import (
 	"crypto/sha256"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -108,12 +110,23 @@ func Tail(data []byte, limit int) []byte {
 
 // Lens is the summary of a completed command.
 type Lens struct {
-	Title, Token string
-	Rows         []i18n.Message
-	Compose      *ComposePSResult
-	Directory    *DirectoryListing
-	Filesystems  *FilesystemUsage
-	Report       *CommandReport
+	Command, Title, Token string
+	Rows                  []i18n.Message
+	Compose               *ComposePSResult
+	Directory             *DirectoryListing
+	Filesystems           *FilesystemUsage
+	Report                *CommandReport
+}
+
+const FFmpegCommand = "ffmpeg"
+
+// FormattedCommands returns the preference keys and display names of the
+// built-in formatters. Aliases and options share the same key.
+func FormattedCommands() []string {
+	commands := []string{FFmpegCommand, "git status", "git diff", "git log", "docker ps", "docker compose ps", "ls", "df"}
+	commands = slices.AppendSeq(commands, maps.Keys(reportParsers))
+	slices.Sort(commands)
+	return commands
 }
 
 func InspectLens(snapshot string) *Lens {
@@ -125,14 +138,15 @@ func InspectLens(snapshot string) *Lens {
 	if !ok {
 		return nil
 	}
-	var result Lens
+	result := Lens{Command: args[0], Title: command}
 	switch args[0] {
 	case "git":
 		if len(args) >= 2 {
+			result.Command = "git " + args[1]
 			if args[1] == "status" {
-				result.Title, result.Rows = "git status", gitStatus(args[1:], output)
+				result.Title, result.Rows = result.Command, gitStatus(args[1:], output)
 			} else {
-				result.Title, result.Report = command, inspectGitReport(args[1], args[2:], output)
+				result.Report = inspectGitReport(args[1], args[2:], output)
 			}
 		}
 	case "docker":
@@ -140,16 +154,25 @@ func InspectLens(snapshot string) *Lens {
 			return nil
 		}
 		if args[1] == "compose" {
-			result.Title, result.Compose = command, dockerComposePS(args[1:], output)
+			result.Command, result.Compose = "docker compose ps", dockerComposePS(args[1:], output)
 		} else {
-			result.Title, result.Rows = "docker ps", dockerPS(args[1:], output)
+			result.Command, result.Title = "docker ps", "docker ps"
+			result.Rows = dockerPS(args[1:], output)
 		}
 	case "ls":
-		result.Title, result.Directory = command, inspectLS(args[1:], output)
+		result.Directory = inspectLS(args[1:], output)
 	case "df":
-		result.Title, result.Filesystems = command, inspectDF(args[1:], output)
+		result.Filesystems = inspectDF(args[1:], output)
 	default:
-		result.Title, result.Report = command, inspectReport(args[0], args[1:], output)
+		switch args[0] {
+		case "ping6":
+			result.Command = "ping"
+		case "curl":
+			result.Command = "curl -I"
+		}
+		if parse := reportParsers[result.Command]; parse != nil && !commandError(args[0], output) {
+			result.Report = parse(args[1:], output)
+		}
 	}
 	if len(result.Rows) == 0 && result.Compose == nil && result.Directory == nil && result.Filesystems == nil && result.Report == nil {
 		return nil

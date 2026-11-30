@@ -13,8 +13,7 @@ type terminalLensView struct {
 	open bool
 }
 
-func (a *App) terminalLensMenu(m *ui.Menu, id string, extra *terminalExtension) {
-	view := extra.lens
+func (a *App) terminalLensMenu(m *ui.Menu, id string, view *terminalLensView) {
 	if view == nil {
 		return
 	}

@@ -524,6 +524,10 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
+	if a.settingsOutput {
+		a.terminalOutputSettingsPage(c, colors.Panel)
+		return
+	}
 	if a.settingsShortcuts {
 		a.shortcutsPage(c, colors)
 		return

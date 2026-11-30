@@ -230,6 +230,7 @@ func (a *App) mobileNavigation(c *ui.Context, wide bool) {
 
 func (a *App) showMobilePage(page mobilePage) {
 	a.mobile.page = page
+	a.settingsOutput = false
 	if page != mobileSessions {
 		a.monitorOpen = false
 	}
@@ -413,6 +414,10 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 }
 
 func (a *App) mobileSettingsView(c *ui.Context) {
+	if a.settingsOutput {
+		a.terminalOutputSettingsPage(c, c.Theme().Background)
+		return
+	}
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).FillWidth().Padding(14).Gap(12).Children(func() {
 			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
@@ -514,11 +519,11 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 				if extra.Markdown != nil && !extra.MarkdownOpen && ui.Button(c, a.T("Show rendered Markdown")).Clicked() {
 					extra.MarkdownOpen = true
 				}
-				if extra.FFmpegDismissed && ui.Button(c, a.T("Show FFmpeg progress")).Clicked() {
+				if extra.FFmpegDismissed && a.terminalOutputFFmpeg(extra) != nil && ui.Button(c, a.T("Show FFmpeg progress")).Clicked() {
 					extra.FFmpegDismissed = false
 				}
-				if extra.lens != nil && !extra.lens.open && ui.Button(c, a.T("Show Lens")).Clicked() {
-					extra.lens.open = true
+				if lens := a.terminalOutputLens(extra); lens != nil && !lens.open && ui.Button(c, a.T("Show Lens")).Clicked() {
+					lens.open = true
 				}
 			}
 		}

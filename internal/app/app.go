@@ -68,6 +68,7 @@ type App struct {
 	Dark                 bool
 	Settings             domain.Settings
 	settingsShortcuts    bool
+	settingsOutput       bool
 	shortcutEdit         shortcutEditor
 	shortcutError        i18n.Message
 	shortcutErrorAction  domain.ShortcutAction

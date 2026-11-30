@@ -201,6 +201,7 @@ func (a *App) portableStateLocked() store.State {
 	settings.FileManagerMode = ""
 	settings.FilePreviewDisabled = false
 	settings.TerminalOutputDisabled = false
+	settings.TerminalCommandOutputDisabled = nil
 	settings.TerminalEnhancementsDisabled = false
 	settings.TerminalLogDisabled = false
 	settings.TerminalStatusDisabled = false
@@ -252,6 +253,7 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 		settings.FileManagerMode = a.Settings.FileManagerMode
 		settings.FilePreviewDisabled = a.Settings.FilePreviewDisabled
 		settings.TerminalOutputDisabled = a.Settings.TerminalOutputDisabled
+		settings.TerminalCommandOutputDisabled = a.Settings.TerminalCommandOutputDisabled
 		settings.TerminalEnhancementsDisabled = a.Settings.TerminalEnhancementsDisabled
 		settings.TerminalLogDisabled = a.Settings.TerminalLogDisabled
 		settings.TerminalStatusDisabled = a.Settings.TerminalStatusDisabled
