@@ -314,6 +314,8 @@
   "Cancel request": "取消请求",
   "Connecting to %s…": "正在连接 %s…",
   "Add database": "添加数据库",
+  "Actions for database %s": "数据库 %s 的操作",
+  "Delete database connection?": "删除数据库连接？",
   "This database engine is no longer supported.": "此数据库引擎已停止支持。",
   "Oracle service name": "Oracle 服务名",
   "Redis database index": "Redis 数据库编号",

@@ -11,28 +11,60 @@ import (
 	"netdog/internal/database"
 	"netdog/internal/domain"
 	"netdog/internal/i18n"
+	"netdog/internal/theme"
 )
 
-func (a *App) databaseView(c *ui.Context, mobile bool) {
+func (a *App) databaseView(c *ui.Context, colors theme.Palette, mobile bool) {
 	a.loadDatabaseConnections()
 	workspace := &a.database
-	ui.Column(c.Key("database-workspace")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			if mobile && workspace.draft == nil && ui.Button(c, a.T("Back")).Height(44).Clicked() {
-				a.showMobilePage(mobileServices)
-			}
-			ui.Text(c, a.T("Databases (Beta)")).Bold().FontSize(20).SingleLine().Grow(1).MinWidth(0)
-		})
-		ui.Divider(c)
+	ui.Column(c.Key("database-workspace")).Fill().MinWidth(0).MinHeight(0).Background(colors.Panel).Children(func() {
+		a.databasePageHeader(c, mobile)
 		if !workspace.notice.Empty() {
 			ui.Text(c, workspace.notice.Text(a.Locale())).TextColor(c.Theme().Danger).Padding(8, 12)
 		}
 		if workspace.draft != nil {
 			a.databaseEditor(c, mobile)
 		} else {
-			a.databaseConnectionsView(c, mobile)
+			a.databaseConnectionsView(c, colors, mobile)
+			a.databaseDeleteView(c)
 		}
 	})
+}
+
+func (a *App) databasePageHeader(c *ui.Context, mobile bool) {
+	workspace := &a.database
+	list := workspace.draft == nil
+	height := float32(30)
+	if mobile {
+		height = 44
+	}
+	fileAndGroupActions := func() {
+		if ui.Button(c, a.T("Open SQLite file")).Height(height).Disabled(workspace.picking).Clicked() {
+			a.chooseSQLiteFile()
+		}
+		if workspace.loadError == nil {
+			a.connectionGroupButton(c, SectionDatabase, domain.ConnectionRef{})
+		}
+	}
+	ui.Row(c).FillWidth().Shrink(0).Padding(14, 18).Gap(8).AlignItems(ui.Center).Children(func() {
+		if mobile && list && ui.Button(c, a.T("Back")).Height(height).Clicked() {
+			a.showMobilePage(mobileServices)
+		}
+		ui.Text(c, a.T("Databases (Beta)")).Bold().FontSize(22).Grow(1).MinWidth(0)
+		if list {
+			if !mobile {
+				fileAndGroupActions()
+			}
+			if ui.PrimaryButton(c, a.T("Add database")).Height(height).Disabled(workspace.picking || workspace.loadError != nil).Clicked() {
+				workspace.draft = &domain.DatabaseConnection{Engine: domain.PostgreSQL, TLS: true}
+				workspace.notice = i18n.Message{}
+			}
+		}
+	})
+	if mobile && list && workspace.draft == nil {
+		ui.Row(c).FillWidth().Shrink(0).Padding(0, 12, 8, 12).Gap(8).Wrap().Children(fileAndGroupActions)
+	}
+	ui.Divider(c).Background(c.Theme().Border)
 }
 
 func (a *App) databaseTab(c *ui.Context, session *databaseSession, wide bool) {
@@ -67,91 +99,129 @@ func (a *App) databaseTab(c *ui.Context, session *databaseSession, wide bool) {
 	})
 }
 
-func (a *App) databaseConnectionsView(c *ui.Context, mobile bool) {
+func (a *App) databaseConnectionsView(c *ui.Context, colors theme.Palette, mobile bool) {
 	workspace := &a.database
-	ui.Scroll(c).Fill().MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(12).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				if ui.PrimaryButton(c, a.T("Add database")).Grow(1).MinWidth(0).Height(44).Disabled(workspace.picking || workspace.loadError != nil).Clicked() {
-					workspace.draft = &domain.DatabaseConnection{Engine: domain.PostgreSQL, TLS: true}
-					workspace.notice = i18n.Message{}
-				}
-				if ui.Button(c, a.T("Open SQLite file")).Grow(1).MinWidth(0).Height(44).Disabled(workspace.picking).Clicked() {
-					a.chooseSQLiteFile()
-				}
-			})
-			label := "Allow editing when opening database files"
-			if mobile {
-				label = "Edit a copy of the SQLite file"
-			}
-			ui.Checkbox(c, &workspace.editFiles, a.T(label)).Disabled(workspace.picking)
-			if workspace.loadError != nil {
-				ui.Text(c, a.T("Could not load database connections: %s", workspace.loadError)).TextColor(c.Theme().Danger)
-				return
-			}
-			a.connectionGroupButton(c, SectionDatabase, domain.ConnectionRef{})
-			ui.TextInput(c.Key("connection-search"), &workspace.savedQuery).Label(a.T("Search saved connections")).
-				Placeholder(a.T("Search saved connections")).FillWidth().Height(44)
-			query := strings.ToLower(strings.TrimSpace(workspace.savedQuery))
-			connections := workspace.connections
-			if query != "" {
-				connections = slices.DeleteFunc(slices.Clone(connections), func(conn domain.DatabaseConnection) bool {
-					return !a.matchesConnection(savedDatabaseConnection(&conn), query)
-				})
-			}
+	label := "Allow editing when opening database files"
+	if mobile {
+		label = "Edit a copy of the SQLite file"
+	}
+	ui.Column(c).FillWidth().Shrink(0).Padding(8, 12, 0, 12).Gap(6).Children(func() {
+		ui.Checkbox(c, &workspace.editFiles, a.T(label)).Disabled(workspace.picking)
+		if workspace.loadError != nil {
+			ui.Text(c, a.T("Could not load database connections: %s", workspace.loadError)).TextColor(c.Theme().Danger)
+			return
+		}
+		ui.TextInput(c.Key("connection-search"), &workspace.savedQuery).Label(a.T("Search saved connections")).
+			Placeholder(a.T("Search saved connections")).FillWidth().Height(44)
+	})
+	if workspace.loadError != nil {
+		return
+	}
+	query := strings.ToLower(strings.TrimSpace(workspace.savedQuery))
+	connections := workspace.connections
+	if query != "" {
+		connections = slices.DeleteFunc(slices.Clone(connections), func(conn domain.DatabaseConnection) bool {
+			return !a.matchesConnection(savedDatabaseConnection(&conn), query)
+		})
+	}
+	ui.Scroll(c.Key("saved-database-list")).Label(a.T("Saved database connections")).Grow(1).MinHeight(0).FillWidth().Padding(12).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 			if len(connections) == 0 {
 				message := "No database connections saved."
 				if query != "" {
 					message = "No matching connections."
 				}
-				ui.Text(c, a.T(message)).TextColor(c.Theme().TextMuted)
+				ui.Row(c).FillWidth().Padding(8).Gap(9).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconDatabase).FontSize(18).Shrink(0).TextColor(c.Theme().TextMuted)
+					ui.Text(c, a.T(message)).FontSize(13).TextColor(c.Theme().TextMuted)
+				})
 			}
 			drawGroupedConnections(a, c, connections, query != "", func(conn domain.DatabaseConnection) string {
 				return a.connectionGroups.Name(databaseConnectionRef(conn.ID), "")
 			}, func(c *ui.Context, config domain.DatabaseConnection) {
-				ui.Column(c.Key(config.ID)).FillWidth().Padding(12).Gap(6).Radius(8).Background(c.Theme().Surface).Children(func() {
-					ui.Text(c, config.Name).Bold().SingleLine()
-					location := config.Address() + " / " + config.Database
-					if config.File != "" {
-						location = config.File
-					}
-					ui.Text(c, string(config.Engine)+" · "+location).SingleLine().TextColor(c.Theme().TextMuted)
-					supported := config.Engine.Supported()
-					if !supported {
-						ui.Text(c, a.T("This database engine is no longer supported.")).TextColor(c.Theme().TextMuted).FontSize(12)
-					}
-					ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-						if workspace.deleteID == config.ID {
-							if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
-								workspace.deleteID = ""
-							}
-							if ui.Button(c, a.T("Confirm deletion")).Height(44).Clicked() {
-								updated := slices.DeleteFunc(slices.Clone(workspace.connections), func(saved domain.DatabaseConnection) bool { return saved.ID == config.ID })
-								if a.saveDatabaseConnections(updated) {
-									workspace.deleteID = ""
-								}
-							}
-							return
-						}
-						if supported {
-							if ui.PrimaryButton(c, a.T("Connect")).Height(44).Disabled(workspace.picking).Clicked() {
-								a.connectDatabase(config, "")
-								c.Invalidate()
-							}
-							if ui.Button(c, a.T("Edit")).Height(44).Disabled(workspace.picking).Clicked() {
-								workspace.draft = &config
-								workspace.notice = i18n.Message{}
-							}
-						}
-						a.connectionGroupButton(c, SectionDatabase, databaseConnectionRef(config.ID))
-						if ui.Button(c, a.T("Delete")).Height(44).Clicked() {
-							workspace.deleteID = config.ID
-						}
-					})
-				})
+				a.databaseConnectionRow(c.Key(config.ID), colors, config, mobile)
 			})
 		})
 	})
+}
+
+func (a *App) databaseConnectionRow(c *ui.Context, colors theme.Palette, config domain.DatabaseConnection, mobile bool) {
+	workspace := &a.database
+	conn := savedDatabaseConnection(&config)
+	supported := config.Engine.Supported()
+	actions := func(m *ui.Menu) {
+		if supported && !workspace.picking && m.Item(a.T("Edit")).Chosen() {
+			workspace.draft = &config
+			workspace.notice = i18n.Message{}
+		}
+		if m.Item(a.T("Change group…")).Chosen() {
+			a.openConnectionGroupDialog(SectionDatabase, conn.Ref)
+		}
+		m.Separator()
+		if m.Item(a.T("Delete")).Chosen() {
+			workspace.deleteID = config.ID
+			workspace.notice = i18n.Message{}
+		}
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+			row := savedConnectionButton(c.Key("connect"), colors, iconDatabase, conn.name, conn.protocol+" · "+conn.detail,
+				supported && !workspace.picking).Grow(1).MinWidth(0)
+			if !mobile && supported && !workspace.picking {
+				row.ContextMenu(actions)
+			}
+			if row.Clicked() {
+				a.connectDatabase(config, "")
+				c.Invalidate()
+			}
+			size := float32(32)
+			if mobile {
+				size = 44
+			}
+			ui.PopoverMenuButton(c.Key("actions"), "…", actions).Label(a.T("Actions for database %s", conn.name)).
+				Size(size, size).Shrink(0)
+		})
+		if !supported {
+			ui.Text(c, a.T("This database engine is no longer supported.")).PaddingX(8).TextColor(c.Theme().TextMuted).FontSize(12)
+		}
+	})
+}
+
+func (a *App) databaseDeleteView(c *ui.Context) {
+	workspace := &a.database
+	if workspace.deleteID == "" {
+		return
+	}
+	index := slices.IndexFunc(workspace.connections, func(conn domain.DatabaseConnection) bool { return conn.ID == workspace.deleteID })
+	if index < 0 {
+		workspace.deleteID = ""
+		return
+	}
+	name := savedDatabaseConnection(&workspace.connections[index]).name
+	width, _ := c.Size()
+	title := a.T("Delete database connection?")
+	open := true
+	ui.Modal(c.Key("delete-database"), &open, func() {
+		ui.Column(c).Width(min(360, max(180, width-48))).Gap(10).Children(func() {
+			ui.Text(c, title).FontSize(20).Bold()
+			ui.Text(c, name)
+			if !workspace.notice.Empty() {
+				ui.Text(c, workspace.notice.Text(a.Locale())).TextColor(c.Theme().Danger)
+			}
+			ui.Row(c).FillWidth().Gap(8).Wrap().Justify(ui.End).Children(func() {
+				if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
+					open = false
+				}
+				if ui.PrimaryButton(c, a.T("Confirm deletion")).Height(44).Clicked() && open {
+					open = !a.saveDatabaseConnections(slices.Delete(slices.Clone(workspace.connections), index, index+1))
+				}
+			})
+		})
+	}).Label(title)
+	if !open {
+		workspace.deleteID = ""
+		c.Invalidate()
+	}
 }
 
 func (a *App) databaseEditor(c *ui.Context, mobile bool) {

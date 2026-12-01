@@ -98,7 +98,7 @@ func (a *App) overviewConnectionRow(c *ui.Context, colors theme.Palette, conn sa
 	case conn.host != nil:
 		a.savedHostConnectionRow(c, colors, *conn.host)
 	case conn.proxmox != nil:
-		if savedConnectionRow(c, colors, iconHosts, conn.name, conn.detail, true) {
+		if savedConnectionButton(c, colors, iconHosts, conn.name, conn.detail, true).Clicked() {
 			a.connectProxmox(*conn.proxmox)
 			c.Invalidate()
 		}
@@ -108,7 +108,7 @@ func (a *App) overviewConnectionRow(c *ui.Context, colors theme.Palette, conn sa
 		if !supported {
 			detail = a.T("This database engine is no longer supported.")
 		}
-		if savedConnectionRow(c, colors, iconDatabase, conn.name, conn.protocol+" · "+detail, supported) {
+		if savedConnectionButton(c, colors, iconDatabase, conn.name, conn.protocol+" · "+detail, supported).Clicked() {
 			a.connectDatabase(*conn.database, "")
 			c.Invalidate()
 		}
@@ -134,7 +134,7 @@ func (a *App) serviceGroup(c *ui.Context, section Section, title, action string,
 	})
 }
 
-func savedConnectionRow(c *ui.Context, colors theme.Palette, icon *ui.SVG, name, detail string, enabled bool) bool {
+func savedConnectionButton(c *ui.Context, colors theme.Palette, icon *ui.SVG, name, detail string, enabled bool) ui.Element {
 	t := c.Theme()
 	row := ui.ButtonBase(c).Label(name).Description(detail).Tooltip(detail).Disabled(!enabled).
 		FillWidth().MinHeight(48).Padding(7, 8).Justify(ui.Start).Radius(9).FocusRingOffset(-2)
@@ -154,5 +154,5 @@ func savedConnectionRow(c *ui.Context, colors theme.Palette, icon *ui.SVG, name,
 				ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			})
 		})
-	}).Clicked()
+	})
 }

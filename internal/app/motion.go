@@ -6,6 +6,52 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const navigationDuration = 180 * time.Millisecond
+
+type navigationMotion struct {
+	section Section
+	started time.Time
+}
+
+// Keep the animation with the navigation container so changes inside the
+// active page do not replay it. An empty destination is a live workspace.
+func navigationPage(c *ui.Context, owner ui.Element, section Section, slide bool, draw func()) {
+	motion := ui.Local(owner, "navigation-motion", func() navigationMotion {
+		return navigationMotion{section: section}
+	})
+	now := c.Now()
+	if motion.section != section {
+		motion.section, motion.started = section, now
+	}
+	elapsed := now.Sub(motion.started)
+	if section == "" || c.Instant() || c.Preferences().ReduceMotion || elapsed >= navigationDuration {
+		motion.started = time.Time{}
+	}
+	if section == "" {
+		draw()
+		return
+	}
+	ui.Box(c.Key("navigation-page")).Fill().Clip().Children(func() {
+		page := ui.Box(c.Key("navigation-page-content")).Fill()
+		if !motion.started.IsZero() {
+			progress := ui.EaseOut(float32(elapsed) / float32(navigationDuration))
+			page.Opacity(0.76 + 0.24*progress)
+			if slide {
+				page.Translate(0, 7*(1-progress))
+			}
+			c.AnimationFrame()
+		}
+		page.Children(draw)
+	})
+}
+
+func navigationSelectionMotion(c *ui.Context, item ui.Element) ui.Element {
+	if !c.Preferences().ReduceMotion {
+		item.Transition(ui.ElementTransition{Colors: true, Duration: navigationDuration})
+	}
+	return item
+}
+
 // Animate only the symbol, leaving the native material, hit target and layout
 // fixed. A short, nonbouncing spring can reverse as soon as the press ends.
 func (a *App) pressIconFeedback(c *ui.Context, button, icon ui.Element) {

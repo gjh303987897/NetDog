@@ -136,14 +136,19 @@ func (a *App) mobileView(c *ui.Context) {
 		}
 	}
 	// MyGo already pads the root for system bars and the software keyboard.
-	ui.Column(c).Fill().Children(func() {
+	shell := ui.Column(c).Fill()
+	showPage := func(section Section, draw func()) {
+		// The native add-host material keeps its screen position on iOS.
+		navigationPage(c, shell, section, section != SectionKnownHosts || !a.mobileGlassEnabled(), draw)
+	}
+	shell.Children(func() {
 		switch {
 		case a.Section == SectionDatabase:
-			a.databaseView(c, true)
+			showPage(SectionDatabase, func() { a.databaseView(c, colors, true) })
 		case a.Section == SectionProxmox:
-			a.proxmoxView(c, true)
+			showPage(SectionProxmox, func() { a.proxmoxView(c, true) })
 		case a.Section == SectionPersistentSSH:
-			a.persistentSSHView(c, true)
+			showPage(SectionPersistentSSH, func() { a.persistentSSHView(c, true) })
 		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
 			id := a.mobile.deleteHost
 			ui.Column(c).Fill().Center().Padding(16).Gap(12).Children(func() {
@@ -162,7 +167,7 @@ func (a *App) mobileView(c *ui.Context) {
 		case a.hostEditor:
 			a.hostEditorView(c, colors)
 		case a.Section == SectionVNC:
-			a.vncPage(c, colors)
+			showPage(SectionVNC, func() { a.vncPage(c, colors) })
 		case a.keyEditor:
 			a.keyEditorView(c, colors)
 		default:
@@ -190,13 +195,13 @@ func (a *App) mobileView(c *ui.Context) {
 					ui.Box(c.Key(page)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
 						switch page {
 						case mobileServices:
-							a.servicesPage(c, colors)
+							showPage(SectionServices, func() { a.servicesPage(c, colors) })
 						case mobileHosts:
-							a.mobileHostsView(c, false, colors, appTheme.Background)
+							showPage(SectionKnownHosts, func() { a.mobileHostsView(c, false, colors, appTheme.Background) })
 						case mobileSessions:
-							a.mobileSessionsView(c, colors, wide)
+							showPage("", func() { a.mobileSessionsView(c, colors, wide) })
 						case mobileSettings:
-							a.mobileSettingsView(c)
+							showPage(SectionSettings, func() { a.mobileSettingsView(c) })
 						}
 					})
 				})
@@ -221,6 +226,7 @@ func (a *App) mobileNavigation(c *ui.Context, wide bool) {
 			if dest.page == a.mobileDetailPage(wide) {
 				button.Background(c.Theme().Surface)
 			}
+			navigationSelectionMotion(c, button)
 			if button.Clicked() {
 				a.showMobilePage(dest.page)
 			}

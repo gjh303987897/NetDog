@@ -109,6 +109,7 @@ func TestConnectionGroupsAcrossServices(t *testing.T) {
 					click("Cancel")
 				}
 			}
+			click("Actions for database " + db.Name)
 			click("Change group…")
 			click("Choose existing group")
 			click("Data center")
@@ -116,6 +117,7 @@ func TestConnectionGroupsAcrossServices(t *testing.T) {
 			if a.connectionGroupEdit != nil {
 				t.Fatal("reselecting the same group should not ask for confirmation")
 			}
+			click("Actions for database " + db.Name)
 			click("Change group…")
 			click("Move to Ungrouped")
 			click("Apply group")

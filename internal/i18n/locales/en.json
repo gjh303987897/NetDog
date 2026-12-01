@@ -314,6 +314,8 @@
   "Cancel request": "Cancel request",
   "Connecting to %s…": "Connecting to %s…",
   "Add database": "Add database",
+  "Actions for database %s": "Actions for database %s",
+  "Delete database connection?": "Delete database connection?",
   "This database engine is no longer supported.": "This database engine is no longer supported.",
   "Oracle service name": "Oracle service name",
   "Redis database index": "Redis database index",

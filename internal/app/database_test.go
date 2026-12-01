@@ -11,6 +11,7 @@ import (
 
 	"netdog/internal/domain"
 	"netdog/internal/store"
+	"netdog/internal/theme"
 )
 
 func TestDatabaseEnginePickerRemovesDuckDB(t *testing.T) {
@@ -70,14 +71,15 @@ func TestDatabaseRetiredConnectionCanBeRemovedWithoutDeletingItsFile(t *testing.
 	}
 	a.Settings.Language = domain.LanguageChinese
 	a.ApplyLanguage()
-	tt := ui.NewTester(func(c *ui.Context) { a.databaseView(c, true) }, 380, 740)
+	tt := ui.NewTester(func(c *ui.Context) { a.databaseView(c, theme.Colors(false), true) }, 380, 740)
 	if !tt.HasText("DuckDB · "+file) || !tt.HasText("此数据库引擎已停止支持。") {
 		t.Fatal("the retired connection is missing its file path or support status")
 	}
-	for _, action := range []string{"Connect", "Edit"} {
-		if _, ok := tt.Find(a.T(action)); ok {
-			t.Fatalf("the retired connection still offers %s", action)
-		}
+	if err := tt.Click(a.T("Actions for database %s", "Archive")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.Find(a.T("Edit")); ok {
+		t.Fatal("the retired connection still offers Edit")
 	}
 	for _, action := range []string{"Delete", "Confirm deletion"} {
 		if err := tt.Click(a.T(action)); err != nil {
@@ -165,7 +167,21 @@ func TestDatabaseWorkspaceOnPhoneAndDesktop(t *testing.T) {
 				}
 			}
 			click("Manage databases")
-			click("Connect")
+			if layout.name == "desktop" {
+				sqlite, sqliteOK := tt.Find("Open SQLite file")
+				groups, groupsOK := tt.Find("Edit groups…")
+				add, addOK := tt.Find("Add database")
+				if !sqliteOK || !groupsOK || !addOK || groups.Y+groups.H/2 != add.Y+add.H/2 || sqlite.Y != add.Y {
+					t.Fatalf("database actions do not share the header: sqlite=%+v groups=%+v add=%+v", sqlite, groups, add)
+				}
+			}
+			click("Actions for database Example")
+			click("Edit")
+			if a.database.draft == nil || a.database.draft.ID != "fixture" {
+				t.Fatal("row actions did not open the saved connection editor")
+			}
+			click("Cancel")
+			click("Example")
 			var session *databaseSession
 			wait(func() bool {
 				session = a.database.sessions[a.Active]

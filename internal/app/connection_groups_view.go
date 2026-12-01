@@ -99,7 +99,7 @@ func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching 
 }
 
 func connectionGroupTitle(section Section) string {
-	if section == SectionKnownHosts {
+	if section == SectionKnownHosts || section == SectionDatabase {
 		return "Edit groups…"
 	}
 	return "Group connections…"

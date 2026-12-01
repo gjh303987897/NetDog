@@ -82,19 +82,28 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 			// doesn't interrupt the sidebar animation with a size correction.
 			size := a.measurePaneViewport(c, body)
 			body.Children(func() {
-				switch {
-				case a.Section != SectionHosts:
-					a.sectionPage(c, colors)
-				case a.hostEditor:
-					a.hostEditorView(c, colors)
-				case a.sftpOpen:
-					a.sftpView(c, colors)
-				case len(a.Sessions) == 0:
-					a.knownHostsPage(c, colors)
-				default:
-					surface := ui.Column(c.Key("terminal-surface")).Fill()
-					surface.Children(func() { a.terminalWorkspace(c, colors, size) })
+				section := a.Section
+				if section == SectionHosts {
+					section = ""
+					if !a.hostEditor && !a.sftpOpen && len(a.Sessions) == 0 {
+						section = SectionKnownHosts
+					}
 				}
+				navigationPage(c, body, section, true, func() {
+					switch {
+					case a.Section != SectionHosts:
+						a.sectionPage(c, colors)
+					case a.hostEditor:
+						a.hostEditorView(c, colors)
+					case a.sftpOpen:
+						a.sftpView(c, colors)
+					case len(a.Sessions) == 0:
+						a.knownHostsPage(c, colors)
+					default:
+						surface := ui.Column(c.Key("terminal-surface")).Fill()
+						surface.Children(func() { a.terminalWorkspace(c, colors, size) })
+					}
+				})
 			})
 		})
 	})
@@ -159,7 +168,7 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 	case SectionServices:
 		a.servicesPage(c, colors)
 	case SectionDatabase:
-		a.databaseView(c, false)
+		a.databaseView(c, colors, false)
 	case SectionProxmox:
 		a.proxmoxView(c, false)
 	case SectionPersistentSSH:
@@ -791,21 +800,23 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 	}
 	previous := selected
 	var hostButton ui.Rect
+	item := func(section Section, icon *ui.SVG, label string) ui.Element {
+		return navigationSelectionMotion(c, ui.SidebarItem(c, string(section), icon, a.T(label)))
+	}
 	navigation := ui.Sidebar(c.Key("sidebar-navigation"), &selected, func() {
 		ui.SidebarSection(c, a.T("Vault"), nil, func() {
-			ui.SidebarItem(c, string(SectionServices), iconPlug, a.T("Services"))
-			label := a.T("Hosts")
-			hostButton = ui.SidebarItem(c, string(SectionKnownHosts), iconHosts, label).Label(label).Bounds()
-			ui.SidebarItem(c, string(SectionVNC), iconDesktop, a.T("VNC"))
-			ui.SidebarItem(c, string(SectionPersistentSSH), iconTerminal, a.T("Persistent sessions"))
-			ui.SidebarItem(c, string(SectionDatabase), iconDatabase, a.T("Databases (Beta)"))
-			ui.SidebarItem(c, string(SectionKeychain), iconKeychain, a.T("Keychain"))
-			ui.SidebarItem(c, string(SectionSnippets), iconSnippets, a.T("Snippets"))
-			ui.SidebarItem(c, string(SectionPorts), iconPorts, a.T("Port Forwarding"))
+			item(SectionServices, iconPlug, "Services")
+			hostButton = item(SectionKnownHosts, iconHosts, "Hosts").Label(a.T("Hosts")).Bounds()
+			item(SectionVNC, iconDesktop, "VNC")
+			item(SectionPersistentSSH, iconTerminal, "Persistent sessions")
+			item(SectionDatabase, iconDatabase, "Databases (Beta)")
+			item(SectionKeychain, iconKeychain, "Keychain")
+			item(SectionSnippets, iconSnippets, "Snippets")
+			item(SectionPorts, iconPorts, "Port Forwarding")
 		})
 		ui.SidebarSection(c, a.T("Application"), nil, func() {
-			ui.SidebarItem(c, string(SectionProxmox), iconDesktop, a.T("Proxmox VE"))
-			ui.SidebarItem(c, string(SectionSettings), iconSettings, a.T("Settings"))
+			item(SectionProxmox, iconDesktop, "Proxmox VE")
+			item(SectionSettings, iconSettings, "Settings")
 		})
 	}).Label(a.T("Workspace navigation")).FillWidth().Grow(1).MinHeight(0)
 	if a.glassAppearance() {

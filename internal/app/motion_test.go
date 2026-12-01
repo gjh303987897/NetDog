@@ -9,6 +9,63 @@ import (
 	"netdog/internal/domain"
 )
 
+func TestNavigationPageMotionOnDesktopAndMobile(t *testing.T) {
+	for _, platform := range []string{"desktop", "android"} {
+		t.Run(platform, func(t *testing.T) {
+			a := newTestApp()
+			a.Section = SectionServices
+			a.Settings.UIStyle = domain.UIStyleClassic
+			width := 1120
+			if platform == "android" {
+				a.MobileWindowOptions(platform)
+				width = 390
+			}
+			tt := ui.NewTester(a.View, width, 760)
+			tt.Advance(navigationDuration)
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			bounds := func(label string) ui.Rect {
+				t.Helper()
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("%s is missing", label)
+				}
+				return r
+			}
+			const action = "Import SSH config"
+			nav := bounds("Hosts")
+			click("Hosts")
+			start := bounds(action)
+			tt.Advance(navigationDuration / 3)
+			middle := bounds(action)
+			tt.Advance(navigationDuration)
+			rest := bounds(action)
+			if !(start.Y > middle.Y && middle.Y > rest.Y) || start.H != rest.H || start.W != rest.W {
+				t.Fatalf("the incoming page did not settle without resizing: %+v → %+v → %+v", start, middle, rest)
+			}
+			if bounds("Hosts") != nav {
+				t.Fatal("the page transition moved its navigation control")
+			}
+			click("Services")
+			click("Hosts")
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			if bounds(action) != rest {
+				t.Fatal("Reduce Motion did not settle the page immediately")
+			}
+			click("Services")
+			click("Hosts")
+			if bounds(action) != rest {
+				t.Fatal("the page moved while Reduce Motion was enabled")
+			}
+		})
+	}
+}
+
 func TestGlassPressFeedbackKeepsHitTargetAndCanReverse(t *testing.T) {
 	a := New()
 	a.Settings.UIStyle = domain.UIStyleGlass
