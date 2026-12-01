@@ -344,10 +344,9 @@ func (a *App) snippetsPage(c *ui.Context, colors theme.Palette) {
 func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
 		a.pageHeader(c, "Known Hosts", "", "New host", a.BeginNewHost,
-			func() { a.localTerminalButton(c) }, func() { a.sshConfigImportButton(c, false) })
-		ui.Row(c).FillWidth().Padding(12, 12, 0, 12).Children(func() {
-			a.connectionGroupButton(c, SectionKnownHosts, domain.ConnectionRef{})
-		})
+			func() { a.localTerminalButton(c) },
+			func() { a.connectionGroupButton(c, SectionKnownHosts, domain.ConnectionRef{}) },
+			func() { a.sshConfigImportButton(c, false) })
 		ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).
 			FillWidth().Padding(12).Children(func() {
 			ui.Column(c).FillWidth().Gap(5).Children(func() { a.savedHostRows(c, colors, a.visibleHosts(false)) })

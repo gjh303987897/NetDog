@@ -94,6 +94,20 @@ func TestConnectionGroupsAcrossServices(t *testing.T) {
 				if !tt.HasText("Data center") || !tt.HasText(tc.label) {
 					t.Fatalf("%s does not show its grouped connection %q", tc.section, tc.label)
 				}
+				if tc.section == SectionKnownHosts {
+					if a.mobile == nil {
+						edit, editOK := tt.Find("Edit groups…")
+						local, localOK := tt.Find("New Local Terminal")
+						if !editOK || !localOK || edit.Y+edit.H/2 != local.Y+local.H/2 || edit.X < local.X+local.W {
+							t.Fatalf("group button should sit beside the local terminal button: edit=%+v local=%+v", edit, local)
+						}
+					}
+					click("Edit groups…")
+					if a.connectionGroupEdit == nil || a.connectionGroupEdit.section != SectionKnownHosts {
+						t.Fatal("the host group button did not open the host group dialog")
+					}
+					click("Cancel")
+				}
 			}
 			click("Change group…")
 			click("Choose existing group")

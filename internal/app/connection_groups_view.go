@@ -98,8 +98,15 @@ func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching 
 	return expanded
 }
 
+func connectionGroupTitle(section Section) string {
+	if section == SectionKnownHosts {
+		return "Edit groups…"
+	}
+	return "Group connections…"
+}
+
 func (a *App) connectionGroupButton(c *ui.Context, section Section, ref domain.ConnectionRef) {
-	label := "Group connections…"
+	label := connectionGroupTitle(section)
 	if ref.ID != "" {
 		label = "Change group…"
 	}
@@ -120,7 +127,7 @@ func (a *App) connectionGroupDialogView(c *ui.Context) {
 	catalog := a.connectionCatalog()
 	open := true
 	width, height := c.Size()
-	title := a.T("Group connections…")
+	title := a.T(connectionGroupTitle(dialog.section))
 	if len(dialog.pending) != 0 {
 		title = a.T("Confirm group changes")
 	}
