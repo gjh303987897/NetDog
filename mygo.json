@@ -12,6 +12,7 @@
   "ios": {
     "minimumSystemVersion": "17.0",
     "infoPlist": {
+      "NSFaceIDUsageDescription": "NetDog uses Face ID to verify your identity before showing a saved private key.",
       "NSLocalNetworkUsageDescription": "NetDog connects to the SSH hosts, remote desktops, databases, and Proxmox servers you select on your local network."
     }
   },

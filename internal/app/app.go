@@ -148,6 +148,9 @@ type App struct {
 	portErr           string
 	knownHostsPath    string
 
+	privateKeyView                          *privateKeyView
+	privateKeyInactive, privateKeySuspended bool
+
 	sftpOpen          bool
 	sftpClient        *sftptransport.Client
 	sftpPath          string
@@ -618,6 +621,7 @@ func (a *App) CloseAll() {
 		defer a.stateMu.Unlock()
 	}
 	a.keyUnlockClosed = true
+	a.closePrivateKeyView()
 	clear(a.runKeyPassphrases)
 	for _, request := range a.keyUnlockQueue {
 		request.cancel()
@@ -1785,6 +1789,7 @@ func (a *App) View(c *ui.Context) {
 		a.connectionGroupManagementView(c)
 		a.persistentTaskDialog(c)
 		a.keyUnlockView(c)
+		a.privateKeyDialog(c)
 		a.reconcilePersistentSSH()
 		return
 	}
@@ -1799,5 +1804,6 @@ func (a *App) View(c *ui.Context) {
 	a.connectionGroupManagementView(c)
 	a.persistentTaskDialog(c)
 	a.keyUnlockView(c)
+	a.privateKeyDialog(c)
 	a.reconcilePersistentSSH()
 }

@@ -68,6 +68,7 @@ func main() {
 		win.OnBlur(win.Invalidate)
 		win.OnShow(win.Invalidate)
 		win.OnHide(win.Invalidate)
+		state.ObservePrivateKeyView()
 		if runtime.GOOS == "linux" || runtime.GOOS == "windows" {
 			if err := win.SetIcon(public.AppIconPNG); err != nil {
 				log.Printf("window icon: %v", err)

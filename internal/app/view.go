@@ -240,6 +240,7 @@ func (a *App) keychainPage(c *ui.Context, colors theme.Palette) {
 						ui.Row(c.Key("key-" + key.ID)).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
 							a.keySummary(c, key)
 							a.copyPublicKeyButton(c, key)
+							a.privateKeyViewButton(c, key)
 							if ui.Button(c, a.T("Edit")).Clicked() {
 								a.EditKey(key.ID)
 							}
@@ -305,6 +306,7 @@ func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
 				a.field(c, "Label", &a.keyDraft.Label, "Deploy key")
 				if editing && !a.keyReplacing {
 					a.keySummary(c, existing)
+					a.privateKeyViewButton(c, existing)
 					ui.Row(c).Gap(8).Children(func() {
 						a.copyPublicKeyButton(c, existing)
 						if ui.Button(c, a.T("Replace private key")).Clicked() {

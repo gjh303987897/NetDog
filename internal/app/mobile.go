@@ -482,6 +482,7 @@ func (a *App) mobileSettingsView(c *ui.Context) {
 			for _, key := range a.Keys {
 				ui.Row(c.Key(key.ID)).AlignItems(ui.Center).Gap(8).Children(func() {
 					a.keySummary(c, key)
+					a.privateKeyViewButton(c, key)
 					if ui.Button(c, a.T("Edit")).Height(44).Clicked() {
 						a.EditKey(key.ID)
 					}
