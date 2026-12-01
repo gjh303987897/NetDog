@@ -1364,9 +1364,10 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
 			return
 		}
-		a.sshLatencyView(c, id)
-		view := a.desktopCommandTerminal(c.Key("command-terminal"), id, term).Fill()
-		a.terminalFocus(view, id, autoFocus)
+		a.terminalViewport(c, id, func() {
+			view := a.desktopCommandTerminal(c.Key("command-terminal"), id, term).Fill()
+			a.terminalFocus(view, id, autoFocus)
+		})
 		a.terminalHighlightView(c, id, session.Status == domain.SessionConnected, false, func(command string) {
 			term.Send([]byte(command + "\r"))
 		})

@@ -493,20 +493,21 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	if console {
 		label = a.T("LXC terminal")
 	}
-	a.sshLatencyView(c, id)
-	surface := ui.ButtonBase(c.Key("command-terminal")).Grow(1).Shrink(1).FillWidth().MinHeight(0).Padding(0).Clip().Label(label)
-	if connected && a.mobile.apple {
-		a.mobileTerminalInput(c, surface, id, term, lh)
-	}
-	if _, h, ok := surface.Dragged(); ok {
-		term.drag += h
-		step := int(term.drag / lh)
-		term.offset = max(0, min(term.history, term.offset+step))
-		term.drag -= float32(step) * lh
-	}
-	drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
-		term.history, term.offset = frame.History, frame.Offset
-	}, a.terminalInlineLookup(id))
+	a.terminalViewport(c, id, func() {
+		surface := ui.ButtonBase(c.Key("command-terminal")).Fill().Padding(0).Clip().Label(label)
+		if connected && a.mobile.apple {
+			a.mobileTerminalInput(c, surface, id, term, lh)
+		}
+		if _, h, ok := surface.Dragged(); ok {
+			term.drag += h
+			step := int(term.drag / lh)
+			term.offset = max(0, min(term.history, term.offset+step))
+			term.drag -= float32(step) * lh
+		}
+		drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
+			term.history, term.offset = frame.History, frame.Offset
+		}, a.terminalInlineLookup(id))
+	})
 	if !console {
 		a.terminalMarkdownPanel(c, id, true)
 		if extra := a.terminalExtensions[id]; extra != nil && extra.Markdown != nil && !extra.MarkdownOpen &&

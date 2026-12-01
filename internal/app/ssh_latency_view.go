@@ -8,6 +8,13 @@ import (
 	sshTransport "netdog/internal/transport/ssh"
 )
 
+func (a *App) terminalViewport(c *ui.Context, id string, content func()) {
+	ui.Column(c.Key("terminal-viewport")).Grow(1).Shrink(1).FillWidth().MinWidth(0).MinHeight(0).Children(func() {
+		content()
+		a.sshLatencyView(c, id)
+	})
+}
+
 func (a *App) sshLatencyView(c *ui.Context, id string) {
 	s := a.sshSessions[id]
 	if s == nil || len(s.latency) == 0 {
@@ -15,9 +22,8 @@ func (a *App) sshLatencyView(c *ui.Context, id string) {
 	}
 	connected := a.sessionConns[id] != nil
 	last := len(s.latency) - 1
-	t := c.Theme()
-	ui.Row(c.Key("ssh-latency")).FillWidth().Height(32).Shrink(0).Gap(6).PaddingX(8).
-		Justify(ui.End).AlignItems(ui.Center).Background(t.Surface).Children(func() {
+	ui.Row(c.Key("ssh-latency")).Absolute().Top(4).Left(8).Right(8).ZIndex(1).PassThrough().
+		Height(28).Gap(6).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 		if last > 0 {
 			ui.ScrollHorizontal(c.Key("ssh-latency-hops")).Label(a.T("SSH jump host latency")).
 				Width(float32(last*124 - 6)).MinWidth(0).Shrink(1).Height(28).Children(func() {
