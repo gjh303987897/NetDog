@@ -66,8 +66,8 @@ go run -tags mygo_nowebview . -import /path/to/netdog-export.json
 ```
 
 可通过工具栏或 `CmdOrCtrl+N` 打开本地终端。
-数据位于 MyGo 用户数据目录下的 `native/vault.json`。凭据与当前机器绑定加密，
-设置 `NETDOG_SECRET` 时使用该密钥来源。
+数据位于 MyGo 用户数据目录下的 `native/vault.json`。凭据使用系统凭据库中的密钥加密。
+`NETDOG_SECRET` 用于迁移旧版桌面保险库。
 
 全新安装的保险库为空。桌面端可迁移旧版原生配置，也支持导入 Netcatty
 的保险库导出文件。[首次启动与升级](docs/features/first-launch.md)

@@ -144,7 +144,7 @@ func TestShortcutResetConflictAndSaveFailure(t *testing.T) {
 	}
 	a.store = s
 	// Force an atomic-save failure without relying on platform permission bits.
-	if err := os.Mkdir(s.Path()+".tmp", 0o700); err != nil {
+	if err := os.Mkdir(s.Path(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if a.setShortcut(domain.ShortcutMonitor, domain.Shortcut{Key: "F8"}, false) ||

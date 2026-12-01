@@ -4,6 +4,7 @@ package main
 
 import (
 	_ "embed"
+	"errors"
 	"flag"
 	"log"
 	"os"
@@ -48,10 +49,12 @@ func main() {
 			log.Printf("native state directory: %v", err)
 			state.ReportProfileError()
 		} else {
-			nativeStore, err = store.Open(filepath.Join(userData, "native"))
+			nativeStore, err = store.OpenSystemVault(filepath.Join(userData, "native"), mygo.Secrets.Service(brand.Identifier), mygo.ErrSecretNotFound)
 			if err != nil {
 				log.Printf("native state: %v", err)
-			} else if saved, found, err := nativeStore.Load(); err != nil {
+			} else if saved, found, loadErr := nativeStore.LoadForApp(); loadErr != nil {
+				err = loadErr
+				nativeStore = nil
 				log.Printf("native window settings: %v", err)
 			} else if found {
 				state.Settings = saved.Settings
@@ -70,15 +73,37 @@ func main() {
 				log.Printf("window icon: %v", err)
 			}
 		}
-		if userData != "" {
+		if userData != "" && nativeStore == nil {
+			message := "Could not unlock the vault with the system credential store. Your saved data was left untouched."
+			if runtime.GOOS == "linux" && errors.Is(err, errors.ErrUnsupported) {
+				message = "The vault needs an unlocked Secret Service on Linux, such as GNOME Keyring or KWallet. Your saved data was left untouched."
+			}
+			result, dialogErr := mygo.Dialog.Message(mygo.MessageOptions{
+				Parent: win, Type: mygo.MessageWarning, Title: state.T("Vault unavailable"),
+				Message: state.T(message), Buttons: []string{state.T("Use for this run only"), state.T("Quit")},
+				DefaultButton: 1, CancelButton: 1,
+			})
+			if dialogErr != nil || result.Button != 0 {
+				mygo.App.Quit()
+				return
+			}
+			state.ReportSessionOnlyVault()
+			scratch, err := os.MkdirTemp("", "netdog-session-*")
+			if err != nil {
+				log.Printf("temporary session state: %v", err)
+			} else {
+				state.SetKnownHostsPath(filepath.Join(scratch, "known_hosts"))
+				win.OnClosed(func() { _ = os.RemoveAll(scratch) })
+			}
+		}
+		if nativeStore != nil {
 			state.SetKnownHostsPath(filepath.Join(userData, "known_hosts"))
 			if err := state.StartBridge(userData); err != nil {
 				log.Printf("control bridge: %v", err)
 			}
-			if nativeStore != nil {
-				if err := state.AttachStore(nativeStore); err != nil {
-					log.Printf("native state: %v", err)
-				}
+			if err := state.AttachStore(nativeStore); err != nil {
+				log.Printf("native state: %v", err)
+				state.ReportProfileError()
 			}
 		}
 		if *importPath != "" {

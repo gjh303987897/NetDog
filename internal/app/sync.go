@@ -187,11 +187,13 @@ func (a *App) portableStateLocked() store.State {
 		hosts[i].Password = ""
 		hosts[i].PrivateKey = ""
 		hosts[i].Passphrase = ""
+		hosts[i].PassphraseMode, hosts[i].KeyEncryption = "", ""
 	}
 	keys := append([]domain.SSHKey(nil), a.Keys...)
 	for i := range keys {
 		keys[i].PrivateKey = ""
 		keys[i].Passphrase = ""
+		keys[i].PassphraseMode, keys[i].Encryption = "", ""
 	}
 	settings := a.Settings
 	settings.SyncToken = ""
@@ -218,29 +220,29 @@ func (a *App) portableStateLocked() store.State {
 }
 
 func (a *App) applySyncedState(state store.State, updated time.Time) {
-	a.stateMu.Lock()
-	hostSecrets := make(map[string][3]string, len(a.Hosts))
-	for _, host := range a.Hosts {
-		hostSecrets[host.ID] = [3]string{host.Password, host.PrivateKey, host.Passphrase}
-	}
-	keySecrets := make(map[string][2]string, len(a.Keys))
-	for _, key := range a.Keys {
-		keySecrets[key.ID] = [2]string{key.PrivateKey, key.Passphrase}
-	}
-	a.stateMu.Unlock()
 	a.update(func() {
+		hostSecrets := make(map[string]domain.Host, len(a.Hosts))
+		for _, host := range a.Hosts {
+			hostSecrets[host.ID] = host
+		}
+		keySecrets := make(map[string]domain.SSHKey, len(a.Keys))
+		for _, key := range a.Keys {
+			keySecrets[key.ID] = key
+		}
 		for i := range state.Hosts {
-			state.Hosts[i] = domain.NormalizeHost(state.Hosts[i])
-			if secrets, ok := hostSecrets[state.Hosts[i].ID]; ok {
-				state.Hosts[i].Password = secrets[0]
-				state.Hosts[i].PrivateKey = secrets[1]
-				state.Hosts[i].Passphrase = secrets[2]
-			}
+			host := domain.NormalizeHost(state.Hosts[i])
+			saved := hostSecrets[host.ID]
+			host.Password, host.PrivateKey, host.Passphrase = saved.Password, saved.PrivateKey, saved.Passphrase
+			host.PassphraseMode, host.KeyEncryption = saved.PassphraseMode, saved.KeyEncryption
+			state.Hosts[i] = host
 		}
 		for i := range state.Keys {
-			if secrets, ok := keySecrets[state.Keys[i].ID]; ok {
-				state.Keys[i].PrivateKey = secrets[0]
-				state.Keys[i].Passphrase = secrets[1]
+			key := &state.Keys[i]
+			saved := keySecrets[key.ID]
+			key.PrivateKey, key.Passphrase = saved.PrivateKey, saved.Passphrase
+			key.PassphraseMode, key.Encryption = saved.PassphraseMode, saved.Encryption
+			if saved.PrivateKey != "" {
+				key.PublicKey = saved.PublicKey
 			}
 		}
 		settings := state.Settings

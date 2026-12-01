@@ -216,7 +216,7 @@ func TestPublishRestoresPreviousArtifactsOnFailure(t *testing.T) {
 
 func TestFlatpakPermissions(t *testing.T) {
 	permissions := flatpakPermissions()
-	for _, needed := range []string{"--share=network", "--socket=wayland", "--socket=fallback-x11", "--socket=ssh-auth", "--filesystem=home"} {
+	for _, needed := range []string{"--share=network", "--socket=wayland", "--socket=fallback-x11", "--socket=ssh-auth", "--filesystem=home", "--talk-name=org.freedesktop.secrets"} {
 		if !slices.Contains(permissions, needed) {
 			t.Errorf("missing permission for native SSH manager: %s", needed)
 		}

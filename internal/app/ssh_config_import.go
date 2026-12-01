@@ -99,6 +99,19 @@ func (a *App) confirmSSHConfig(dialog *sshConfigImport) {
 	hosts, added := domain.MergeSSHConfig(a.Hosts, selected)
 	if added > 0 {
 		before := a.Hosts
+		for i := range hosts {
+			if hosts[i].PrivateKey == "" || hosts[i].KeyEncryption != "" {
+				continue
+			}
+			_, encrypted, inspectErr := domain.ParseSSHPrivateKey(hosts[i].PrivateKey, "")
+			if inspectErr == nil || encrypted {
+				hosts[i].KeyEncryption = domain.PrivateKeyEncryption(encrypted)
+			}
+			if err := a.sealKeyPair(&hosts[i].PrivateKey, &hosts[i].Passphrase); err != nil {
+				dialog.err = i18n.M("Could not save imported SSH hosts.")
+				return
+			}
+		}
 		a.Hosts = hosts
 		if err := a.persist(); err != nil {
 			a.Hosts = before

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path"
 	"runtime"
@@ -103,47 +102,51 @@ type App struct {
 	portStatus map[string]i18n.Message
 	portErrors map[string]string
 
-	confirmCloseID  string
-	stateMu         sync.Mutex
-	inView          atomic.Bool
-	nextSession     atomic.Uint64
-	terminals       map[string]desktopTerminal
-	sessionConns    map[string]*sshTransport.Conn
-	sshSessions     map[string]*sshSession
-	hostOSProbes    map[string]*hostOSProbe
-	sshClose        *sshCloseDialog
-	persistentSSH   persistentSSHWorkspace
-	themeDark       bool
-	themePlatform   string
-	themeGlass      bool
-	themeScheme     domain.ColorScheme
-	themePrefs      ui.Preferences
-	theme           *ui.Theme
-	colors          theme.Palette
-	store           *store.Store
-	saveErr         error
-	notice          i18n.Message
-	hostEditor      bool
-	sshConfigImport *sshConfigImport
-	editingHost     string
-	hostDraft       domain.Host
-	hostKey         *hostKeyEditor
-	hostTestStatus  i18n.Message
-	hostTestFailed  bool
-	hostTesting     bool
-	keyEditor       bool
-	editingKey      string
-	keyDraft        domain.SSHKey
-	keyErr          string
-	keyFileName     string
-	keyEncrypted    bool
-	keyImporting    bool
-	keyEditVersion  uint64
-	portEditor      bool
-	editingPort     string
-	portDraft       domain.PortForward
-	portErr         string
-	knownHostsPath  string
+	confirmCloseID    string
+	stateMu           sync.Mutex
+	inView            atomic.Bool
+	nextSession       atomic.Uint64
+	terminals         map[string]desktopTerminal
+	sessionConns      map[string]*sshTransport.Conn
+	sshSessions       map[string]*sshSession
+	hostOSProbes      map[string]*hostOSProbe
+	sshClose          *sshCloseDialog
+	persistentSSH     persistentSSHWorkspace
+	themeDark         bool
+	themePlatform     string
+	themeGlass        bool
+	themeScheme       domain.ColorScheme
+	themePrefs        ui.Preferences
+	theme             *ui.Theme
+	colors            theme.Palette
+	store             *store.Store
+	saveErr           error
+	notice            i18n.Message
+	hostEditor        bool
+	sshConfigImport   *sshConfigImport
+	editingHost       string
+	hostDraft         domain.Host
+	hostKey           *hostKeyEditor
+	hostTestStatus    i18n.Message
+	hostTestFailed    bool
+	hostTesting       bool
+	keyEditor         bool
+	editingKey        string
+	keyDraft          domain.SSHKey
+	keyErr            string
+	keyFileName       string
+	keyEncrypted      bool
+	keyImporting      bool
+	keyEditVersion    uint64
+	keyReplacing      bool
+	runKeyPassphrases map[string]runKeyPassphrase
+	keyUnlockQueue    []*sshUnlockRequest
+	keyUnlockClosed   bool
+	portEditor        bool
+	editingPort       string
+	portDraft         domain.PortForward
+	portErr           string
+	knownHostsPath    string
 
 	sftpOpen          bool
 	sftpClient        *sftptransport.Client
@@ -236,7 +239,7 @@ func (a *App) openHost(host domain.Host, persistent bool) {
 func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) string {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
-	host = a.resolveHostCredentials(domain.NormalizeHost(host))
+	host = domain.NormalizeHost(host)
 	id := a.newSessionID()
 	session := domain.Session{
 		ID:     id,
@@ -381,7 +384,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	})
 	a.Sessions = append(a.Sessions, child)
 	a.focusNewPane(newID)
-	a.startHostSession(newID, a.resolveHostCredentials(host))
+	a.startHostSession(newID, host)
 	_ = a.persist()
 }
 
@@ -614,6 +617,14 @@ func (a *App) CloseAll() {
 		a.stateMu.Lock()
 		defer a.stateMu.Unlock()
 	}
+	a.keyUnlockClosed = true
+	clear(a.runKeyPassphrases)
+	for _, request := range a.keyUnlockQueue {
+		request.cancel()
+	}
+	a.keyUnlockQueue = nil
+	a.CancelKeyEditor()
+	a.CancelHostEditor()
 	a.stopMonitor("")
 	a.CloseSFTP()
 	a.stopTransfers()
@@ -715,7 +726,8 @@ func (a *App) openHostEditor(draft domain.Host) {
 	a.editingHost = draft.ID
 	a.Selected = draft.ID
 	a.hostEditor = true
-	a.hostKey = &hostKeyEditor{}
+	a.hostKey = &hostKeyEditor{original: draft, preserveClearedKey: true}
+	a.hostDraft.PrivateKey, a.hostDraft.Passphrase = "", ""
 	a.hostTestStatus = i18n.Message{}
 	a.hostTestFailed = false
 	a.hostTesting = false
@@ -740,7 +752,7 @@ func (a *App) SaveHostEditor() error {
 	if a.hostDraft.Hostname == "" {
 		return fmt.Errorf("hostname is required")
 	}
-	host := domain.NormalizeHost(a.hostDraft)
+	host := domain.NormalizeHost(a.hostDraftWithSavedKey())
 	if host.Protocol.IsRemoteDesktop() {
 		if err := host.ValidateRemoteDesktop(); err != nil {
 			return err
@@ -751,8 +763,24 @@ func (a *App) SaveHostEditor() error {
 	}
 	// Older imports may contain opaque credentials. Keep an unchanged
 	// private key editable while requiring new key material to be usable.
-	if err := a.validateHostKey(host); err != nil && !(errors.Is(err, domain.ErrInvalidSSHPrivateKey) && a.hostKeyUnchanged(host)) {
-		return err
+	runPassphrase := ""
+	keyChanged := !a.hostKeyUnchanged(host)
+	if keyChanged {
+		if err := a.validateHostKey(&host); err != nil {
+			return err
+		}
+		if host.PrivateKey != "" && host.KeyEncryption == domain.KeyEncrypted {
+			host.PassphraseMode = domain.EffectivePassphraseMode(host.PassphraseMode, "")
+			if host.PassphraseMode == domain.PassphraseThisRun {
+				runPassphrase = host.Passphrase
+			}
+			if host.PassphraseMode != domain.PassphraseRemember {
+				host.Passphrase = ""
+			}
+		}
+		if err := a.sealKeyPair(&host.PrivateKey, &host.Passphrase); err != nil {
+			return err
+		}
 	}
 	if host.ID == "" {
 		host.ID = fmt.Sprintf("host-%d-%d", time.Now().UnixMilli(), a.nextSession.Add(1))
@@ -790,6 +818,9 @@ func (a *App) SaveHostEditor() error {
 		a.Hosts, a.Selected, a.Section = previous, selection, section
 		return err
 	}
+	if keyChanged {
+		a.rememberKeyForRun("host:"+host.ID, host.PrivateKey, runPassphrase)
+	}
 	a.configureTerminalHighlights()
 	a.CancelHostEditor()
 	return nil
@@ -798,13 +829,12 @@ func (a *App) SaveHostEditor() error {
 // TestHostDraft checks the host editor credentials without opening a terminal.
 func (a *App) TestHostDraft() {
 	draft := a.hostDraft
-	host := domain.NormalizeHost(draft)
-	if err := a.validateHostKey(host); err != nil {
+	host := domain.NormalizeHost(a.hostDraftWithSavedKey())
+	if err := a.validateHostKey(&host); err != nil {
 		a.hostTestStatus = i18n.M(err.Error())
 		a.hostTestFailed = true
 		return
 	}
-	host = a.resolveHostCredentials(host)
 	var route []domain.Host
 	if host.Protocol.IsRemoteDesktop() {
 		if err := host.ValidateRemoteDesktop(); err != nil {
@@ -817,10 +847,10 @@ func (a *App) TestHostDraft() {
 		if host.Protocol == domain.ProtocolVNC {
 			route, err = domain.SSHJumpRoute(host.JumpHostID, a.Hosts)
 			for i := range route {
-				route[i] = a.resolveHostCredentials(route[i])
+				route[i] = a.authorizeSSHHost(route[i], false)
 			}
 		} else {
-			route, err = a.sshRoute(host)
+			route, err = a.sshRouteFor(host, true)
 		}
 		if err != nil {
 			a.hostTestStatus = i18n.M(err.Error())
@@ -908,23 +938,6 @@ func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHos
 	}
 }
 
-func (a *App) resolveHostCredentials(host domain.Host) domain.Host {
-	if host.IdentityFileID == "" || host.PrivateKey != "" {
-		return host
-	}
-	for _, key := range a.Keys {
-		if key.ID != host.IdentityFileID {
-			continue
-		}
-		host.PrivateKey = key.PrivateKey
-		if host.Passphrase == "" {
-			host.Passphrase = key.Passphrase
-		}
-		break
-	}
-	return host
-}
-
 // DeleteHost removes a saved host.
 func (a *App) DeleteHost(id string) {
 	for _, host := range a.Hosts {
@@ -938,6 +951,7 @@ func (a *App) DeleteHost(id string) {
 			continue
 		}
 		a.Hosts = append(a.Hosts[:i], a.Hosts[i+1:]...)
+		a.rememberKeyForRun("host:"+id, "", "")
 		if a.Selected == id {
 			a.Selected = ""
 		}
@@ -956,8 +970,16 @@ func (a *App) AddKey() {
 func (a *App) DeleteKey(id string) {
 	for i := range a.Keys {
 		if a.Keys[i].ID == id {
-			a.Keys = append(a.Keys[:i], a.Keys[i+1:]...)
-			_ = a.persist()
+			previous := a.Keys
+			a.Keys = append(append([]domain.SSHKey(nil), a.Keys[:i]...), a.Keys[i+1:]...)
+			if err := a.persist(); err != nil {
+				a.Keys = previous
+				return
+			}
+			a.rememberKeyForRun("key:"+id, "", "")
+			if a.editingKey == id {
+				a.CancelKeyEditor()
+			}
 			return
 		}
 	}
@@ -967,7 +989,8 @@ func (a *App) DeleteKey(id string) {
 func (a *App) BeginNewKey() {
 	a.keyEditVersion++
 	a.keyFileName, a.keyEncrypted, a.keyImporting = "", false, false
-	a.keyDraft = domain.SSHKey{Label: a.T("New key")}
+	a.keyDraft = domain.SSHKey{Label: a.T("New key"), PassphraseMode: domain.PassphraseAlwaysAsk}
+	a.keyReplacing = false
 	a.editingKey = ""
 	a.keyErr = ""
 	a.keyEditor = true
@@ -980,6 +1003,9 @@ func (a *App) EditKey(id string) {
 			a.keyEditVersion++
 			a.keyFileName, a.keyEncrypted, a.keyImporting = "", false, false
 			a.keyDraft = key
+			a.keyDraft.PrivateKey, a.keyDraft.Passphrase = "", ""
+			a.keyDraft.PassphraseMode = domain.EffectivePassphraseMode(key.PassphraseMode, key.Passphrase)
+			a.keyReplacing = false
 			a.editingKey = id
 			a.keyErr = ""
 			a.keyEditor = true
@@ -993,6 +1019,7 @@ func (a *App) CancelKeyEditor() {
 	a.keyEditVersion++
 	a.keyFileName, a.keyEncrypted, a.keyImporting = "", false, false
 	a.keyEditor = false
+	a.keyReplacing = false
 	a.editingKey = ""
 	a.keyDraft = domain.SSHKey{}
 	a.keyErr = ""
@@ -1005,27 +1032,63 @@ func (a *App) SaveKeyEditor() error {
 	if key.Label == "" {
 		return fmt.Errorf("identity label is required")
 	}
-	// Keep unchanged legacy ciphertext and imported metadata editable. New
-	// credentials, including file imports, must be verified before saving.
-	changed := a.editingKey == ""
-	for _, existing := range a.Keys {
-		if existing.ID == a.editingKey {
-			changed = key.PrivateKey != existing.PrivateKey ||
-				key.PublicKey != existing.PublicKey || key.Passphrase != existing.Passphrase
-			break
+	existing, found := a.savedKey(a.editingKey)
+	replacing := !found || a.keyReplacing || key.PrivateKey != "" || key.PublicKey != existing.PublicKey
+	previousMode := domain.EffectivePassphraseMode(existing.PassphraseMode, existing.Passphrase)
+	modeChanged := key.PassphraseMode != previousMode
+	entered := key.Passphrase
+	if replacing {
+		if a.keyReplacing && key.PrivateKey == "" {
+			return domain.ErrInvalidSSHPrivateKey
 		}
-	}
-	if changed {
 		var err error
 		key, err = domain.PrepareSSHKey(key)
 		if err != nil {
 			return err
 		}
+	} else {
+		key.PrivateKey = existing.PrivateKey
+		key.Encryption = existing.Encryption
+		if key.Encryption == domain.KeyEncrypted && (entered != "" || modeChanged && key.PassphraseMode == domain.PassphraseRemember) {
+			private, err := a.openKeySecret(key.PrivateKey)
+			if err != nil {
+				return err
+			}
+			if _, _, err := domain.ParseSSHPrivateKey(private, entered); err != nil {
+				return err
+			}
+		} else if !modeChanged {
+			key.Passphrase = existing.Passphrase
+			key.PassphraseMode = existing.PassphraseMode
+		}
 	}
+	runPassphrase := ""
+	if key.Encryption == domain.KeyEncrypted && (replacing || modeChanged || entered != "") {
+		key.PassphraseMode = domain.EffectivePassphraseMode(key.PassphraseMode, "")
+		if key.PassphraseMode == domain.PassphraseThisRun {
+			runPassphrase = entered
+		}
+		if key.PassphraseMode != domain.PassphraseRemember {
+			key.Passphrase = ""
+		}
+	}
+	if err := a.sealKeyPair(&key.PrivateKey, &key.Passphrase); err != nil {
+		return err
+	}
+
 	if key.ID == "" {
-		key.ID = fmt.Sprintf("key-%d", time.Now().UnixMilli())
+		key.ID = fmt.Sprintf("key-%d-%d", time.Now().UnixMilli(), a.nextSession.Add(1))
 	}
 	previous := a.Keys
+	previousHosts := a.Hosts
+	if found && (replacing || modeChanged || entered != "") {
+		a.Hosts = append([]domain.Host(nil), a.Hosts...)
+		for i := range a.Hosts {
+			if a.Hosts[i].IdentityFileID == key.ID && a.Hosts[i].PrivateKey == "" {
+				a.Hosts[i].Passphrase = ""
+			}
+		}
+	}
 	a.Keys = append([]domain.SSHKey(nil), a.Keys...)
 	if a.editingKey == "" {
 		a.Keys = append(a.Keys, key)
@@ -1039,16 +1102,28 @@ func (a *App) SaveKeyEditor() error {
 			}
 		}
 		if !found {
-			a.Keys = previous
+			a.Keys, a.Hosts = previous, previousHosts
 			return fmt.Errorf("identity no longer exists")
 		}
 	}
 	if err := a.persist(); err != nil {
-		a.Keys = previous
+		a.Keys, a.Hosts = previous, previousHosts
 		return err
+	}
+	if replacing || modeChanged || entered != "" {
+		a.rememberKeyForRun("key:"+key.ID, key.PrivateKey, runPassphrase)
 	}
 	a.CancelKeyEditor()
 	return nil
+}
+
+func (a *App) savedKey(id string) (domain.SSHKey, bool) {
+	for _, key := range a.Keys {
+		if key.ID == id && id != "" {
+			return key, true
+		}
+	}
+	return domain.SSHKey{}, false
 }
 
 // AddSnippet adds an empty reusable command.
@@ -1486,7 +1561,7 @@ func (a *App) lockStateIfNeeded() func() {
 func (a *App) AttachStore(s *store.Store) error {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
-	state, found, err := s.Load()
+	state, found, err := s.LoadForApp()
 	if err != nil {
 		return err
 	}
@@ -1602,6 +1677,10 @@ func (a *App) ReportProfileError() {
 	a.refresh()
 }
 
+func (a *App) ReportSessionOnlyVault() {
+	a.notice = i18n.M("The vault is unavailable. Changes apply to this run only.")
+}
+
 // Import replaces the host list from a compatible vault export file.
 func (a *App) Import(path string) (int, error) {
 	if a.store == nil {
@@ -1611,12 +1690,15 @@ func (a *App) Import(path string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	state, _, err := a.store.Load()
+	state, _, err := a.store.LoadForApp()
 	if err != nil {
 		return 0, err
 	}
 	a.Section = SectionHosts
 	a.Selected = ""
+	for _, host := range a.Hosts {
+		a.rememberKeyForRun("host:"+host.ID, "", "")
+	}
 	a.Hosts = state.Hosts
 	return count, nil
 }
@@ -1702,6 +1784,7 @@ func (a *App) View(c *ui.Context) {
 		a.connectionGroupDialogView(c)
 		a.connectionGroupManagementView(c)
 		a.persistentTaskDialog(c)
+		a.keyUnlockView(c)
 		a.reconcilePersistentSSH()
 		return
 	}
@@ -1715,5 +1798,6 @@ func (a *App) View(c *ui.Context) {
 	a.connectionGroupDialogView(c)
 	a.connectionGroupManagementView(c)
 	a.persistentTaskDialog(c)
+	a.keyUnlockView(c)
 	a.reconcilePersistentSSH()
 }

@@ -10,6 +10,54 @@ import (
 
 const MaxSSHKeyFileSize = 1 << 20
 
+type KeyEncryption string
+
+const (
+	KeyUnencrypted KeyEncryption = "none"
+	KeyEncrypted   KeyEncryption = "encrypted"
+)
+
+func PrivateKeyEncryption(encrypted bool) KeyEncryption {
+	if encrypted {
+		return KeyEncrypted
+	}
+	return KeyUnencrypted
+}
+
+type PassphraseMode string
+
+const (
+	PassphraseAlwaysAsk PassphraseMode = "ask"
+	PassphraseThisRun   PassphraseMode = "run"
+	PassphraseRemember  PassphraseMode = "remember"
+)
+
+// EffectivePassphraseMode preserves access to credentials explicitly saved by
+// earlier versions. Unknown settings cannot cause a new passphrase to be saved.
+func EffectivePassphraseMode(mode PassphraseMode, stored string) PassphraseMode {
+	switch mode {
+	case PassphraseAlwaysAsk, PassphraseThisRun, PassphraseRemember:
+		return mode
+	case "":
+		if stored != "" {
+			return PassphraseRemember
+		}
+	}
+	return PassphraseAlwaysAsk
+}
+
+func SSHPublicKey(signer ssh.Signer) string {
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
+}
+
+func (k SSHKey) PublicKeyDetails() (algorithm, fingerprint string) {
+	public, _, _, _, err := ssh.ParseAuthorizedKey([]byte(k.PublicKey))
+	if err != nil {
+		return "", ""
+	}
+	return public.Type(), ssh.FingerprintSHA256(public)
+}
+
 var (
 	ErrInvalidSSHKey         = errors.New("Choose a valid OpenSSH or PEM private key, or an OpenSSH public key.")
 	ErrInvalidSSHPrivateKey  = errors.New("Choose a valid OpenSSH or PEM private key.")
@@ -67,6 +115,7 @@ func InspectSSHKeyFile(data []byte) (SSHKeyFile, error) {
 // An empty passphrase can be used to detect encryption without trying to unlock the key.
 func ParseSSHPrivateKey(privateKey, passphrase string) (ssh.Signer, bool, error) {
 	data := []byte(privateKey)
+	defer clear(data)
 	signer, err := ssh.ParsePrivateKey(data)
 	var missing *ssh.PassphraseMissingError
 	if !errors.As(err, &missing) {
@@ -75,7 +124,9 @@ func ParseSSHPrivateKey(privateKey, passphrase string) (ssh.Signer, bool, error)
 	if passphrase == "" {
 		return nil, true, ErrKeyPassphraseRequired
 	}
-	signer, err = ssh.ParsePrivateKeyWithPassphrase(data, []byte(passphrase))
+	secret := []byte(passphrase)
+	defer clear(secret)
+	signer, err = ssh.ParsePrivateKeyWithPassphrase(data, secret)
 	if err != nil {
 		return nil, true, ErrKeyPassphraseInvalid
 	}
@@ -94,6 +145,7 @@ func PrepareSSHKey(key SSHKey) (SSHKey, error) {
 			key.PublicKey = public
 		}
 		key.Passphrase = ""
+		key.Encryption = ""
 		return key, nil
 	}
 	signer, encrypted, err := ParseSSHPrivateKey(key.PrivateKey, key.Passphrase)
@@ -106,6 +158,7 @@ func PrepareSSHKey(key SSHKey) (SSHKey, error) {
 	if !encrypted {
 		key.Passphrase = ""
 	}
-	key.PublicKey = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
+	key.Encryption = PrivateKeyEncryption(encrypted)
+	key.PublicKey = SSHPublicKey(signer)
 	return key, nil
 }

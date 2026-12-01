@@ -37,9 +37,10 @@
 
 桌面端首次启动时，如果 NetDog 数据目录尚未创建，应用会查找同级的
 `Netcatty`、`netcatty` 或 `netcatty-native` 目录，将已有的原生保险库、
-已知主机和插件复制到 `NetDog` 目录。旧目录可用于备份。已存在的 NetDog
+已知主机复制到 `NetDog` 目录。旧目录可用于备份。已存在的 NetDog
 配置优先使用。如果旧版通过 `NETCATTY_SECRET` 指定密钥，可以为
-`NETDOG_SECRET` 设置相同的值，旧环境变量也可继续使用。
+`NETDOG_SECRET` 设置相同的值来迁移旧保险库，或者保留原环境变量。迁移成功后
+使用[系统凭据库](ssh-key-files.md)中的密钥。
 
 Android、iOS、iPadOS 和 Flatpak 以新的应用标识安装，系统会隔离旧应用
 的数据目录。桌面端的 `-import` 参数仍可读取兼容的主机导出文件。

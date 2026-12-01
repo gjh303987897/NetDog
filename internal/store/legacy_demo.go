@@ -118,8 +118,10 @@ func pruneDemoLayouts(state *State, removed map[string]bool) {
 	state.Layouts = nextLayouts
 }
 
+const demoBackupSuffix = ".before-demo-cleanup"
+
 func (s *Store) backupBeforeDemoCleanup(data []byte) error {
-	path := s.path + ".before-demo-cleanup"
+	path := s.path + demoBackupSuffix
 	if info, err := os.Stat(path); err == nil {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("demo cleanup backup is not a regular file")

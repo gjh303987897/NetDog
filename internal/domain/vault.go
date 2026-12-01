@@ -7,11 +7,13 @@ import (
 
 // SSHKey stores public metadata and optional private material.
 type SSHKey struct {
-	ID         string `json:"id"`
-	Label      string `json:"label"`
-	PublicKey  string `json:"publicKey,omitempty"`
-	PrivateKey string `json:"privateKey,omitempty"`
-	Passphrase string `json:"passphrase,omitempty"`
+	ID             string         `json:"id"`
+	Label          string         `json:"label"`
+	PublicKey      string         `json:"publicKey,omitempty"`
+	PrivateKey     string         `json:"privateKey,omitempty"`
+	Passphrase     string         `json:"passphrase,omitempty"`
+	Encryption     KeyEncryption  `json:"keyEncryption,omitempty"`
+	PassphraseMode PassphraseMode `json:"passphraseMode,omitempty"`
 }
 
 // Snippet is a reusable command.

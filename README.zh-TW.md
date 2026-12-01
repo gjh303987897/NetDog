@@ -60,8 +60,8 @@ go run -tags mygo_nowebview . -import /path/to/netdog-export.json
 ```
 
 透過工具列或 `CmdOrCtrl+N` 開啟本機終端。
-資料位於 MyGo 使用者資料目錄下的 `native/vault.json`。憑證依目前機器加密，
-設定 `NETDOG_SECRET` 時採用該金鑰來源。
+資料位於 MyGo 使用者資料目錄下的 `native/vault.json`。憑證使用系統認證庫中的金鑰加密。
+`NETDOG_SECRET` 用於移轉舊版桌面保險庫。
 
 ## 建置與打包
 

@@ -13,6 +13,7 @@ import (
 
 	"netdog/internal/domain"
 	"netdog/internal/store"
+	"netdog/internal/testutil/keytest"
 	"netdog/internal/testutil/sshtest"
 )
 
@@ -121,18 +122,25 @@ func TestBrokenJumpHostFailsAllConnectionEntries(t *testing.T) {
 
 func TestJumpRouteResolvesEachKeychainIdentity(t *testing.T) {
 	app := New()
+	jumpKey, targetKey := keytest.New(t), keytest.New(t)
 	app.Keys = []domain.SSHKey{
-		{ID: "jump-key", PrivateKey: "jump-private", Passphrase: "jump-passphrase"},
-		{ID: "device-key", PrivateKey: "device-private", Passphrase: "device-passphrase"},
+		{ID: "jump-key", PrivateKey: jumpKey.Encrypted, Passphrase: jumpKey.Passphrase},
+		{ID: "device-key", PrivateKey: targetKey.Private},
 	}
 	app.Hosts = []domain.Host{{ID: "jump", Hostname: "gateway", IdentityFileID: "jump-key"}}
 	route, err := app.sshRoute(domain.Host{ID: "target", Hostname: "device", JumpHostID: "jump", IdentityFileID: "device-key"})
-	if err != nil || route[0].PrivateKey != "jump-private" || route[0].Passphrase != "jump-passphrase" ||
-		route[1].PrivateKey != "device-private" || route[1].Passphrase != "device-passphrase" {
-		t.Fatal("each hop did not resolve its own keychain identity")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if app.Hosts[0].PrivateKey != "" {
-		t.Fatal("credential snapshot mutated the saved host")
+	for i, public := range []string{jumpKey.Public, targetKey.Public} {
+		hop := route[i]
+		if hop.PrivateKey != "" || hop.Passphrase != "" || hop.SSHSigner == nil {
+			t.Fatalf("hop %d leaked key text or has no resolver", i)
+		}
+		signer, err := hop.SSHSigner(t.Context(), false)
+		if err != nil || domain.SSHPublicKey(signer) != public {
+			t.Fatalf("hop %d did not resolve its identity: %v", i, err)
+		}
 	}
 }
 

@@ -44,6 +44,7 @@ type State struct {
 type Store struct {
 	path          string
 	credentialKey *[32]byte
+	systemKey     bool
 }
 
 // Open creates the state directory and returns its store.
@@ -154,7 +155,12 @@ func (s *Store) LoadSyncBase() (State, error) {
 }
 
 // Load reads the current state. A missing file is not an error.
-func (s *Store) Load() (State, bool, error) {
+func (s *Store) Load() (State, bool, error) { return s.load(false) }
+
+// LoadForApp keeps private keys and their passphrases sealed in the application model.
+func (s *Store) LoadForApp() (State, bool, error) { return s.load(true) }
+
+func (s *Store) load(sealedSSH bool) (State, bool, error) {
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return State{}, false, nil
@@ -172,7 +178,7 @@ func (s *Store) Load() (State, bool, error) {
 	if state.Version < 3 {
 		state.Settings.RestoreSessions = true
 	}
-	migrated, err := s.decryptState(&state)
+	migrated, err := s.decryptState(&state, sealedSSH)
 	if err != nil {
 		return State{}, false, err
 	}
@@ -217,14 +223,7 @@ func (s *Store) Save(state State) error {
 	if err != nil {
 		return fmt.Errorf("encode native state: %w", err)
 	}
-	temp := s.path + ".tmp"
-	if err := os.WriteFile(temp, data, 0o600); err != nil {
-		return fmt.Errorf("write native state: %w", err)
-	}
-	if err := os.Rename(temp, s.path); err != nil {
-		return fmt.Errorf("publish native state: %w", err)
-	}
-	return nil
+	return replacePrivateFile(s.path, data)
 }
 
 func (s *Store) encryptState(state *State) error {
@@ -257,7 +256,7 @@ func (s *Store) encryptState(state *State) error {
 	return nil
 }
 
-func (s *Store) decryptState(state *State) (bool, error) {
+func (s *Store) decryptState(state *State, sealedSSH bool) (bool, error) {
 	migrated := false
 	if changed, err := s.decryptField(&state.Settings.SyncToken); err != nil {
 		return false, err
@@ -266,23 +265,24 @@ func (s *Store) decryptState(state *State) (bool, error) {
 	}
 	for i := range state.Hosts {
 		host := &state.Hosts[i]
-		for _, field := range []*string{&host.Password, &host.PrivateKey, &host.Passphrase} {
-			changed, err := s.decryptField(field)
-			if err != nil {
-				return false, err
-			}
-			migrated = migrated || changed
+		changed, err := s.decryptField(&host.Password)
+		if err != nil {
+			return false, err
 		}
+		migrated = migrated || changed
+		changed, err = s.loadSSHFields(&host.PrivateKey, &host.Passphrase, &host.KeyEncryption, nil, sealedSSH)
+		if err != nil {
+			return false, err
+		}
+		migrated = migrated || changed
 	}
 	for i := range state.Keys {
 		key := &state.Keys[i]
-		for _, field := range []*string{&key.PrivateKey, &key.Passphrase} {
-			changed, err := s.decryptField(field)
-			if err != nil {
-				return false, err
-			}
-			migrated = migrated || changed
+		changed, err := s.loadSSHFields(&key.PrivateKey, &key.Passphrase, &key.Encryption, &key.PublicKey, sealedSSH)
+		if err != nil {
+			return false, err
 		}
+		migrated = migrated || changed
 	}
 	return migrated, nil
 }
@@ -319,7 +319,7 @@ func (s *Store) ImportVault(source string) (int, error) {
 	if len(payload.Hosts) == 0 {
 		return 0, errors.New("vault export contains no hosts")
 	}
-	state, _, err := s.Load()
+	state, _, err := s.LoadForApp()
 	if err != nil {
 		return 0, err
 	}

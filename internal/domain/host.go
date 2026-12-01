@@ -1,10 +1,13 @@
 package domain
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"strconv"
 	"strings"
+
+	"golang.org/x/crypto/ssh"
 )
 
 // Protocol is the transport a saved host opens by default.
@@ -43,14 +46,18 @@ type Host struct {
 	SSHUseTmux bool `json:"sshUseTmux,omitempty"`
 	// Password may be an undecryptable enc:v1 placeholder imported from an
 	// older vault. Preserve it until legacy credential migration succeeds.
-	Password   string `json:"password,omitempty"`
-	PrivateKey string `json:"privateKey,omitempty"`
-	Passphrase string `json:"passphrase,omitempty"`
-	BaudRate   int    `json:"baudRate,omitempty"`
-	DataBits   int    `json:"dataBits,omitempty"`
-	StopBits   int    `json:"stopBits,omitempty"`
-	Parity     string `json:"parity,omitempty"`
-	ETPort     int    `json:"etPort,omitempty"`
+	Password       string         `json:"password,omitempty"`
+	PrivateKey     string         `json:"privateKey,omitempty"`
+	Passphrase     string         `json:"passphrase,omitempty"`
+	KeyEncryption  KeyEncryption  `json:"keyEncryption,omitempty"`
+	PassphraseMode PassphraseMode `json:"passphraseMode,omitempty"`
+	// SSHSigner is a runtime-only resolver. Route snapshots need no private key text.
+	SSHSigner func(context.Context, bool) (ssh.Signer, error) `json:"-"`
+	BaudRate  int                                             `json:"baudRate,omitempty"`
+	DataBits  int                                             `json:"dataBits,omitempty"`
+	StopBits  int                                             `json:"stopBits,omitempty"`
+	Parity    string                                          `json:"parity,omitempty"`
+	ETPort    int                                             `json:"etPort,omitempty"`
 
 	TerminalLogRules string `json:"terminalLogRules,omitempty"`
 	RDPDomain        string `json:"rdpDomain,omitempty"`

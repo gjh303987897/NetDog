@@ -69,10 +69,13 @@ func KillTmuxSession(ctx context.Context, route []domain.Host, knownHosts string
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	client, err := DialClientRouteWithApproval(ctx, route, knownHosts, verify, nil)
+	// Cleanup is explicitly requested by the user, so it can unlock a key.
+	// Trust still comes exclusively from the existing known_hosts records.
+	clients, err := dialClientRoute(ctx, route, knownHosts, verify, nil, true, nil)
 	if err != nil {
 		return err
 	}
+	client := clients[len(clients)-1]
 	defer client.Close()
 	stop := context.AfterFunc(ctx, func() { _ = client.Close() })
 	defer stop()

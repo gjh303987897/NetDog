@@ -211,5 +211,5 @@ exec /app/lib/netdog/netdog "$@"
 func flatpakPermissions() []string {
 	return strings.Fields(`--command=netdog --share=network --share=ipc
 --socket=wayland --socket=fallback-x11 --socket=ssh-auth --device=dri
---filesystem=home --talk-name=org.kde.StatusNotifierWatcher`)
+--filesystem=home --talk-name=org.kde.StatusNotifierWatcher --talk-name=org.freedesktop.secrets`)
 }

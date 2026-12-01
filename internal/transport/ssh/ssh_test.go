@@ -17,15 +17,15 @@ func TestDialRequiresHostname(t *testing.T) {
 
 func TestAuthMethods(t *testing.T) {
 	t.Setenv("SSH_AUTH_SOCK", "")
-	if _, _, err := authMethods(t.Context(), domain.Host{}); err == nil {
+	if _, _, err := authMethods(t.Context(), domain.Host{}, true); err == nil {
 		t.Fatal("expected missing auth error")
 	}
-	methods, release, err := authMethods(t.Context(), domain.Host{Password: "secret"})
+	methods, release, err := authMethods(t.Context(), domain.Host{Password: "secret"}, true)
 	defer release()
 	if err != nil || len(methods) != 1 {
 		t.Fatalf("methods=%d err=%v", len(methods), err)
 	}
-	if _, _, err := authMethods(t.Context(), domain.Host{PrivateKey: "bad key"}); err == nil {
+	if _, _, err := authMethods(t.Context(), domain.Host{PrivateKey: "bad key"}, true); err == nil {
 		t.Fatal("expected private key parse error")
 	}
 }

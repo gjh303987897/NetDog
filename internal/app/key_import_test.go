@@ -79,11 +79,12 @@ func TestKeyFileImportEncryptedEditorAndAuthentication(t *testing.T) {
 			a.keyEditor, len(a.Keys), len(a.keyDraft.Passphrase), a.keyErr)
 	}
 	a.keyDraft.Passphrase = fixture.Passphrase
+	a.keyDraft.PassphraseMode = domain.PassphraseRemember
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
 	if a.keyEditor || len(a.Keys) != 1 || a.Keys[0].PublicKey != fixture.Public ||
-		a.Keys[0].PrivateKey != fixture.Encrypted || a.Keys[0].Passphrase != fixture.Passphrase {
+		a.Keys[0].PrivateKey == fixture.Encrypted || a.Keys[0].Passphrase == fixture.Passphrase || a.Keys[0].PassphraseMode != domain.PassphraseRemember {
 		t.Fatal("valid encrypted identity did not save correctly")
 	}
 	reloaded := New()

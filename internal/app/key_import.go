@@ -15,7 +15,7 @@ func (a *App) chooseKeyFile() {
 	// No extension filter: standard OpenSSH private key files are extensionless.
 	parent, title := a.Window, a.T("Import key file")
 	a.chooseKeyFileWith(func() ([]string, error) {
-		return mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title})
+		return mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, ShowHiddenFiles: true})
 	})
 }
 
@@ -23,12 +23,15 @@ func (a *App) chooseKeyFileWith(pick func() ([]string, error)) <-chan struct{} {
 	if !a.keyEditor || a.keyImporting {
 		return nil
 	}
-	version, draft, mobile := a.keyEditVersion, a.keyDraft, a.mobile != nil
+	version, draft, mobile, replacing := a.keyEditVersion, a.keyDraft, a.mobile != nil, a.keyReplacing
 	a.keyImporting, a.keyErr = true, ""
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		key, name, err := readChosenSSHKey(pick, mobile)
+		if err == nil && name != "" && replacing && key.PrivateKey == "" {
+			err = domain.ErrInvalidSSHPrivateKey
+		}
 		a.update(func() {
 			if !a.keyEditor || a.keyEditVersion != version {
 				return
@@ -48,6 +51,10 @@ func (a *App) chooseKeyFileWith(pick func() ([]string, error)) <-chan struct{} {
 				a.keyDraft.Label = a.keyFileName
 			}
 			a.keyEncrypted = key.Encrypted
+			if a.editingKey != "" {
+				a.keyReplacing = true
+				a.keyDraft.PassphraseMode = domain.PassphraseAlwaysAsk
+			}
 		})
 	}()
 	return done

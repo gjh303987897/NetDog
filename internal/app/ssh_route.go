@@ -15,9 +15,10 @@ func hasSSHService(host domain.Host) bool {
 	}
 }
 
-// sshRoute snapshots credentials on the UI/state thread before dialing in the
-// background. Each hop keeps its own password, keychain identity and passphrase.
-func (a *App) sshRoute(host domain.Host) ([]domain.Host, error) {
+// sshRoute snapshots endpoints and attaches a signer resolver to each hop.
+func (a *App) sshRoute(host domain.Host) ([]domain.Host, error) { return a.sshRouteFor(host, false) }
+
+func (a *App) sshRouteFor(host domain.Host, draft bool) ([]domain.Host, error) {
 	// SFTP and forwarding for Mosh/ET hosts still use their SSH endpoint.
 	// Jump configuration itself is available only for SSH hosts.
 	if host.JumpHostID == "" && (host.Protocol == domain.ProtocolMosh || host.Protocol == domain.ProtocolET) {
@@ -28,7 +29,7 @@ func (a *App) sshRoute(host domain.Host) ([]domain.Host, error) {
 		return nil, err
 	}
 	for i := range route {
-		route[i] = a.resolveHostCredentials(route[i])
+		route[i] = a.authorizeSSHHost(route[i], draft && i == len(route)-1)
 	}
 	return route, nil
 }

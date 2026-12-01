@@ -49,7 +49,7 @@ func (a *App) snapshotJump(id string) (desktopDial, error) {
 		return nil, err
 	}
 	for i := range route {
-		route[i] = a.resolveHostCredentials(route[i])
+		route[i] = a.authorizeSSHHost(route[i], false)
 	}
 	return a.desktopDial(route), nil
 }

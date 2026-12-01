@@ -76,66 +76,32 @@ func TestHostPrivateKeyFileRequiresPassphrase(t *testing.T) {
 	}
 	state, _, err := vault.Load()
 	if err != nil || len(state.Hosts) != 1 || state.Hosts[0].PrivateKey != fixture.Encrypted ||
-		state.Hosts[0].Passphrase != fixture.Passphrase || state.Hosts[0].Password != "account password" {
+		state.Hosts[0].Passphrase != "" || state.Hosts[0].PassphraseMode != domain.PassphraseAlwaysAsk || state.Hosts[0].Password != "account password" {
 		t.Fatal("imported private key, passphrase and account password were not saved correctly")
 	}
 }
 
-func TestHostSavedKeyPassphrase(t *testing.T) {
+func TestHostWithManagedKeyUsesIdentityPolicy(t *testing.T) {
 	fixture := keytest.New(t)
-	for _, tc := range []struct {
-		name, privateKey, savedPassphrase string
-		wantError                         error
-	}{
-		{name: "unencrypted", privateKey: fixture.Private, savedPassphrase: "old"},
-		{name: "saved passphrase", privateKey: fixture.Encrypted, savedPassphrase: fixture.Passphrase},
-		{name: "missing passphrase", privateKey: fixture.Encrypted, wantError: domain.ErrKeyPassphraseRequired},
-		{name: "invalid saved passphrase", privateKey: fixture.Encrypted, savedPassphrase: "old", wantError: domain.ErrKeyPassphraseInvalid},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a := New()
-			a.Keys = []domain.SSHKey{{ID: "deploy", Label: "Deploy key", PrivateKey: tc.privateKey, Passphrase: tc.savedPassphrase}}
-			a.BeginNewHost()
-			a.hostDraft.Hostname, a.hostDraft.PrivateKey, a.hostDraft.Passphrase = "server.example", fixture.Private, "old"
-			tt := ui.NewTester(a.View, 1000, 950)
-			for _, label := range []string{"None", "Deploy key"} {
-				if err := tt.Click(label); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if a.hostDraft.IdentityFileID != "deploy" || a.hostDraft.PrivateKey != "" || a.hostDraft.Passphrase != "" {
-				t.Fatal("selecting an identity left the host's previous credentials active")
-			}
-			if _, ok := tt.AccessByRole(ui.RoleTextField, "Key passphrase"); ok != (tc.wantError == domain.ErrKeyPassphraseRequired) {
-				t.Fatal("unexpected passphrase field visibility")
-			}
-
-			if err := tt.Click("Save"); err != nil {
-				t.Fatal(err)
-			}
-			hostPassphrase := ""
-			if tc.wantError != nil {
-				if !a.hostEditor || !errors.Is(a.hostKey.err, tc.wantError) {
-					t.Fatal("unusable key was not rejected")
-				}
-				if _, ok := tt.AccessByRole(ui.RoleTextField, "Key passphrase"); !ok {
-					t.Fatal("user cannot correct the passphrase")
-				}
-				hostPassphrase = fixture.Passphrase
-				a.hostDraft.Passphrase = hostPassphrase
-				if err := tt.Click("Save"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if len(a.Hosts) != 1 || a.Hosts[0].IdentityFileID != "deploy" ||
-				a.Hosts[0].PrivateKey != "" || a.Hosts[0].Passphrase != hostPassphrase {
-				t.Fatal("host did not save its keychain reference and optional override")
-			}
-			resolved := a.resolveHostCredentials(a.Hosts[0])
-			if _, _, err := domain.ParseSSHPrivateKey(resolved.PrivateKey, resolved.Passphrase); err != nil {
-				t.Fatal("saved host does not resolve to a usable private key")
-			}
-		})
+	a := New()
+	a.Keys = []domain.SSHKey{{ID: "deploy", Label: "Deploy key", PrivateKey: fixture.Encrypted,
+		Encryption: domain.KeyEncrypted, PassphraseMode: domain.PassphraseAlwaysAsk}}
+	a.BeginNewHost()
+	a.hostDraft.Hostname = "server.example"
+	a.setHostKey("deploy", "", "")
+	if err := a.SaveHostEditor(); err != nil {
+		t.Fatal(err)
+	}
+	host := a.Hosts[0]
+	if host.IdentityFileID != "deploy" || host.PrivateKey != "" || host.Passphrase != "" {
+		t.Fatal("host did not save just its keychain reference")
+	}
+	route, err := a.sshRoute(host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := route[0].SSHSigner(t.Context(), false); !errors.Is(err, errSSHUnlockRequired) {
+		t.Fatalf("background authentication should wait for unlock: %v", err)
 	}
 }
 

@@ -90,7 +90,7 @@ func DialTerminal(ctx context.Context, route []domain.Host, knownHostsPath strin
 	if options.TmuxName != "" && !ValidTmuxSessionName(options.TmuxName) {
 		return nil, errors.New("invalid tmux session name")
 	}
-	hops, err := dialClientRoute(ctx, route, knownHostsPath, verify, approve, options.OnProgress)
+	hops, err := dialClientRoute(ctx, route, knownHostsPath, verify, approve, approve != nil, options.OnProgress)
 	if err != nil {
 		return nil, err
 	}
@@ -241,18 +241,26 @@ func (c *Conn) Close() error {
 	return err
 }
 
-func authMethods(ctx context.Context, host domain.Host) ([]ssh.AuthMethod, func(), error) {
+func authMethods(ctx context.Context, host domain.Host, interactive bool) ([]ssh.AuthMethod, func(), error) {
 	var methods []ssh.AuthMethod
 	release := func() {}
 	if host.Password != "" {
 		methods = append(methods, ssh.Password(host.Password))
 	}
-	if host.PrivateKey != "" {
-		signer, _, err := domain.ParseSSHPrivateKey(host.PrivateKey, host.Passphrase)
+	if host.SSHSigner != nil || host.PrivateKey != "" {
+		var signer ssh.Signer
+		var err error
+		if host.SSHSigner != nil {
+			signer, err = host.SSHSigner(ctx, interactive)
+		} else {
+			signer, _, err = domain.ParseSSHPrivateKey(host.PrivateKey, host.Passphrase)
+		}
 		if err != nil {
 			return nil, release, fmt.Errorf("private key: %w", err)
 		}
-		methods = append(methods, ssh.PublicKeys(signer))
+		if signer != nil {
+			methods = append(methods, ssh.PublicKeys(signer))
+		}
 	}
 	if socket := os.Getenv("SSH_AUTH_SOCK"); socket != "" {
 		if conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket); err == nil {

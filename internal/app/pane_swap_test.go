@@ -142,7 +142,7 @@ func TestFailedSwapSaveRollsBackAndUnsplitPaneDoesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.store = s
-	if err := os.Mkdir(s.Path()+".tmp", 0o700); err != nil {
+	if err := os.Mkdir(s.Path(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	a.swapPane("a", domain.PaneRight)

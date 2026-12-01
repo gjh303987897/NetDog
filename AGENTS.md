@@ -94,8 +94,12 @@ terminal history and keep the original terminal stream, input and focus intact.
 - Vault import accepts the `hosts` array from NetDog and Netcatty exports and
   preserves encrypted `enc:v1:` placeholders until the Go credential layer
   decrypts them.
-- New credentials are encrypted with AES-GCM (`enc:go:v1:`). The key comes from
-  `NETDOG_SECRET` or machine/user identity; never log plaintext secrets.
+- Desktop credentials use AES-GCM (`enc:go:v2:`) with a random 32-byte key
+  kept in MyGo `Secrets`. Desktop uses `NETDOG_SECRET` or machine/user identity
+  to read and migrate old `enc:go:v1:` data. Mobile keeps its existing MyGo
+  `Secrets` key. Preserve these formats and never log plaintext secrets.
+- Keep SSH private keys sealed in application state and resolve them when the
+  transport needs a signer. Keep run-only passphrases out of persisted state.
 - Keep imported fields that the UI does not yet show.
 
 ## Development and validation

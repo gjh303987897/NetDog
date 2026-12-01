@@ -94,7 +94,7 @@ func (a *App) StartPortForward(id string) {
 	var host domain.Host
 	for _, candidate := range a.Hosts {
 		if candidate.ID == forward.HostID {
-			host = a.resolveHostCredentials(candidate)
+			host = candidate
 			break
 		}
 	}

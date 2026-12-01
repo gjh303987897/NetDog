@@ -14,6 +14,9 @@ func assertDemoEditsPreserved[T any](t *testing.T, original T, matches func(T) b
 	}
 	value := reflect.ValueOf(original)
 	for i := range value.NumField() {
+		if value.Type().Field(i).Tag.Get("json") == "-" {
+			continue
+		}
 		edited := reflect.New(value.Type()).Elem()
 		edited.Set(value)
 		field := edited.Field(i)

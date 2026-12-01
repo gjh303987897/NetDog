@@ -63,7 +63,7 @@ go run -tags mygo_nowebview . -import /path/to/netdog-export.json
 
 ツールバーまたは `CmdOrCtrl+N` でローカルターミナルを開きます。
 データは MyGo ユーザーデータディレクトリの `native/vault.json` に保存されます。
-認証情報はマシンに結び付けて暗号化され、`NETDOG_SECRET` 設定時はそれを鍵のソースに使用します。
+認証情報は OS の資格情報ストアに保存した鍵で暗号化されます。`NETDOG_SECRET` は旧デスクトップ版からの移行に使用します。
 
 ## ビルドとパッケージ
 

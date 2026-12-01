@@ -92,7 +92,8 @@ go run -tags mygo_nowebview . -import /path/to/netdog-export.json
 ```
 
 State is written to `native/vault.json` under the MyGo user-data directory. Credentials
-are encrypted for this machine, and the key follows `NETDOG_SECRET` when set.
+are encrypted with a key kept in the system credential store. `NETDOG_SECRET`
+is used to migrate older desktop vaults.
 
 New vaults start empty, without demo hosts or sample keys. See
 the first launch guide for desktop profile migration, backups and legacy demo

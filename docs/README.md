@@ -22,7 +22,7 @@ application metadata; there is no Node/npm build step or Electron runtime.
 - [Native VNC, Proxmox QEMU console and RDP](features/remote-desktop.md)
 - [Custom keyboard shortcuts, directional splits, pane navigation and animated swaps](features/keyboard-shortcuts.md)
 - [Terminal log highlights, command results and suggestions](features/terminal-hints.md)
-- [Importing SSH key files and encrypted private keys](features/ssh-key-files.md)
+- [Managing SSH keys, passphrases and the local vault](features/ssh-key-files.md)
 - [Native system monitoring across local and SSH targets](features/system-monitor.md)
 - [Custom title bar and platform differences](features/title-bar.md)
 - [Automatic, Classic and Liquid Glass appearance](features/macos-liquid-glass.md)

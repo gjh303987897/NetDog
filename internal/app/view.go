@@ -237,32 +237,47 @@ func (a *App) keychainPage(c *ui.Context, colors theme.Palette) {
 				for _, key := range a.Keys {
 					key := key
 					if key.Matches(a.Query) {
-						row := ui.ButtonBase(c.Key("key-" + key.ID)).Label(key.DisplayName()).FillWidth().Justify(ui.Start).Padding(12).Radius(6)
-						if row.Hovered() {
-							row.Background(c.Theme().SurfaceHover)
-						}
-						row.Children(func() {
-							ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-								ui.Column(c).Grow(1).Children(func() {
-									ui.Text(c, key.DisplayName()).Bold().SingleLine()
-									ui.Text(c, key.PublicKey).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
-								})
-								ui.Text(c, a.T("Edit")).FontSize(11).TextColor(c.Theme().TextMuted)
-								if ui.ButtonBase(c).Label(a.T("Delete %s", key.DisplayName())).Tooltip(a.T("Delete")).Size(26, 26).Radius(6).Children(func() {
-									ui.Icon(c, iconClose).FontSize(11)
-								}).Clicked() {
-									a.DeleteKey(key.ID)
-								}
-							})
+						ui.Row(c.Key("key-" + key.ID)).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
+							a.keySummary(c, key)
+							a.copyPublicKeyButton(c, key)
+							if ui.Button(c, a.T("Edit")).Clicked() {
+								a.EditKey(key.ID)
+							}
+							if ui.Button(c, a.T("Delete")).Label(a.T("Delete %s", key.DisplayName())).Clicked() {
+								a.DeleteKey(key.ID)
+							}
 						})
-						if row.Clicked() {
-							a.EditKey(key.ID)
-						}
 					}
 				}
 			})
 		})
 	})
+}
+
+func (a *App) keySummary(c *ui.Context, key domain.SSHKey) {
+	algorithm, fingerprint := key.PublicKeyDetails()
+	ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+		ui.Text(c, key.DisplayName()).Bold().SingleLine()
+		if algorithm != "" {
+			ui.Text(c, algorithm+" · "+fingerprint).FontSize(11).Selectable().TextColor(c.Theme().TextMuted)
+		} else {
+			ui.Text(c, a.T("No public key fingerprint")).FontSize(11).TextColor(c.Theme().TextMuted)
+		}
+		status := "No passphrase saved"
+		if domain.EffectivePassphraseMode(key.PassphraseMode, key.Passphrase) == domain.PassphraseRemember && key.Passphrase != "" {
+			status = "Passphrase saved"
+		} else if a.runKeyPassphrases["key:"+key.ID].passphrase != "" {
+			status = "Passphrase remembered for this run"
+		}
+		ui.Text(c, a.T(status)).FontSize(11).TextColor(c.Theme().TextMuted)
+	})
+}
+
+func (a *App) copyPublicKeyButton(c *ui.Context, key domain.SSHKey) {
+	algorithm, _ := key.PublicKeyDetails()
+	if ui.Button(c, a.T("Copy public key")).Disabled(algorithm == "").Clicked() {
+		c.WriteClipboard(key.PublicKey)
+	}
 }
 
 func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
@@ -286,33 +301,66 @@ func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
 		ui.Divider(c).Background(c.Theme().Border)
 		ui.Scroll(c).Grow(1).Padding(18).Children(func() {
 			ui.Column(c).MaxWidth(560).Gap(12).Children(func() {
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					if ui.Button(c, a.T("Import key file")).Disabled(a.keyImporting).Clicked() {
-						a.chooseKeyFile()
-					}
-					if a.keyFileName != "" {
-						ui.Text(c, a.keyFileName).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
-					}
-				})
-				if a.keyEncrypted {
-					ui.Text(c, a.T("This private key is encrypted. Enter its passphrase before saving.")).FontSize(12).TextColor(c.Theme().Accent)
-				}
+				existing, editing := a.savedKey(a.editingKey)
 				a.field(c, "Label", &a.keyDraft.Label, "Deploy key")
-				ui.Column(c).Children(func() {
-					ui.Text(c, a.T("Public key")).FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextArea(c, &a.keyDraft.PublicKey).Label(a.T("Public key")).Lines(3, 8).Font("monospace")
-				})
-				ui.Column(c).Children(func() {
-					ui.Text(c, a.T("Private key")).FontSize(12).TextColor(c.Theme().TextMuted)
-					if ui.TextArea(c, &a.keyDraft.PrivateKey).Label(a.T("Private key")).Lines(5, 12).Font("monospace").Changed() {
-						a.keyEncrypted, a.keyFileName = false, ""
+				if editing && !a.keyReplacing {
+					a.keySummary(c, existing)
+					ui.Row(c).Gap(8).Children(func() {
+						a.copyPublicKeyButton(c, existing)
+						if ui.Button(c, a.T("Replace private key")).Clicked() {
+							a.keyReplacing = true
+							a.keyDraft.PublicKey = ""
+							a.keyDraft.Passphrase = ""
+							a.keyDraft.PassphraseMode = domain.PassphraseAlwaysAsk
+							a.keyErr = ""
+						}
+					})
+					if ui.Button(c, a.T("Delete")).Label(a.T("Delete %s", existing.DisplayName())).Clicked() {
+						a.DeleteKey(existing.ID)
+						return
 					}
-				})
-				ui.Column(c).Children(func() {
-					ui.Text(c, a.T("Key passphrase")).FontSize(12).TextColor(c.Theme().TextMuted)
-					ui.TextInput(c, &a.keyDraft.Passphrase).Label(a.T("Key passphrase")).Password()
-					ui.Text(c, a.T("For encrypted private keys, enter the file's passphrase.")).FontSize(12).TextColor(c.Theme().TextMuted)
-				})
+				} else {
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+						if ui.Button(c, a.T("Import key file")).Disabled(a.keyImporting).Clicked() {
+							a.chooseKeyFile()
+						}
+						if a.keyFileName != "" {
+							ui.Text(c, a.keyFileName).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
+						}
+					})
+					ui.Column(c).Children(func() {
+						ui.Text(c, a.T("Public key")).FontSize(12).TextColor(c.Theme().TextMuted)
+						ui.TextArea(c, &a.keyDraft.PublicKey).Label(a.T("Public key")).Lines(3, 8).Font("monospace")
+					})
+					ui.Column(c).Children(func() {
+						ui.Text(c, a.T("Private key")).FontSize(12).TextColor(c.Theme().TextMuted)
+						if a.keyFileName != "" && a.keyDraft.PrivateKey != "" {
+							ui.Text(c, a.T("Private key ready to save")).FontSize(12).TextColor(c.Theme().TextMuted)
+							if ui.Button(c, a.T("Clear selected file")).Clicked() {
+								a.keyDraft.PublicKey, a.keyDraft.PrivateKey, a.keyDraft.Passphrase = "", "", ""
+								a.keyEncrypted, a.keyFileName = false, ""
+							}
+						} else if ui.TextArea(c, &a.keyDraft.PrivateKey).Label(a.T("Private key")).Lines(5, 12).Font("monospace").Changed() {
+							a.keyEncrypted, a.keyFileName = false, ""
+						}
+					})
+				}
+				adding := !editing || a.keyReplacing
+				existingEncrypted := editing && !a.keyReplacing && existing.Encryption == domain.KeyEncrypted
+				if existingEncrypted || adding && (a.keyEncrypted || a.keyDraft.PrivateKey != "") {
+					a.passphraseModeField(c, &a.keyDraft.PassphraseMode)
+				}
+				oldMode := domain.EffectivePassphraseMode(existing.PassphraseMode, existing.Passphrase)
+				requirePass := existingEncrypted && a.keyDraft.PassphraseMode != oldMode && a.keyDraft.PassphraseMode == domain.PassphraseRemember
+				if requirePass || adding {
+					ui.Column(c).Children(func() {
+						ui.Text(c, a.T("Key passphrase")).FontSize(12).TextColor(c.Theme().TextMuted)
+						ui.TextInput(c, &a.keyDraft.Passphrase).Label(a.T("Key passphrase")).Password()
+						ui.Text(c, a.T("For encrypted private keys, enter the file's passphrase.")).FontSize(12).TextColor(c.Theme().TextMuted)
+					})
+				} else if a.keyDraft.Passphrase != "" {
+					a.keyDraft.Passphrase = ""
+				}
 				if a.keyErr != "" {
 					ui.Text(c, a.T(a.keyErr)).TextColor(c.Theme().Danger)
 				}

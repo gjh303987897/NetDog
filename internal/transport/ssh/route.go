@@ -16,14 +16,14 @@ import (
 // Each hop authenticates and verifies its own host key. Closing the returned
 // client (or losing its transport) releases all jump connections.
 func DialClientRouteWithApproval(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover) (*ssh.Client, error) {
-	clients, err := dialClientRoute(ctx, route, knownHostsPath, verify, approve, nil)
+	clients, err := dialClientRoute(ctx, route, knownHostsPath, verify, approve, approve != nil, nil)
 	if err != nil {
 		return nil, err
 	}
 	return clients[len(clients)-1], nil
 }
 
-func dialClientRoute(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover, report func(TerminalProgress)) ([]*ssh.Client, error) {
+func dialClientRoute(ctx context.Context, route []domain.Host, knownHostsPath string, verify bool, approve HostKeyApprover, interactive bool, report func(TerminalProgress)) ([]*ssh.Client, error) {
 	if len(route) == 0 {
 		return nil, errors.New("SSH route is empty")
 	}
@@ -43,7 +43,7 @@ func dialClientRoute(ctx context.Context, route []domain.Host, knownHostsPath st
 	var client *ssh.Client
 	clients := make([]*ssh.Client, 0, len(resolved))
 	for i, host := range resolved {
-		next, err := dialHop(ctx, host, client, knownHostsPath, verify, approve, i+1, report)
+		next, err := dialHop(ctx, host, client, knownHostsPath, verify, approve, interactive, i+1, report)
 		if err != nil {
 			if client != nil {
 				_ = client.Close()
@@ -56,21 +56,21 @@ func dialClientRoute(ctx context.Context, route []domain.Host, knownHostsPath st
 	return clients, nil
 }
 
-func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHostsPath string, verify bool, approve HostKeyApprover, hop int, report func(TerminalProgress)) (*ssh.Client, error) {
+func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHostsPath string, verify bool, approve HostKeyApprover, interactive bool, hop int, report func(TerminalProgress)) (*ssh.Client, error) {
 	if host.Hostname == "" {
 		return nil, errors.New("hostname is required")
 	}
 	if host.Port < 1 || host.Port > 65535 {
 		return nil, errors.New("SSH port must be between 1 and 65535")
 	}
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
-	defer cancel()
 	reportTerminalProgress(ctx, report, hop, TerminalConnecting)
-	auth, releaseAuth, err := authMethods(ctx, host)
+	auth, releaseAuth, err := authMethods(ctx, host, interactive)
 	if err != nil {
 		return nil, err
 	}
 	defer releaseAuth()
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
 	hostKey, err := hostKeyCallback(knownHostsPath, verify, approve)
 	if err != nil {
 		return nil, err

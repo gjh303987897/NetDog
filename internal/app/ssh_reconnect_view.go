@@ -13,7 +13,7 @@ func (a *App) sshReconnectSettings(c *ui.Context) {
 		if ui.Switch(c, &settings.SSHAutoReconnect).Label(label).Changed() {
 			if a.saveSSHReconnectSettings(settings) && !settings.SSHAutoReconnect {
 				for _, tab := range a.Sessions {
-					if s := a.sshSessions[tab.ID]; tab.Status == domain.SessionReconnecting && s != nil && s.dial != nil {
+					if s := a.sshSessions[tab.ID]; tab.Status == domain.SessionReconnecting && s != nil && (s.dial != nil || s.waitingForKey) {
 						a.stopSSHReconnect(tab.ID, s)
 					}
 				}
@@ -68,19 +68,19 @@ func (a *App) sshReconnectStatus(c *ui.Context, tab domain.Session) {
 		}
 		return
 	}
-	cancel := tab.Status == domain.SessionReconnecting && s.dial != nil
+	cancel := tab.Status == domain.SessionReconnecting && (s.dial != nil || s.waitingForKey)
 	retry := tab.Status == domain.SessionClosed && s.dial == nil &&
 		(!s.message.Empty() || tab.Error != "" || s.tmux != "")
 	if !cancel && !retry {
 		return
 	}
 	ui.Column(c.Key("ssh-reconnect-status")).FillWidth().Padding(4, 10).Gap(4).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 			status := a.sessionStatusLabel(tab)
 			if !s.message.Empty() {
 				status = s.message.Text(a.Locale())
 			}
-			ui.Text(c, status).Grow(1).MinWidth(0).FontSize(12)
+			ui.Text(c, status).Grow(1).Basis(150).MinWidth(0).FontSize(12)
 			height := float32(28)
 			if a.mobile != nil {
 				height = 44
@@ -89,7 +89,12 @@ func (a *App) sshReconnectStatus(c *ui.Context, tab domain.Session) {
 				if ui.Button(c, a.T("Cancel reconnection")).Height(height).Shrink(0).Clicked() {
 					a.stopSSHReconnect(tab.ID, s)
 				}
-			} else if ui.Button(c, a.T("Retry SSH")).Height(height).Shrink(0).Clicked() {
+			}
+			if s.waitingForKey {
+				if ui.PrimaryButton(c, a.T("Unlock and reconnect")).Height(height).Shrink(0).Clicked() {
+					a.dialSSHSession(tab.ID, s, false)
+				}
+			} else if retry && ui.Button(c, a.T("Retry SSH")).Height(height).Shrink(0).Clicked() {
 				a.dialSSHSession(tab.ID, s, false)
 			}
 		})

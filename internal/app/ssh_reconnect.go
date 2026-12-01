@@ -17,6 +17,7 @@ import (
 // snapshots its options so background work never reads mutable UI state.
 type sshSession struct {
 	route           []domain.Host
+	waitingForKey   bool
 	tmux            string
 	pty             *sshPTY
 	dial            *sshDial
@@ -76,7 +77,8 @@ func (a *App) newTmuxSessionName() string {
 func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 	knownHosts, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
 	var approve sshTransport.HostKeyApprover = a.approveHostKey
-	attempts, seconds := 1, 20
+	attempts, seconds := 1, 180
+	s.waitingForKey = false
 	if automatic {
 		attempts, seconds = a.Settings.SSHReconnectLimits()
 		approve = nil // A background reconnect may only use existing trust.
@@ -135,7 +137,11 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 			if pty != nil {
 				options.Cols, options.Rows = pty.size()
 			}
-			call, finish := context.WithTimeout(ctx, 20*time.Second)
+			call := ctx
+			finish := func() {}
+			if automatic {
+				call, finish = context.WithTimeout(ctx, 20*time.Second)
+			}
 			conn, err = sshTransport.DialTerminal(call, s.route, knownHosts, verify, approve, options)
 			finish()
 			if err == nil {
@@ -158,6 +164,18 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 			if err != nil {
 				s.message = i18n.Message{}
 				switch {
+				case errors.Is(err, errSSHUnlockRequired):
+					s.waitingForKey = true
+					s.message = i18n.M("SSH reconnection is paused until you unlock the key.")
+					a.setSessionStatus(id, domain.SessionReconnecting)
+				case errors.Is(err, context.Canceled):
+					s.waitingForKey = pty != nil && !automatic
+					if s.waitingForKey {
+						s.message = i18n.M("SSH reconnection is paused until you unlock the key.")
+						a.setSessionStatus(id, domain.SessionReconnecting)
+					} else {
+						a.setSessionError(id, "SSH key unlock canceled.")
+					}
 				case errors.Is(deadline, context.DeadlineExceeded) || (!automatic && errors.Is(err, context.DeadlineExceeded)):
 					a.setSessionError(id, "SSH connection timed out.")
 				case automatic && sshTransport.RetryableTerminalDialError(err):
@@ -258,8 +276,11 @@ func (a *App) sshTerminalEnded(id string, s *sshSession, conn *sshTransport.Conn
 }
 
 func (a *App) stopSSHReconnect(id string, s *sshSession) {
-	s.dial.cancel()
-	s.dial = nil
+	if s.dial != nil {
+		s.dial.cancel()
+		s.dial = nil
+	}
+	s.waitingForKey = false
 	a.setSessionStatus(id, domain.SessionClosed)
 	s.message = i18n.M("SSH reconnection canceled.")
 }
