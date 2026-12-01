@@ -419,10 +419,12 @@ func (a *App) portForwardsPage(c *ui.Context, colors theme.Palette) {
 					port := port
 					if port.Matches(a.Query) {
 						running := a.PortRunning(port.ID)
+						hostLabel := a.portForwardHostLabel(port.HostID)
 						ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
-							ui.Column(c).Grow(1).Children(func() {
+							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 								ui.Text(c, port.Label).Bold().SingleLine()
 								ui.Text(c, port.Address()).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+								ui.Text(c, hostLabel).Tooltip(hostLabel).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 								if status := a.PortStatus(port.ID); status != "" {
 									color := c.Theme().TextMuted
 									if running {

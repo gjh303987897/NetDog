@@ -892,6 +892,7 @@
   "SFTP failed": "SFTP failed",
   "SSH": "SSH",
   "SSH host": "SSH host",
+  "SSH host: %s": "SSH host: %s",
   "SSH identities and public keys.": "SSH identities and public keys.",
   "SSH session is not ready.": "SSH session is not ready.",
   "SSH workspace": "SSH workspace",

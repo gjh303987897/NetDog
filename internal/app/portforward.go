@@ -52,6 +52,20 @@ func (a *App) PortFailed(id string) bool {
 	return a.portErrors[id] != ""
 }
 
+func (a *App) portForwardHostLabel(id string) string {
+	for _, host := range a.Hosts {
+		if id == "" || host.ID != id || !hasSSHService(host) {
+			continue
+		}
+		host = domain.NormalizeHost(host)
+		if host.Hostname == "" {
+			break
+		}
+		return a.T("SSH host: %s", host.Label+" · "+host.Address())
+	}
+	return a.T("Saved SSH host unavailable")
+}
+
 // StartPortForward opens a local listener tunneled through SSH.
 func (a *App) StartPortForward(id string) {
 	a.portMu.Lock()

@@ -282,6 +282,16 @@ func TestPortForwardEditor(t *testing.T) {
 	if app.portEditor || len(app.Ports) != 2 {
 		t.Fatalf("portEditor=%v ports=%d", app.portEditor, len(app.Ports))
 	}
+	tt := ui.NewTester(app.View, 1000, 680)
+	if !tt.HasText("127.0.0.1:18080 -> 127.0.0.1:80") ||
+		!tt.HasText("SSH host: Edge Gateway · ops@edge-01.example.net") {
+		t.Fatal("the loopback forward does not show the SSH host and port mapping")
+	}
+	app.Ports[1].HostID = "missing"
+	tt.Frame()
+	if !tt.HasText("Saved SSH host unavailable") || tt.HasText("SSH host: Edge Gateway") {
+		t.Fatal("the forward with a missing host still shows an SSH destination")
+	}
 	app.DeletePortForward(app.Ports[1].ID)
 	if len(app.Ports) != 1 {
 		t.Fatalf("ports = %d", len(app.Ports))

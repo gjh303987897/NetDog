@@ -892,6 +892,7 @@
   "SFTP failed": "SFTP 连接失败",
   "SSH": "SSH",
   "SSH host": "SSH 主机",
+  "SSH host: %s": "SSH 主机：%s",
   "SSH identities and public keys.": "管理 SSH 身份和公钥。",
   "SSH session is not ready.": "SSH 会话尚未就绪。",
   "SSH workspace": "SSH 工作区",
