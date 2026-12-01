@@ -111,6 +111,11 @@ func TestSidebarNavigation(t *testing.T) {
 	if tt.HasText("Storage") {
 		t.Fatal("sidebar contains the removed storage workspace")
 	}
+	for _, heading := range []string{"Vault", "Application"} {
+		if _, found := tt.Find(heading); found {
+			t.Fatalf("sidebar still displays the group heading %q", heading)
+		}
+	}
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}

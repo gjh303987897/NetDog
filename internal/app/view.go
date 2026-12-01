@@ -804,20 +804,16 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 		return navigationSelectionMotion(c, ui.SidebarItem(c, string(section), icon, a.T(label)))
 	}
 	navigation := ui.Sidebar(c.Key("sidebar-navigation"), &selected, func() {
-		ui.SidebarSection(c, a.T("Vault"), nil, func() {
-			item(SectionServices, iconPlug, "Services")
-			hostButton = item(SectionKnownHosts, iconHosts, "Hosts").Label(a.T("Hosts")).Bounds()
-			item(SectionVNC, iconDesktop, "VNC")
-			item(SectionPersistentSSH, iconTerminal, "Persistent sessions")
-			item(SectionDatabase, iconDatabase, "Databases (Beta)")
-			item(SectionKeychain, iconKeychain, "Keychain")
-			item(SectionSnippets, iconSnippets, "Snippets")
-			item(SectionPorts, iconPorts, "Port Forwarding")
-		})
-		ui.SidebarSection(c, a.T("Application"), nil, func() {
-			item(SectionProxmox, iconDesktop, "Proxmox VE")
-			item(SectionSettings, iconSettings, "Settings")
-		})
+		item(SectionServices, iconPlug, "Services")
+		hostButton = item(SectionKnownHosts, iconHosts, "Hosts").Label(a.T("Hosts")).Bounds()
+		item(SectionVNC, iconDesktop, "VNC")
+		item(SectionPersistentSSH, iconTerminal, "Persistent sessions")
+		item(SectionDatabase, iconDatabase, "Databases (Beta)")
+		item(SectionKeychain, iconKeychain, "Keychain")
+		item(SectionSnippets, iconSnippets, "Snippets")
+		item(SectionPorts, iconPorts, "Port Forwarding")
+		item(SectionProxmox, iconDesktop, "Proxmox VE")
+		item(SectionSettings, iconSettings, "Settings")
 	}).Label(a.T("Workspace navigation")).FillWidth().Grow(1).MinHeight(0)
 	if a.glassAppearance() {
 		navigation.Background(ui.Transparent)
