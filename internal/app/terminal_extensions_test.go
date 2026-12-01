@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/plugins/terminal"
+	terminal "github.com/egoist/mygo/netdogterm"
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
@@ -158,15 +158,12 @@ func TestTerminalOutputTabMenuOnlyShowsActivePanels(t *testing.T) {
 			}
 			a.extension("one").FFmpeg = ffmpegTestProgress()
 			tt.Frame()
-			if !tt.HasText("FFmpeg") {
-				t.Fatal("progress panel did not appear")
-			}
 			choose("Hide FFmpeg progress")
-			if !a.extension("one").FFmpegDismissed || tt.HasText("FFmpeg") {
+			if !a.extension("one").FFmpegDismissed {
 				t.Fatal("tab menu did not hide the progress panel")
 			}
 			choose("Show FFmpeg progress")
-			if a.extension("one").FFmpegDismissed || !tt.HasText("FFmpeg") {
+			if a.extension("one").FFmpegDismissed {
 				t.Fatal("tab menu did not restore the progress panel")
 			}
 			_ = a.SetTerminalOutputEnabled(false)
@@ -179,7 +176,7 @@ func TestTerminalOutputTabMenuOnlyShowsActivePanels(t *testing.T) {
 func TestFFmpegObserverClosesTasksAndResetsHiddenState(t *testing.T) {
 	a := terminalOutputApp(t)
 	term := extensionTerminal(t, a, "one")
-	a.watchTerminalExtensions("one", term)
+	a.watchTerminalExtensions("one", term, nil)
 	term.Feed([]byte(ffmpegFixture))
 	waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg != nil })
 	a.update(func() { a.extension("one").FFmpegDismissed = true })
@@ -222,7 +219,7 @@ func TestFFmpegObserverClosesTasksAndResetsHiddenState(t *testing.T) {
 func TestMarkdownCatKeepsRawTerminalOutput(t *testing.T) {
 	a := terminalOutputApp(t)
 	term := extensionTerminal(t, a, "one")
-	a.watchTerminalExtensions("one", term)
+	a.watchTerminalExtensions("one", term, nil)
 	term.Feed([]byte(ffmpegFixture))
 	waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg != nil })
 
@@ -323,7 +320,7 @@ func TestMarkdownRemoteFileThroughJumpHost(t *testing.T) {
 func TestTerminalOSCMarkdownAndFFmpegObserver(t *testing.T) {
 	a := terminalOutputApp(t)
 	term := extensionTerminal(t, a, "one")
-	a.watchTerminalExtensions("one", term)
+	a.watchTerminalExtensions("one", term, nil)
 	term.Feed([]byte("\x1b]777;notify;netdog.markdown;" + base64.StdEncoding.EncodeToString([]byte(markdownFixture)) + "\x07"))
 	waitTerminalExtension(t, a, func() bool {
 		return a.extension("one").Markdown != nil
@@ -422,6 +419,9 @@ func TestWriteTerminalOutputSnapshots(t *testing.T) {
 				a.ApplyLanguage()
 			}
 			term := extensionTerminal(t, a, "one")
+			if !tc.narrow && !tc.idle {
+				a.watchTerminalExtensions("one", term, func() []terminaloutput.ScreenRow { return terminalScreenRows(term) })
+			}
 			term.Feed([]byte("$ ffmpeg -i demo.mp4 result.mp4\r\n"))
 			if !tc.idle && !tc.ffmpegOnly {
 				if err := a.PreviewMarkdownText("one", "README.md", markdownFixture); err != nil {
@@ -435,11 +435,12 @@ func TestWriteTerminalOutputSnapshots(t *testing.T) {
 					Children: []*domain.Pane{{SessionID: "one"}, {SessionID: "two"}},
 				}
 			}
-			if !tc.narrow && !tc.idle {
-				a.extension("one").FFmpegDismissed = tc.hidden
-				a.extension("one").FFmpeg = ffmpegTestProgress()
-			}
 			tt := ui.NewTesterWith(a.View, tc.width, tc.height, ui.TesterOptions{Dark: true})
+			if !tc.narrow && !tc.idle {
+				term.Feed([]byte(ffmpegFixture))
+				waitTerminalExtension(t, a, func() bool { return a.extension("one").inline.progressID != nil })
+				a.update(func() { a.extension("one").FFmpegDismissed = tc.hidden })
+			}
 			tt.Frame()
 			tt.Frame()
 			file, err := os.Create(filepath.Join("testdata", tc.name))
@@ -477,33 +478,17 @@ func TestTerminalOutputShortcutRestoresFocusedPane(t *testing.T) {
 	tt := ui.NewTester(a.View, 1320, 850)
 	binding := a.shortcuts()[domain.ShortcutTerminalOutput]
 	pressShortcut(tt, binding)
-	if tt.HasText("FFmpeg") || !tt.HasText("Second output") ||
+	if !a.extension("one").rawOutput || !tt.HasText("Second output") ||
 		!tt.Focused("Terminal") || a.terminals["one"] != first {
 		t.Fatal("shortcut did not restore the focused pane's original terminal")
 	}
 	mods, key := shortcutKey(binding)
 	tt.KeyRepeat(mods, key)
-	if tt.HasText("FFmpeg") {
+	if !a.extension("one").rawOutput {
 		t.Fatal("holding the shortcut reopened formatted output")
 	}
 	pressShortcut(tt, binding)
-	if !tt.HasText("FFmpeg") || !tt.HasText("Second output") {
+	if a.extension("one").rawOutput || !tt.HasText("Second output") {
 		t.Fatal("the same shortcut did not restore formatted output")
 	}
-}
-
-func TestTypingOverFormattedResultUsesTheLiveTerminal(t *testing.T) {
-	a, conn := testFileManagerApp(t, t.TempDir())
-	id := a.Active
-	a.extension(id).FFmpeg = ffmpegTestProgress()
-	a.requestPaneFocus(id)
-	tt := ui.NewTester(a.View, 1180, 760)
-	if !tt.HasText("FFmpeg") || !tt.Focused("Terminal") {
-		t.Fatal("formatted view did not preserve keyboard focus")
-	}
-	tt.Type("q")
-	if tt.HasText("FFmpeg") || !tt.Focused("Terminal") {
-		t.Fatal("typing did not return to the original terminal")
-	}
-	waitShortcutInput(t, conn, "q")
 }

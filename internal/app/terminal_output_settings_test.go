@@ -69,22 +69,24 @@ func TestDisabledCommandOutputCannotBeRestoredWithShortcut(t *testing.T) {
 	if lens == nil {
 		t.Fatal("test did not produce a directory result")
 	}
-	ext.lens = &terminalLensView{Lens: lens, open: true}
-	a.toggleTerminalOutput("one")
-	if a.formattedTerminalOutput("one") != nil || ext.rawOutput {
-		t.Fatal("the shortcut overrode an individual preference")
+	ext.inline.add([]inlineDecoration{{1, inlineOutputRow{raw: ".hidden", command: lens.Command}}}, nil, inlineOutputRow{})
+	check := func(want bool) {
+		t.Helper()
+		lookup := a.terminalInlineLookup("one")
+		visible := false
+		if lookup != nil {
+			_, visible = lookup(1)
+		}
+		if visible != want {
+			t.Fatalf("formatted row visible = %v, want %v", visible, want)
+		}
 	}
-	ext.FFmpeg = ffmpegTestProgress()
-	if a.formattedTerminalOutput("one") == nil {
-		t.Fatal("an enabled formatter was affected by a different command")
-	}
-	a.Settings.SetTerminalCommandOutputEnabled("ffmpeg", false)
-	a.toggleTerminalOutput("one")
-	if a.formattedTerminalOutput("one") != nil || ext.rawOutput {
-		t.Fatal("the shortcut overrode the FFmpeg preference")
-	}
+	check(false)
 	a.Settings.SetTerminalCommandOutputEnabled("ls", true)
-	if a.formattedTerminalOutput("one") == nil {
-		t.Fatal("the original result was lost when the command was re-enabled")
-	}
+	check(true)
+	a.toggleTerminalOutput("one")
+	check(false)
+	a.Settings.SetTerminalCommandOutputEnabled("ls", false)
+	a.toggleTerminalOutput("one")
+	check(false)
 }

@@ -28,6 +28,8 @@ type terminalExtension struct {
 	rawOutput       bool
 	stop            chan struct{}
 	source          outputTerminal
+	screenRows      func() []terminaloutput.ScreenRow
+	inline          inlineOutputRows
 	FFmpeg          *terminaloutput.FFmpegState
 	FFmpegDismissed bool
 	MarkdownOpen    bool
@@ -38,7 +40,6 @@ type terminalExtension struct {
 	Loading         bool
 	loadVersion     uint64
 	cancel          context.CancelFunc
-	lens            *terminalLensView
 }
 
 func (a *App) extension(id string) *terminalExtension {
@@ -53,9 +54,9 @@ type outputTerminal interface {
 	Done() <-chan struct{}
 }
 
-func (a *App) watchTerminalExtensions(id string, term outputTerminal) {
+func (a *App) watchTerminalExtensions(id string, term outputTerminal, screen func() []terminaloutput.ScreenRow) {
 	extra := a.extension(id)
-	extra.source = term
+	extra.source, extra.screenRows = term, screen
 	if a.Settings.TerminalOutputDisabled {
 		return
 	}
@@ -67,12 +68,16 @@ func (a *App) startTerminalOutputObserver(id string, extra *terminalExtension, b
 	if extra.stop != nil {
 		close(extra.stop)
 	}
-	stop, term := make(chan struct{}), extra.source
+	stop, term, screen := make(chan struct{}), extra.source, extra.screenRows
 	extra.stop = stop
 	go func() {
-		timer := time.NewTicker(350 * time.Millisecond)
+		timer := time.NewTicker(100 * time.Millisecond)
 		defer timer.Stop()
 		last := baseline
+		var seenVersion bool
+		var lastVersion uint64
+		versioned, hasVersion := term.(interface{ OutputVersion() uint64 })
+		var lastRowID, previousLensRowID any
 		var ffmpeg terminaloutput.FFmpegState
 		var previousProgress terminaloutput.FFmpegState
 		var previousLens, baselineLens string
@@ -86,17 +91,38 @@ func (a *App) startTerminalOutputObserver(id string, extra *terminalExtension, b
 			case <-term.Done():
 				a.update(func() {
 					if a.terminalExtensions[id] == extra && extra.stop == stop {
-						extra.FFmpeg, extra.FFmpegDismissed, extra.lens = nil, false, nil
+						extra.FFmpeg, extra.FFmpegDismissed = nil, false
+						extra.inline.progressID = nil
 					}
 				})
 				return
 			case <-timer.C:
 			}
-			history := terminaloutput.Tail(term.History(), terminaloutput.MaxSnapshot)
-			if bytes.Equal(history, last) {
+			if hasVersion {
+				version := versioned.OutputVersion()
+				if seenVersion && lastVersion == version {
+					continue
+				}
+				seenVersion, lastVersion = true, version
+			}
+			var rows []terminaloutput.ScreenRow
+			var offsets []int
+			var history []byte
+			if screen != nil {
+				rows = screen()
+				snapshot, positions := terminaloutput.ScreenHistory(rows)
+				offsets, history = positions, []byte(snapshot)
+			} else {
+				history = terminaloutput.Tail(term.History(), terminaloutput.MaxSnapshot)
+			}
+			var rowID any
+			if len(rows) > 0 {
+				rowID = rows[len(rows)-1].ID
+			}
+			if bytes.Equal(history, last) && rowID == lastRowID {
 				continue
 			}
-			last = bytes.Clone(history)
+			last, lastRowID = bytes.Clone(history), rowID
 			snapshot := string(history)
 			lens := terminaloutput.InspectLens(snapshot)
 			if snapshot == "" {
@@ -114,27 +140,41 @@ func (a *App) startTerminalOutputObserver(id string, extra *terminalExtension, b
 			if lens != nil && lens.Token != baselineLens {
 				lensToken = lens.Token
 			}
-			lensChanged := lensToken != previousLens
+			lensChanged := lensToken != previousLens || lensToken != "" && rowID != previousLensRowID
 			if !lensChanged && progress == previousProgress {
 				continue
 			}
-			previousProgress, previousLens = progress, lensToken
+			previousProgress, previousLens, previousLensRowID = progress, lensToken, rowID
+			var formatted []inlineDecoration
+			if lensChanged && lensToken != "" {
+				formatted = inlineRows(rows, snapshot, offsets, lens)
+			}
+			var progressID any
+			var progressRow inlineOutputRow
+			if progress.Active() {
+				for i := len(rows) - 1; i >= 0; i-- {
+					text := strings.TrimRight(rows[i].Text, " ")
+					if strings.Contains(text, "time=") || strings.Contains(text, "out_time=") {
+						percent := -1
+						if progress.Duration > 0 {
+							percent = int(100 * progress.Fraction())
+						}
+						progressID, progressRow = rows[i].ID, inlineOutputRow{raw: text, command: terminaloutput.FFmpegCommand, percent: percent}
+						break
+					}
+				}
+			}
 			a.update(func() {
 				if a.terminalExtensions[id] != extra || extra.stop != stop || a.Settings.TerminalOutputDisabled {
 					return
 				}
+				extra.inline.add(formatted, progressID, progressRow)
 				if extra.FFmpeg == nil || !progress.Active() {
 					extra.FFmpegDismissed = false
 				}
 				extra.FFmpeg = nil
 				if progress.Active() {
 					extra.FFmpeg = &progress
-				}
-				if lensChanged {
-					extra.lens = nil
-					if lensToken != "" {
-						extra.lens = &terminalLensView{Lens: lens, open: true}
-					}
 				}
 			})
 		}
@@ -157,9 +197,16 @@ func (a *App) SetTerminalOutputEnabled(enabled bool) error {
 		a.hideMarkdownPreview(extra)
 		extra.Markdown = nil
 		extra.MarkdownName, extra.Error = "", ""
-		extra.FFmpeg, extra.FFmpegDismissed, extra.lens = nil, false, nil
+		extra.FFmpeg, extra.FFmpegDismissed = nil, false
+		extra.inline = inlineOutputRows{}
 		if enabled && extra.source != nil {
-			baseline := bytes.Clone(terminaloutput.Tail(extra.source.History(), terminaloutput.MaxSnapshot))
+			var baseline []byte
+			if extra.screenRows != nil {
+				snapshot, _ := terminaloutput.ScreenHistory(extra.screenRows())
+				baseline = []byte(snapshot)
+			} else {
+				baseline = bytes.Clone(terminaloutput.Tail(extra.source.History(), terminaloutput.MaxSnapshot))
+			}
 			a.startTerminalOutputObserver(id, extra, baseline)
 		}
 	}
@@ -173,25 +220,7 @@ func (a *App) toggleTerminalOutput(id string) {
 		return
 	}
 	extra := a.extension(id)
-	lens := a.terminalOutputLens(extra)
-	progress := a.terminalOutputFFmpeg(extra)
-	switch {
-	case extra.rawOutput:
-		extra.rawOutput = false
-	case extra.MarkdownOpen || progress != nil && !extra.FFmpegDismissed || lens != nil && lens.open:
-		extra.rawOutput = true
-	case extra.Markdown != nil || progress != nil || lens != nil:
-		// Also restore a result the user hid with its own panel controls.
-		extra.MarkdownOpen = extra.Markdown != nil
-		if progress != nil {
-			extra.FFmpegDismissed = false
-		}
-		if lens != nil {
-			lens.open = true
-		}
-	case extra.FFmpeg == nil && extra.lens == nil:
-		extra.rawOutput = true
-	}
+	extra.rawOutput = !extra.rawOutput
 }
 
 func (a *App) closeTerminalExtensions(id string) {
@@ -418,7 +447,10 @@ func (a *App) terminalOutputMenu(m *ui.Menu, id string) {
 		}
 		return
 	}
-	a.terminalLensMenu(m, id, a.terminalOutputLens(extra))
+	if len(extra.inline.rows) != 0 && m.Item(a.T("Show original terminal")).ID("show-original-output").Chosen() {
+		a.SelectSession(id)
+		a.toggleTerminalOutput(id)
+	}
 	if a.terminalOutputFFmpeg(extra) != nil {
 		label := "Hide FFmpeg progress"
 		if extra.FFmpegDismissed {
@@ -505,36 +537,9 @@ func (a *App) terminalMarkdownPanel(c *ui.Context, id string, compact bool) {
 	})
 }
 
-func terminalClock(n float64) string {
-	n = min(n, 999999*3600)
-	return fmt.Sprintf("%02d:%02d:%02d", int(n)/3600, int(n)/60%60, int(n)%60)
-}
-
-func (a *App) ffmpegProgress(c *ui.Context, progress terminaloutput.FFmpegState) {
-	title := a.T("Encoding")
-	if progress.Duration > 0 {
-		title += fmt.Sprintf(" · ≈%.1f%%", progress.Fraction()*100)
+func (a *App) terminalOutputFFmpeg(extra *terminalExtension) *terminaloutput.FFmpegState {
+	if a.Settings.TerminalCommandOutputEnabled(terminaloutput.FFmpegCommand) {
+		return extra.FFmpeg
 	}
-	ui.Text(c, title).FontSize(12).Selectable()
-	if progress.Duration > 0 {
-		ui.Progress(c, progress.Fraction()).FillWidth()
-	} else {
-		ui.Spinner(c).Label(a.T("Waiting for duration"))
-	}
-	metrics := []string{a.T("Media time") + ": " + terminalClock(progress.Time)}
-	if progress.Duration > 0 {
-		metrics = append(metrics, a.T("Duration")+": "+terminalClock(progress.Duration))
-	}
-	if progress.Speed > 0 {
-		metrics = append(metrics, fmt.Sprintf("%s: %.2fx", a.T("Speed"), progress.Speed))
-		if progress.Duration > progress.Time {
-			metrics = append(metrics, a.T("Estimated remaining")+": "+terminalClock((progress.Duration-progress.Time)/progress.Speed))
-		}
-	}
-	for _, metric := range []struct{ key, value string }{{"Frames", progress.Frame}, {"FPS", progress.FPS}, {"Size", progress.Size}, {"Bitrate", progress.Bitrate}, {"Quality", progress.Quality}} {
-		if metric.value != "" && metric.value != "N/A" {
-			metrics = append(metrics, a.T(metric.key)+": "+metric.value)
-		}
-	}
-	ui.Text(c, strings.Join(metrics, " · ")).FontSize(12).Selectable()
+	return nil
 }

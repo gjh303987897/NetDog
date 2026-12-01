@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/plugins/terminal"
+	terminal "github.com/egoist/mygo/netdogterm"
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"

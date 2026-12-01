@@ -284,25 +284,7 @@ func (s *testMobileGlassSurface) NativeView() uintptr { return s.handle }
 func (s *testMobileGlassSurface) Configure(int, int)  { s.configured++ }
 func (s *testMobileGlassSurface) Close() error        { return nil }
 
-const composePSFixture = "dev$ docker compose ps -a\r\n" +
-	"NAME          IMAGE   COMMAND           SERVICE   CREATED         STATUS                     PORTS\r\n" +
-	"demo-web-1    nginx   \"nginx -g run\"    web       4 seconds ago   Up 2 seconds (unhealthy)   0.0.0.0:8080->80/tcp\r\n" +
-	"dev$ "
-
-func assertComposeOutput(t *testing.T, tt *ui.Tester, original ui.Rect) {
-	t.Helper()
-	formatted, shown := tt.Find("Formatted terminal output")
-	if !shown || formatted != original {
-		t.Fatalf("the Compose result did not replace the terminal viewport: original=%+v formatted=%+v", original, formatted)
-	}
-	for _, text := range []string{"docker compose ps -a", "web", "demo-web-1", "nginx", "Unhealthy · Up 2 seconds (unhealthy)", "Ports: 0.0.0.0:8080->80/tcp"} {
-		if !tt.HasText(text) {
-			t.Fatalf("missing Compose result text %q", text)
-		}
-	}
-}
-
-func TestMobileComposePSUsesTheSSHViewport(t *testing.T) {
+func TestMobileCommandOutputStaysInSSHViewport(t *testing.T) {
 	for _, platform := range []string{"android", "ios"} {
 		t.Run(platform, func(t *testing.T) {
 			a := newTestApp()
@@ -315,35 +297,30 @@ func TestMobileComposePSUsesTheSSHViewport(t *testing.T) {
 			client, remote := net.Pipe()
 			defer remote.Close()
 			a.attachMobileStream("one", mobileTestPTY{client}, func(error) {})
-			terminal := a.mobile.terminals["one"]
+			term := a.mobile.terminals["one"]
 			tt := ui.NewTester(a.View, 420, 840)
-			original, ok := tt.Find("SSH terminal")
+			viewport, ok := tt.Find("SSH terminal")
 			if !ok {
-				t.Fatal("original SSH terminal is missing")
+				t.Fatal("SSH terminal missing")
 			}
-			if _, err := io.WriteString(remote, composePSFixture); err != nil {
+			const reply = "dev$ df -lh\r\nFilesystem Size Used Avail Use% Mounted on\r\n/dev/vda1 20G 19G 1G 95% /\r\ndev$ "
+			if _, err := io.WriteString(remote, reply); err != nil {
 				t.Fatal(err)
 			}
-			waitTerminalExtension(t, a, func() bool { return a.extension("one").lens != nil })
+			waitTerminalExtension(t, a, func() bool { return len(a.extension("one").inline.rows) == 2 })
 			tt.Frame()
-			assertComposeOutput(t, tt, original)
 			keyPlatform := platform
 			if platform == "ios" {
 				keyPlatform = "darwin"
 			}
 			binding := domain.DefaultShortcuts(keyPlatform)[domain.ShortcutTerminalOutput]
-			pressShortcut(tt, binding)
-			if tt.HasText("Unhealthy ·") || !strings.Contains(string(terminal.session.History()), "Up 2 seconds (unhealthy)") {
-				t.Fatal("the shortcut did not restore the complete terminal output")
+			assertInlinePainting(t, tt, viewport, func() { pressShortcut(tt, binding) }, 2)
+			viewportAfter, _ := tt.Find("SSH terminal")
+			if viewport != viewportAfter || term != a.mobile.terminals["one"] || !strings.Contains(string(term.session.History()), "95% /") {
+				t.Fatal("formatting changed viewport, session or original output")
 			}
-			pressShortcut(tt, binding)
-			assertComposeOutput(t, tt, original)
 			if err := tt.Click("Esc"); err != nil {
 				t.Fatal(err)
-			}
-			tt.Frame()
-			if tt.HasText("Unhealthy ·") || a.mobile.terminals["one"] != terminal {
-				t.Fatal("terminal input did not return to the same SSH session")
 			}
 			if err := remote.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
 				t.Fatal(err)
@@ -351,174 +328,6 @@ func TestMobileComposePSUsesTheSSHViewport(t *testing.T) {
 			var input [1]byte
 			if _, err := io.ReadFull(remote, input[:]); err != nil || input[0] != '\x1b' {
 				t.Fatalf("SSH peer received %q, want Escape (%v)", input, err)
-			}
-
-			if _, err := io.WriteString(remote, "df -lh\r\nFilesystem Size Used Avail Use% Mounted on\r\n/dev/vda1 20G 19G 1G 95% /\r\ndev$ "); err != nil {
-				t.Fatal(err)
-			}
-			waitTerminalExtension(t, a, func() bool {
-				view := a.extension("one").lens
-				return view != nil && view.Filesystems != nil
-			})
-			tt.Frame()
-			bar, shown := tt.Find("Disk space usage")
-			if !shown || bar.W < 100 || bar.X < original.X || bar.X+bar.W > original.X+original.W ||
-				!tt.HasText("Available: 1G") || !tt.HasText("Used: 19G") {
-				t.Fatalf("filesystem capacity should fit in the mobile terminal: bar=%+v terminal=%+v", bar, original)
-			}
-		})
-	}
-}
-
-const commandReportFixture = "dev$ grep -rnC1 timeout logs/\r\n" +
-	"logs/app log-6-before\r\nlogs/app log:7:request timeout\r\ndev$ "
-
-func assertGrepReport(t *testing.T, tt *ui.Tester, original ui.Rect) {
-	t.Helper()
-	formatted, shown := tt.Find("Formatted terminal output")
-	if !shown || formatted != original {
-		t.Fatalf("report did not use the original viewport: original=%+v formatted=%+v", original, formatted)
-	}
-	for _, text := range []string{"logs/app log", "before", "request timeout"} {
-		if !tt.HasText(text) {
-			t.Fatalf("missing formatted result %q", text)
-		}
-	}
-}
-
-func TestMobileCommandReportPreservesTheSSHSession(t *testing.T) {
-	for _, platform := range []string{"android", "ios"} {
-		t.Run(platform, func(t *testing.T) {
-			a := newTestApp()
-			t.Cleanup(a.CloseAll)
-			a.MobileWindowOptions(platform)
-			a.Settings.Language = domain.LanguageEnglish
-			a.Sessions = []domain.Session{{ID: "one", Title: "SSH test", Status: domain.SessionConnected}}
-			a.Active = "one"
-			a.showMobilePage(mobileSessions)
-			client, remote := net.Pipe()
-			defer remote.Close()
-			a.attachMobileStream("one", mobileTestPTY{client}, func(error) {})
-			terminal := a.mobile.terminals["one"]
-			tt := ui.NewTester(a.View, 420, 840)
-			original, ok := tt.Find("SSH terminal")
-			if !ok {
-				t.Fatal("original SSH terminal is missing")
-			}
-			if _, err := io.WriteString(remote, commandReportFixture); err != nil {
-				t.Fatal(err)
-			}
-			waitTerminalExtension(t, a, func() bool {
-				view := a.extension("one").lens
-				return view != nil && view.Report != nil
-			})
-			tt.Frame()
-			assertGrepReport(t, tt, original)
-			keyPlatform := platform
-			if platform == "ios" {
-				keyPlatform = "darwin"
-			}
-			binding := domain.DefaultShortcuts(keyPlatform)[domain.ShortcutTerminalOutput]
-			pressShortcut(tt, binding)
-			if _, shown := tt.Find("Formatted terminal output"); shown ||
-				!strings.Contains(string(terminal.session.History()), "logs/app log:7:request timeout") {
-				t.Fatal("the shortcut did not restore the original output")
-			}
-			pressShortcut(tt, binding)
-			assertGrepReport(t, tt, original)
-			if _, err := io.WriteString(remote, "free -h\r\ntotal used free shared buff/cache available\r\nMem: 2Gi 1Gi 512Mi 0B 512Mi 1Gi\r\ndev$ "); err != nil {
-				t.Fatal(err)
-			}
-			waitTerminalExtension(t, a, func() bool {
-				view := a.extension("one").lens
-				return view != nil && view.Title == "free -h"
-			})
-			tt.Frame()
-			bar, shown := tt.Find("Available memory")
-			if !shown || bar.W < 100 || bar.X < original.X || bar.X+bar.W > original.X+original.W ||
-				!tt.HasText("Available: 1Gi") {
-				t.Fatalf("memory bar should fit in the mobile terminal: bar=%+v terminal=%+v", bar, original)
-			}
-			pressShortcut(tt, binding)
-			if tt.HasText("Available: 1Gi") || !strings.Contains(string(terminal.session.History()), "Mem: 2Gi 1Gi") {
-				t.Fatal("the shortcut did not restore the raw memory report")
-			}
-			pressShortcut(tt, binding)
-			if err := tt.Click("Esc"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			if _, shown := tt.Find("Formatted terminal output"); shown || a.mobile.terminals["one"] != terminal {
-				t.Fatal("input did not return to the same SSH session")
-			}
-			if err := remote.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
-				t.Fatal(err)
-			}
-			var input [1]byte
-			if _, err := io.ReadFull(remote, input[:]); err != nil || input[0] != '\x1b' {
-				t.Fatalf("SSH peer received %q, want Escape (%v)", input, err)
-			}
-		})
-	}
-}
-
-func TestMobileFormattedOutputCanReturnToTheSameTerminal(t *testing.T) {
-	for _, platform := range []string{"android", "ios"} {
-		t.Run(platform, func(t *testing.T) {
-			a := newTestApp()
-			t.Cleanup(a.CloseAll)
-			a.MobileWindowOptions(platform)
-			a.Settings.Language = domain.LanguageEnglish
-			a.Sessions = []domain.Session{{ID: "one", Title: "SSH test", Status: domain.SessionConnected}}
-			a.Active = "one"
-			a.showMobilePage(mobileSessions)
-			client, remote := net.Pipe()
-			defer remote.Close()
-			a.attachMobileStream("one", mobileTestPTY{client}, func(error) {})
-			terminal := a.mobile.terminals["one"]
-			if _, err := io.WriteString(remote, ffmpegFixture); err != nil {
-				t.Fatal(err)
-			}
-			waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg != nil })
-			tt := ui.NewTester(a.View, 420, 840)
-			formatted, shown := tt.Find("Formatted terminal output")
-			original, mounted := tt.Find("SSH terminal")
-			if !tt.HasText("FFmpeg") || !shown || !mounted || formatted != original || formatted.H < 150 {
-				t.Fatalf("formatted output did not replace the mobile output area: original=%+v formatted=%+v", original, formatted)
-			}
-			keyPlatform := "android"
-			if platform == "ios" {
-				keyPlatform = "darwin"
-			}
-			binding := domain.DefaultShortcuts(keyPlatform)[domain.ShortcutTerminalOutput]
-			pressShortcut(tt, binding)
-			if _, found := tt.Find("SSH terminal"); !found || tt.HasText("FFmpeg") || a.mobile.terminals["one"] != terminal {
-				t.Fatal("mobile shortcut did not restore the original terminal")
-			}
-			pressShortcut(tt, binding)
-			if !tt.HasText("FFmpeg") {
-				t.Fatal("mobile shortcut did not restore formatted output")
-			}
-			if _, err := io.WriteString(remote, "Conversion failed!\r\n$ cat README.md\r\n# Mobile document\r\n$ "); err != nil {
-				t.Fatal(err)
-			}
-			waitTerminalExtension(t, a, func() bool { return a.extension("one").FFmpeg == nil })
-			tt.Frame()
-			if _, found := tt.Find("SSH terminal"); !found || tt.HasText("Mobile document") || a.extension("one").MarkdownOpen {
-				t.Fatal("cat opened a Markdown preview")
-			}
-			if !strings.Contains(string(terminal.session.History()), "# Mobile document") {
-				t.Fatal("cat output lost Markdown syntax")
-			}
-			if err := tt.Click("Settings"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Scroll(370, 660, 0, 700)
-			if err := tt.Click("Show formatted command output"); err != nil {
-				t.Fatal(err)
-			}
-			if !a.Settings.TerminalOutputDisabled || a.mobile.terminals["one"] != terminal {
-				t.Fatal("turning off formatted output changed the terminal session")
 			}
 		})
 	}

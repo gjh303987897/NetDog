@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/vt"
@@ -21,15 +22,17 @@ type Connection interface {
 }
 
 type Session struct {
-	conn     Connection
-	mu       sync.Mutex
-	vt       *vt.Emulator
-	input    *io.PipeWriter
-	stop     sync.Once
-	done     chan struct{}
-	outbound chan []byte
-	resized  chan struct{}
-	output   bytes.Buffer
+	conn          Connection
+	mu            sync.Mutex
+	vt            *vt.Emulator
+	input         *io.PipeWriter
+	stop          sync.Once
+	done          chan struct{}
+	outbound      chan []byte
+	resized       chan struct{}
+	output        bytes.Buffer
+	rowIndex      outputRowIndex
+	outputVersion atomic.Uint64
 }
 
 func New(conn Connection, history int, changed func(), ended func(error)) *Session {
@@ -116,6 +119,8 @@ func (s *Session) write(p []byte) {
 	defer s.mu.Unlock()
 	wasAlt := s.vt.IsAltScreen()
 	_, _ = s.vt.Write(p)
+	s.indexOutputRows()
+	s.outputVersion.Add(1)
 	if !wasAlt && !s.vt.IsAltScreen() {
 		s.output.Next(max(0, s.output.Len()+len(p)-terminaloutput.MaxSnapshot))
 		s.output.Write(p)
@@ -152,6 +157,9 @@ func (s *Session) Resize(cols, rows int) {
 		return
 	}
 	s.vt.Resize(cols, rows)
+	s.rowIndex = outputRowIndex{active: s.rowIndex.active, generation: s.rowIndex.generation + 1}
+	s.indexOutputRows()
+	s.outputVersion.Add(1)
 	select {
 	case s.resized <- struct{}{}:
 	default:
@@ -209,6 +217,7 @@ type Run struct {
 
 type Frame struct {
 	Lines            [][]Run
+	RowIDs           []any
 	CursorX, CursorY int
 	CursorVisible    bool
 	History, Offset  int
@@ -227,6 +236,12 @@ func (s *Session) Frame(offset int) Frame {
 	cursor := term.CursorPosition()
 	frame.CursorX, frame.CursorY = cursor.X, cursor.Y
 	frame.CursorVisible = frame.Offset == 0 && !term.CursorHidden()
+	if s.rowIndex.active && !term.IsAltScreen() {
+		frame.RowIDs = make([]any, len(frame.Lines))
+		for y := range frame.RowIDs {
+			frame.RowIDs[y] = s.terminalRowID(frame.History + y - frame.Offset)
+		}
+	}
 	for y := range frame.Lines {
 		var runs []Run
 		row := y - frame.Offset

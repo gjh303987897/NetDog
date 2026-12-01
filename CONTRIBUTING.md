@@ -74,9 +74,10 @@ Use Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:` or `chore:`.
 - `internal/app`: state, commands and MyGo frames
 - `internal/theme`: design tokens
 - `internal/i18n`: embedded English and Simplified Chinese MyGo catalogs
-- `internal/terminaloutput`: bounded parsers for native terminal output panels
+- `internal/terminaloutput`: bounded parsers for native inline terminal output
 
-Build UI with MyGo `ui.View` and terminals with `plugins/terminal`. Do not
+Build UI with MyGo `ui.View`. The desktop terminal uses the MyGo
+`plugins/terminal` sources under `third_party/mygo-terminal` for row painting. Do not
 introduce Electron, React, HTML, Vite, xterm.js or Node package manifests.
 Preserve legacy data import and credential migration compatibility.
 See `AGENTS.md` for native UI and translation rules, and the

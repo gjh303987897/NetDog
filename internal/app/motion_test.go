@@ -165,7 +165,7 @@ func TestPanelIntroIsFiniteAndDoesNotReplayOnUpdates(t *testing.T) {
 }
 
 func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
-	for _, kind := range []string{"monitor", "ffmpeg", "markdown"} {
+	for _, kind := range []string{"monitor", "markdown"} {
 		t.Run(kind, func(t *testing.T) {
 			a := terminalOutputApp(t)
 			a.Settings.UIStyle = domain.UIStyleGlass
@@ -176,9 +176,6 @@ func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 			case "monitor":
 				seedMonitorPane(a, "one", func() { stopped = true })
 				label = "Close monitor"
-			case "ffmpeg":
-				a.extension("one").FFmpeg = ffmpegTestProgress()
-				label = "Show original terminal"
 			case "markdown":
 				if err := a.PreviewMarkdownText("one", "README.md", markdownFixture); err != nil {
 					t.Fatal(err)
@@ -205,46 +202,5 @@ func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 				t.Fatal("intro resurrected the dismissed panel")
 			}
 		})
-	}
-}
-
-func TestTerminalResultIntroSettlesWhileFFmpegUpdates(t *testing.T) {
-	a := New()
-	t.Cleanup(a.CloseAll)
-	extra := a.extension("one")
-	restored := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.terminalOutputView(c, "one", func(c *ui.Context) ui.Element {
-			return ui.Box(c).Fill().Label("Original terminal")
-		}, func() { restored = true })
-	}, 520, 280)
-
-	extra.FFmpeg = ffmpegTestProgress()
-	tt.Frame()
-	original, _ := tt.Find("Original terminal")
-	result, shown := tt.Find("Formatted terminal output")
-	if !shown || result != original || !tt.FramePending() {
-		t.Fatal("result did not animate inside the original terminal viewport")
-	}
-	tt.Advance(200 * time.Millisecond)
-	extra.FFmpeg.Time += 5
-	tt.Frame()
-	if !tt.HasText("00:00:35") || tt.FramePending() {
-		t.Fatal("the progress update did not render at rest")
-	}
-
-	extra.rawOutput = true
-	tt.Frame()
-	extra.rawOutput = false
-	tt.Frame()
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	if tt.FramePending() {
-		t.Fatal("Reduce Motion did not settle a running intro")
-	}
-	if err := tt.Click("Show original terminal"); err != nil {
-		t.Fatal(err)
-	}
-	if _, shown := tt.Find("Formatted terminal output"); shown || !restored {
-		t.Fatal("dismissing the result did not immediately restore the terminal")
 	}
 }

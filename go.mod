@@ -5,6 +5,9 @@ go 1.27.4
 // Keep the native FreeRDP Shadow compatibility fixes with the protocol source.
 replace github.com/hq0101/rdp-go => ./third_party/rdp-go
 
+// MyGo v0.10.0's desktop terminal with a read-only row drawing hook.
+replace github.com/egoist/mygo/netdogterm => ./third_party/mygo-terminal
+
 require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20260303162955-0b88c25f3fff
 	github.com/charmbracelet/x/ansi v0.11.7
@@ -12,6 +15,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/ebitengine/purego v0.11.1
 	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo/netdogterm v0.0.0
 	github.com/gen2brain/h265 v0.2.5
 	github.com/go-compressions/xz v0.3.1
 	github.com/go-sql-driver/mysql v1.10.2

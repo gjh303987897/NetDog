@@ -5,11 +5,12 @@ package app
 import (
 	"io"
 
-	"github.com/egoist/mygo/plugins/terminal"
+	terminal "github.com/egoist/mygo/netdogterm"
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
 	"netdog/internal/terminalhints"
+	"netdog/internal/terminaloutput"
 	externalTransport "netdog/internal/transport/external"
 )
 
@@ -65,7 +66,7 @@ func (a *App) openExternalSession(id string, host domain.Host, protocol domain.P
 			return
 		}
 		a.terminals[id] = term
-		a.watchTerminalExtensions(id, term)
+		a.watchTerminalExtensions(id, term, func() []terminaloutput.ScreenRow { return terminalScreenRows(term) })
 		a.setSessionStatus(id, domain.SessionConnected)
 	})
 }
@@ -102,7 +103,7 @@ func (a *App) createLocalTerminal(id string) {
 	}
 	a.setSessionStatus(id, domain.SessionConnected)
 	a.terminals[id] = term
-	a.watchTerminalExtensions(id, term)
+	a.watchTerminalExtensions(id, term, func() []terminaloutput.ScreenRow { return terminalScreenRows(term) })
 	a.watchLocalTerminalHighlights(id, term, highlight)
 }
 
@@ -141,6 +142,6 @@ func (a *App) attachDesktopTerminal(id string, conn io.ReadWriteCloser) bool {
 		return false
 	}
 	a.terminals[id] = term
-	a.watchTerminalExtensions(id, term)
+	a.watchTerminalExtensions(id, term, func() []terminaloutput.ScreenRow { return terminalScreenRows(term) })
 	return true
 }
