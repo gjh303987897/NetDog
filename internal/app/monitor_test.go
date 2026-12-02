@@ -36,7 +36,7 @@ func monitorFixture() domain.SystemSnapshot {
 
 func seedMonitorPane(a *App, id string, cancel context.CancelFunc) *monitorRun {
 	a.addToolPane(id, toolMonitor)
-	run := &monitorRun{id: id, cancel: cancel}
+	run := &monitorRun{id: id, cancel: cancel, options: monitorOptions{panel: true}}
 	a.monitorRuns[id] = run
 	a.monitorData[id] = monitorState{Snapshot: monitorFixture()}
 	return run
@@ -232,12 +232,13 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 	a.sessionConns["remote"] = conn
 	extensionTerminal(t, a, "remote")
 	a.ToggleMonitor()
-	waitTerminalExtension(t, a, func() bool { return !a.monitorData["remote"].Snapshot.At.IsZero() })
+	waitTerminalExtension(t, a, func() bool { return !a.monitorData["remote"].Telemetry.At.IsZero() })
 	a.stateMu.Lock()
-	s := a.monitorData["remote"].Snapshot
+	initial := a.monitorData["remote"]
 	a.stateMu.Unlock()
-	if s.Hostname != "private-target" || s.Platform != "linux" || commands.Load() < 2 {
-		t.Fatalf("wrong target metrics: %+v", s)
+	if s := initial.Telemetry; s.Hostname != "private-target" || s.Platform != "linux" ||
+		s.At != initial.Snapshot.At || commands.Load() != 2 {
+		t.Fatalf("overlay and panel did not share the final target sample: %+v (commands=%d)", s, commands.Load())
 	}
 	for _, kind := range []monitor.Inspection{monitor.Processes, monitor.Listeners} {
 		a.stateMu.Lock()

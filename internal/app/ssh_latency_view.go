@@ -5,13 +5,18 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"netdog/internal/domain"
 	sshTransport "netdog/internal/transport/ssh"
 )
 
 func (a *App) terminalViewport(c *ui.Context, id string, content func()) {
 	ui.Column(c.Key("terminal-viewport")).Grow(1).Shrink(1).FillWidth().MinWidth(0).MinHeight(0).Children(func() {
 		content()
-		a.sshLatencyView(c, id)
+		latency := a.Settings.TerminalTelemetry.Shows(domain.TerminalMetricLatency)
+		if latency {
+			a.sshLatencyView(c, id)
+		}
+		a.terminalTelemetryView(c, id, latency)
 	})
 }
 

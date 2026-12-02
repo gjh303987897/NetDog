@@ -26,35 +26,67 @@ type LatencySample struct {
 // The final hop also acts as the terminal keepalive. Reports can arrive
 // concurrently and Hop is the zero-based index in Route.
 func (c *Conn) MonitorLatency(interval, timeout time.Duration, report func(LatencySample)) {
+	c.MonitorLatencyWithDisplay(interval, timeout, func() (time.Duration, <-chan struct{}) {
+		return interval, nil
+	}, report)
+}
+
+// MonitorLatencyWithDisplay shares the target RTT probe with keepalive. A zero
+// display interval pauses jump probes and reports without pausing keepalive.
+func (c *Conn) MonitorLatencyWithDisplay(keepalive, timeout time.Duration, display func() (time.Duration, <-chan struct{}), report func(LatencySample)) {
 	var workers sync.WaitGroup
 	for index, client := range c.hops {
 		workers.Go(func() {
-			c.monitorLatencyHop(client, index, index == len(c.hops)-1, interval, timeout, report)
+			c.monitorLatencyHop(client, index, index == len(c.hops)-1, keepalive, timeout, display, report)
 		})
 	}
 	workers.Wait()
 }
 
-func (c *Conn) monitorLatencyHop(client *ssh.Client, index int, target bool, interval, timeout time.Duration, report func(LatencySample)) {
+func (c *Conn) monitorLatencyHop(client *ssh.Client, index int, target bool, keepalive, timeout time.Duration, display func() (time.Duration, <-chan struct{}), report func(LatencySample)) {
 	type result struct {
 		rtt time.Duration
 		err error
 	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for first := true; ; first = false {
-		if first {
+	var lastProbe, lastReport time.Time
+	for {
+		interval, changed := display()
+		if !target && interval == 0 {
 			select {
 			case <-c.done:
 				return
-			default:
+			case <-changed:
+				continue
 			}
-		} else {
+		}
+		displayDue := lastReport.Add(interval)
+		next := lastProbe.Add(keepalive)
+		if !target || interval > 0 && displayDue.Before(next) {
+			next = displayDue
+		}
+		now := time.Now()
+		if delay := next.Sub(now); delay > 0 {
+			timer := time.NewTimer(delay)
 			select {
 			case <-c.done:
+				timer.Stop()
 				return
-			case <-ticker.C:
+			case <-changed:
+				timer.Stop()
+			case <-timer.C:
 			}
+			continue
+		}
+		select {
+		case <-c.done:
+			return
+		default:
+		}
+		first := lastProbe.IsZero()
+		lastProbe = now
+		mustReport := interval > 0 && !now.Before(displayDue)
+		if mustReport {
+			lastReport = now
 		}
 		reply := make(chan result, 1)
 		go func() {
@@ -65,7 +97,7 @@ func (c *Conn) monitorLatencyHop(client *ssh.Client, index int, target bool, int
 		if first && target {
 			// Preserve the initial keepalive grace period while sampling
 			// immediately on a newly opened terminal.
-			wait += interval
+			wait += keepalive
 		}
 		timer := time.NewTimer(wait)
 		sample := LatencySample{Hop: index, State: LatencyUnavailable}
@@ -78,13 +110,17 @@ func (c *Conn) monitorLatencyHop(client *ssh.Client, index int, target bool, int
 			if received.err == nil {
 				sample.State, sample.RTT = LatencyMeasured, received.rtt
 			}
-			report(sample)
+			if mustReport {
+				report(sample)
+			}
 			if received.err != nil && target {
 				_ = c.Close()
 				return
 			}
 		case <-timer.C:
-			report(sample)
+			if mustReport {
+				report(sample)
+			}
 			if target {
 				_ = c.Close()
 				return

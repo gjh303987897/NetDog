@@ -123,11 +123,12 @@ type Settings struct {
 	SyncMinutes          int                         `json:"syncMinutes,omitempty"`
 	SyncUpdatedAt        int64                       `json:"syncUpdatedAt,omitempty"`
 
-	TerminalOutputDisabled        bool            `json:"terminalOutputDisabled,omitempty"`
-	TerminalCommandOutputDisabled map[string]bool `json:"terminalCommandOutputDisabled,omitempty"`
-	TerminalEnhancementsDisabled  bool            `json:"terminalEnhancementsDisabled,omitempty"`
-	TerminalLogDisabled           bool            `json:"terminalLogDisabled,omitempty"`
-	TerminalStatusDisabled        bool            `json:"terminalStatusDisabled,omitempty"`
+	TerminalOutputDisabled        bool              `json:"terminalOutputDisabled,omitempty"`
+	TerminalCommandOutputDisabled map[string]bool   `json:"terminalCommandOutputDisabled,omitempty"`
+	TerminalEnhancementsDisabled  bool              `json:"terminalEnhancementsDisabled,omitempty"`
+	TerminalLogDisabled           bool              `json:"terminalLogDisabled,omitempty"`
+	TerminalStatusDisabled        bool              `json:"terminalStatusDisabled,omitempty"`
+	TerminalTelemetry             TerminalTelemetry `json:"terminalTelemetry,omitzero"`
 }
 
 // TerminalCommandOutputEnabled reads the individual preference, independently
@@ -176,6 +177,7 @@ func DefaultSettings() Settings {
 
 // NormalizeSettings fills missing values and clamps ranges.
 func NormalizeSettings(settings Settings) Settings {
+	settings.TerminalTelemetry = settings.TerminalTelemetry.Normalized()
 	settings.SSHReconnectAttempts, settings.SSHReconnectSeconds = settings.SSHReconnectLimits()
 	settings.Shortcuts = NormalizeShortcutOverrides(settings.Shortcuts)
 	settings.Language = NormalizeLanguage(settings.Language)

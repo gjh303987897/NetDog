@@ -76,6 +76,15 @@ func (c *Collector) detect(ctx context.Context) error {
 }
 
 func (c *Collector) Sample(ctx context.Context) (domain.SystemSnapshot, error) {
+	return c.SampleWith(ctx, SampleOptions{GPU: true})
+}
+
+type SampleOptions struct {
+	GPU             bool
+	MemoryBandwidth bool
+}
+
+func (c *Collector) SampleWith(ctx context.Context, options SampleOptions) (domain.SystemSnapshot, error) {
 	if c.platform == "" {
 		if err := c.detect(ctx); err != nil {
 			return domain.SystemSnapshot{}, err
@@ -85,10 +94,20 @@ func (c *Collector) Sample(ctx context.Context) (domain.SystemSnapshot, error) {
 	switch c.platform {
 	case "linux":
 		command = linuxScript
+		if !options.GPU {
+			command = linuxMetricsScript + endMetricsScript
+		}
 	case "darwin":
 		command = darwinScript
+		if !options.GPU {
+			command = darwinMetricsScript + endMetricsScript
+		}
 	case "windows":
-		command = PowerShell(windowsScript)
+		script := windowsScript
+		if !options.GPU {
+			script = "$skipGPU = $true\n" + script
+		}
+		command = PowerShell(script)
 	default:
 		return domain.SystemSnapshot{}, fmt.Errorf("unsupported target OS: %s", c.platform)
 	}
@@ -118,5 +137,12 @@ func (c *Collector) Sample(ctx context.Context) (domain.SystemSnapshot, error) {
 	sample.At = time.Now()
 	sample.ApplyRates(c.previous)
 	c.previous = sample
+	if options.MemoryBandwidth && c.platform == "linux" {
+		call, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if data, err := c.exec(call, linuxMemoryBandwidthScript); err == nil && len(data) <= MaxOutput {
+			sample.Memory.ReadRate, sample.Memory.WriteRate = parseMemoryBandwidth(string(data))
+		}
+	}
 	return sample, nil
 }

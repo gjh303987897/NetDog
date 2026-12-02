@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"netdog/internal/domain"
@@ -29,6 +30,12 @@ type sshSession struct {
 	cleaningTmux    bool
 	openFiles       bool
 	latency         []sshTransport.LatencySample
+	latencyDisplay  atomic.Pointer[sshLatencyDisplay]
+}
+
+type sshLatencyDisplay struct {
+	interval time.Duration
+	changed  chan struct{}
 }
 
 type sshDial struct {
@@ -221,9 +228,15 @@ func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.C
 	a.sessionConns[id] = conn
 	route := conn.Route()
 	s.latency = make([]sshTransport.LatencySample, len(route))
-	go conn.MonitorLatency(10*time.Second, 5*time.Second, func(sample sshTransport.LatencySample) {
+	if s.latencyDisplay.Load() == nil {
+		s.latencyDisplay.Store(&sshLatencyDisplay{changed: make(chan struct{})})
+	}
+	go conn.MonitorLatencyWithDisplay(10*time.Second, 5*time.Second, func() (time.Duration, <-chan struct{}) {
+		display := s.latencyDisplay.Load()
+		return display.interval, display.changed
+	}, func(sample sshTransport.LatencySample) {
 		a.update(func() {
-			if a.sshSessions[id] == s && a.sessionConns[id] == conn {
+			if a.sshSessions[id] == s && a.sessionConns[id] == conn && s.latencyDisplay.Load().interval != 0 {
 				s.latency[sample.Hop] = sample
 			}
 		})

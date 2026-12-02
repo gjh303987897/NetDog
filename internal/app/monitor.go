@@ -12,6 +12,7 @@ import (
 
 type monitorState struct {
 	Snapshot        domain.SystemSnapshot
+	Telemetry       domain.SystemSnapshot
 	Error           string
 	Notice          string
 	InventoryKind   monitor.Inspection
@@ -26,8 +27,15 @@ type monitorRun struct {
 	conn                *sshTransport.Conn
 	cancel              context.CancelFunc
 	ctx                 context.Context
+	options             monitorOptions
 	cancelInventory     context.CancelFunc
 	inventoryGeneration uint64
+}
+
+type monitorOptions struct {
+	panel           bool
+	telemetry       time.Duration
+	memoryBandwidth bool
 }
 
 func (a *App) MonitorOpen() bool {
@@ -72,41 +80,92 @@ func (a *App) toggleSessionMonitor(id string) {
 }
 
 func (a *App) monitorVisible(id string) bool {
-	if a.Section != SectionHosts || a.sftpOpen || a.hostEditor || id == "" {
+	if a.mobile != nil {
+		return a.monitorOpen && a.terminalWorkspaceVisible(id)
+	}
+	return a.toolPaneID(id, toolMonitor) != "" && a.terminalWorkspaceVisible(id)
+}
+
+func (a *App) terminalWorkspaceVisible(id string) bool {
+	if a.Section != SectionHosts || a.sftpOpen || a.hostEditor || id == "" ||
+		a.monitorSuspended || a.monitorWindowHidden {
 		return false
 	}
 	if a.mobile != nil {
-		return a.monitorOpen && a.mobile.page == mobileSessions && id == a.Active
+		return a.mobile.page == mobileSessions && id == a.Active
 	}
-	return a.workspaceRoot(id) == a.workspaceRoot(a.Active) && a.toolPaneID(id, toolMonitor) != ""
+	return a.workspaceRoot(id) == a.workspaceRoot(a.Active)
+}
+
+func (a *App) monitorOptions(id string) monitorOptions {
+	options := monitorOptions{panel: a.monitorVisible(id)}
+	prefs := a.Settings.TerminalTelemetry
+	if a.sessionConns[id] != nil && a.terminalWorkspaceVisible(id) &&
+		prefs.Shows(prefs.Selection()&^domain.TerminalMetricLatency) {
+		options.telemetry = time.Duration(prefs.RefreshSeconds()) * time.Second
+		options.memoryBandwidth = prefs.Shows(domain.TerminalMetricMemoryRead | domain.TerminalMetricMemoryWrite)
+	}
+	return options
+}
+
+func (a *App) SetMonitoringSuspended(suspended bool) {
+	a.update(func() {
+		a.monitorSuspended = suspended
+		a.reconcileMonitor()
+	})
+}
+
+// Reconcile on hide even when the native window doesn't draw another frame.
+func (a *App) SetMonitoringWindowHidden(hidden bool) {
+	a.update(func() {
+		a.monitorWindowHidden = hidden
+		a.reconcileMonitor()
+	})
 }
 
 // reconcileMonitor runs under the application state lock. It also catches tab
 // changes, async connection readiness and navigation away.
 func (a *App) reconcileMonitor() {
+	a.reconcileLatencyDisplay()
 	for id, run := range a.monitorRuns {
 		session, exists := a.session(id)
-		if !exists || !a.monitorVisible(id) || run.conn != a.sessionConns[id] || session.Status != domain.SessionConnected {
+		if !exists || run.options != a.monitorOptions(id) || run.conn != a.sessionConns[id] || session.Status != domain.SessionConnected {
 			a.stopMonitor(id)
 		}
 	}
-	if a.mobile != nil {
-		a.ensureMonitor(a.Active)
-		return
+	for _, session := range a.Sessions {
+		a.ensureMonitor(session)
 	}
-	for _, tool := range a.toolPanes {
-		if tool.kind == toolMonitor {
-			a.ensureMonitor(tool.owner)
+}
+
+func (a *App) reconcileLatencyDisplay() {
+	prefs := a.Settings.TerminalTelemetry
+	for id, session := range a.sshSessions {
+		current := session.latencyDisplay.Load()
+		if current == nil {
+			continue // No authenticated connection has been attached yet.
+		}
+		var interval time.Duration
+		if prefs.Shows(domain.TerminalMetricLatency) && a.sessionConns[id] != nil && a.terminalWorkspaceVisible(id) {
+			interval = time.Duration(prefs.RefreshSeconds()) * time.Second
+		}
+		if interval != current.interval {
+			session.latencyDisplay.Store(&sshLatencyDisplay{interval: interval, changed: make(chan struct{})})
+			close(current.changed)
 		}
 	}
 }
 
-func (a *App) ensureMonitor(id string) {
-	session, exists := a.session(id)
-	if !exists || !session.IsTerminal() || !a.monitorVisible(id) || a.monitorRuns[id] != nil {
+func (a *App) ensureMonitor(session domain.Session) {
+	id := session.ID
+	if !session.IsTerminal() || a.monitorRuns[id] != nil {
 		return
 	}
-	conn := a.sessionConns[session.ID]
+	options := a.monitorOptions(id)
+	if !options.panel && (options.telemetry == 0 || session.Status != domain.SessionConnected) {
+		return
+	}
+	conn := a.sessionConns[id]
 	switch {
 	case session.Status == domain.SessionClosed:
 		a.monitorData[session.ID] = monitorState{Notice: "Terminal session is closed."}
@@ -121,11 +180,13 @@ func (a *App) ensureMonitor(id string) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	run := &monitorRun{id: session.ID, conn: conn, cancel: cancel, ctx: ctx}
+	run := &monitorRun{id: id, conn: conn, cancel: cancel, ctx: ctx, options: options}
 	a.monitorRuns[id] = run
 	previous := a.monitorData[session.ID]
 	a.monitorData[session.ID] = monitorState{}
-	a.rememberMonitorInventory(id, previous)
+	if options.panel {
+		a.rememberMonitorInventory(id, previous)
+	}
 	execute, platform := monitor.LocalExec, runtime.GOOS
 	if !session.Local {
 		platform = "" // Detect the final SSH target, never the desktop or jump.
@@ -137,9 +198,26 @@ func (a *App) ensureMonitor(id string) {
 }
 
 func (a *App) sampleMonitor(ctx context.Context, run *monitorRun, collector *monitor.Collector) {
+	options := run.options
+	interval := options.telemetry
+	if options.panel {
+		if interval == 0 {
+			interval = 3 * time.Second
+		} else {
+			interval = min(interval, 3*time.Second)
+		}
+	}
+	var nextTelemetry time.Time
 	for {
+		started := time.Now()
+		publish := options.telemetry != 0 && !started.Before(nextTelemetry)
+		if publish {
+			nextTelemetry = started.Add(options.telemetry)
+		}
 		call, cancel := context.WithTimeout(ctx, 10*time.Second)
-		snapshot, err := collector.Sample(call)
+		snapshot, err := collector.SampleWith(call, monitor.SampleOptions{
+			GPU: options.panel, MemoryBandwidth: publish && options.memoryBandwidth,
+		})
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -154,11 +232,18 @@ func (a *App) sampleMonitor(ctx context.Context, run *monitorRun, collector *mon
 			} else {
 				state.Snapshot, state.Error, state.Notice = snapshot, "", ""
 			}
+			if publish {
+				state.Telemetry = snapshot
+			}
 			a.monitorData[run.id] = state
 		})
-		delay := 3 * time.Second
+		next := started.Add(interval)
+		if !nextTelemetry.IsZero() && nextTelemetry.After(started) && nextTelemetry.Before(next) {
+			next = nextTelemetry
+		}
+		delay := max(250*time.Millisecond, time.Until(next))
 		if err != nil {
-			delay = 10 * time.Second
+			delay = max(10*time.Second, delay)
 		}
 		timer := time.NewTimer(delay)
 		select {
@@ -175,6 +260,9 @@ func (a *App) stopMonitor(id string) {
 		if run := a.monitorRuns[id]; run != nil {
 			run.cancel()
 			delete(a.monitorRuns, id)
+			state := a.monitorData[id]
+			state.Telemetry = domain.SystemSnapshot{}
+			a.monitorData[id] = state
 		}
 		return
 	}

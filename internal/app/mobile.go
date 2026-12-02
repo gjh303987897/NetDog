@@ -237,6 +237,7 @@ func (a *App) mobileNavigation(c *ui.Context, wide bool) {
 func (a *App) showMobilePage(page mobilePage) {
 	a.mobile.page = page
 	a.settingsOutput = false
+	a.settingsTelemetry = false
 	if page != mobileSessions {
 		a.monitorOpen = false
 	}
@@ -425,6 +426,10 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 }
 
 func (a *App) mobileSettingsView(c *ui.Context) {
+	if a.settingsTelemetry {
+		a.terminalTelemetrySettingsPage(c, c.Theme().Background)
+		return
+	}
 	if a.settingsOutput {
 		a.terminalOutputSettingsPage(c, c.Theme().Background)
 		return
@@ -469,6 +474,7 @@ func (a *App) mobileSettingsView(c *ui.Context) {
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
 			a.terminalHighlightSettings(c)
 			a.terminalOutputSetting(c)
+			a.terminalTelemetrySetting(c)
 			if a.saveErr != nil {
 				ui.Text(c, a.saveErr.Error()).FontSize(12).TextColor(c.Theme().Danger)
 			}

@@ -29,9 +29,17 @@ func main() {
 		state.Window.OnBlur(state.Window.Invalidate)
 		state.Window.OnShow(state.Window.Invalidate)
 		state.Window.OnHide(state.Window.Invalidate)
+		state.Window.OnShow(func() { state.SetMonitoringWindowHidden(false) })
+		state.Window.OnHide(func() { state.SetMonitoringWindowHidden(true) })
 		state.ObservePrivateKeyView()
-		offSuspend := mygo.Power.OnSuspend(func() { state.SetProxmoxSuspended(true) })
-		offResume := mygo.Power.OnResume(func() { state.SetProxmoxSuspended(false) })
+		offSuspend := mygo.Power.OnSuspend(func() {
+			state.SetMonitoringSuspended(true)
+			state.SetProxmoxSuspended(true)
+		})
+		offResume := mygo.Power.OnResume(func() {
+			state.SetMonitoringSuspended(false)
+			state.SetProxmoxSuspended(false)
+		})
 		state.Window.OnClosed(func() {
 			offSuspend()
 			offResume()

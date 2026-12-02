@@ -20,7 +20,8 @@ type SystemSnapshot struct {
 }
 
 type SystemMemory struct {
-	Total, Available uint64
+	Total, Available    uint64
+	ReadRate, WriteRate *float64
 }
 
 type SystemDisk struct {

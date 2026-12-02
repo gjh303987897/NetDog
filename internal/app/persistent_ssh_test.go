@@ -24,6 +24,8 @@ func TestSSHPersistentTaskPanelThroughJumpHost(t *testing.T) {
 		switch {
 		case command == "uname -s":
 			return "Darwin\n", 0
+		case strings.Contains(command, "__NETDOG_CPU__"):
+			return "__NETDOG_HOST__\ntarget\n__NETDOG_END__\n", 0
 		case strings.HasPrefix(command, "tmux new-session -d "):
 			launches.Add(1)
 			return "%4\n", 0

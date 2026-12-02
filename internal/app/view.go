@@ -585,6 +585,10 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
+	if a.settingsTelemetry {
+		a.terminalTelemetrySettingsPage(c, colors.Panel)
+		return
+	}
 	if a.settingsOutput {
 		a.terminalOutputSettingsPage(c, colors.Panel)
 		return
@@ -726,6 +730,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			a.Settings.TerminalFontSize = float32(size)
 			a.terminalHighlightSettings(c)
 			a.terminalOutputSetting(c)
+			a.terminalTelemetrySetting(c)
 
 			ui.Text(c, a.T("Updates")).FontSize(13).Bold()
 			ui.Text(c, a.T("Version %s. Installed builds verify signed updates.", a.AppVersion())).FontSize(11).TextColor(c.Theme().TextMuted)

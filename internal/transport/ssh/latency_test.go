@@ -4,12 +4,62 @@ import (
 	"context"
 	"io"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"netdog/internal/domain"
 	"netdog/internal/testutil/sshtest"
 )
+
+func TestPausedLatencyDisplayStillKeepsSSHAlive(t *testing.T) {
+	target := sshtest.Start(t, "target", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	conn, err := DialRouteWithApproval(ctx, []domain.Host{target.Host}, "", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	changed := make(chan struct{})
+	var enabled atomic.Bool
+	samples := make(chan LatencySample, 1)
+	go conn.MonitorLatencyWithDisplay(25*time.Millisecond, 500*time.Millisecond, func() (time.Duration, <-chan struct{}) {
+		if enabled.Load() {
+			return time.Second, nil
+		}
+		return 0, changed
+	}, func(sample LatencySample) {
+		select {
+		case samples <- sample:
+		default:
+		}
+	})
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for target.KeepAlives.Load() < 2 {
+		select {
+		case <-ctx.Done():
+			t.Fatal("keepalive stopped with display disabled")
+		case <-tick.C:
+		}
+	}
+	select {
+	case sample := <-samples:
+		t.Fatalf("disabled display published %+v", sample)
+	default:
+	}
+	enabled.Store(true)
+	close(changed)
+	select {
+	case sample := <-samples:
+		if sample.State != LatencyMeasured {
+			t.Fatalf("unexpected latency reply: %+v", sample)
+		}
+	case <-ctx.Done():
+		t.Fatal("latency did not resume")
+	}
+}
 
 func TestTerminalLatencyMeasuresEachHopAndKeepsForwardingOnJumpTimeout(t *testing.T) {
 	targetServer := sshtest.Start(t, "target", nil)

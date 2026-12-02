@@ -68,6 +68,8 @@ func main() {
 		win.OnBlur(win.Invalidate)
 		win.OnShow(win.Invalidate)
 		win.OnHide(win.Invalidate)
+		win.OnShow(func() { state.SetMonitoringWindowHidden(false) })
+		win.OnHide(func() { state.SetMonitoringWindowHidden(true) })
 		state.ObservePrivateKeyView()
 		if runtime.GOOS == "linux" || runtime.GOOS == "windows" {
 			if err := win.SetIcon(public.AppIconPNG); err != nil {

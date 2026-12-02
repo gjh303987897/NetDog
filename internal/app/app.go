@@ -74,6 +74,7 @@ type App struct {
 	Settings             domain.Settings
 	settingsShortcuts    bool
 	settingsOutput       bool
+	settingsTelemetry    bool
 	shortcutEdit         shortcutEditor
 	shortcutError        i18n.Message
 	shortcutErrorAction  domain.ShortcutAction
@@ -169,18 +170,20 @@ type App struct {
 	transfers     []domain.Transfer
 	transferQueue transferQueue
 
-	syncMu        sync.Mutex
-	syncStatus    i18n.Message
-	syncError     string
-	syncing       bool
-	syncStop      chan struct{}
-	updateMu      sync.Mutex
-	updateStatus  i18n.Message
-	pendingUpdate *mygo.Update
-	monitorOpen   bool
-	monitorData   map[string]monitorState
-	monitorRuns   map[string]*monitorRun
-	bridge        *bridge
+	syncMu              sync.Mutex
+	syncStatus          i18n.Message
+	syncError           string
+	syncing             bool
+	syncStop            chan struct{}
+	updateMu            sync.Mutex
+	updateStatus        i18n.Message
+	pendingUpdate       *mygo.Update
+	monitorOpen         bool
+	monitorData         map[string]monitorState
+	monitorRuns         map[string]*monitorRun
+	monitorSuspended    bool
+	monitorWindowHidden bool
+	bridge              *bridge
 
 	terminalExtensions      map[string]*terminalExtension
 	terminalHighlights      map[string]*terminalHighlight
