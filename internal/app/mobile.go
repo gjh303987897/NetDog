@@ -324,7 +324,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 			return
 		}
 		ui.Row(c).Gap(8).Padding(6, 12).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, sessionTabIcon(session)).FontSize(16).Shrink(0)
+			ui.Icon(c, a.sessionTabIcon(session)).FontSize(16).Shrink(0)
 			ui.Box(c).Size(8, 8).Shrink(0).Radius(4).Background(sessionTabStatusColor(c.Theme(), session))
 			title := session.TabTitle()
 			ui.PopoverMenuButton(c.Key("session-picker"), title, func(m *ui.Menu) {

@@ -127,6 +127,7 @@ func (a *App) databaseConnectionsView(c *ui.Context, colors theme.Palette, mobil
 func (a *App) databaseConnectionCard(c *ui.Context, colors theme.Palette, config domain.DatabaseConnection, manage bool) {
 	workspace := &a.database
 	conn := savedDatabaseConnection(&config)
+	icon, tint := databaseBrandIcon(config.Engine)
 	supported := config.Engine.Supported()
 	var actions func(*ui.Menu)
 	if manage {
@@ -146,8 +147,8 @@ func (a *App) databaseConnectionCard(c *ui.Context, colors theme.Palette, config
 		}
 	}
 	connectionCardSlot(c).Children(func() {
-		content := connectionCardContent{name: conn.name, protocol: conn.protocol, address: conn.detail, showProtocol: manage,
-			badge: func() { connectionIconBadge(c, iconDatabase, connectionDatabaseTint) }}
+		content := connectionCardContent{name: conn.name, protocol: conn.protocol, address: conn.detail, showProtocol: true,
+			badge: func() { connectionIconBadge(c, icon, tint) }}
 		if !supported {
 			content.status = a.T("This database engine is no longer supported.")
 		}

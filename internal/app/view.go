@@ -1277,7 +1277,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 						ui.Box(c).Size(18, 18).Shrink(0).Radius(4).Center().
 							Background(c.Theme().Selection).Children(func() {
-							ui.Icon(c, sessionTabIcon(session)).FontSize(14).TextColor(c.Theme().Text)
+							ui.Icon(c, a.sessionTabIcon(session)).FontSize(14).TextColor(c.Theme().Text)
 						})
 						ui.Text(c, title).SingleLine().MaxWidth(180)
 						ui.Box(c).Size(8, 8).Shrink(0).Radius(4).Background(sessionTabStatusColor(c.Theme(), session))
@@ -1333,9 +1333,13 @@ func (a *App) sessionTabs(c *ui.Context) {
 	})
 }
 
-func sessionTabIcon(session domain.Session) *ui.SVG {
+func (a *App) sessionTabIcon(session domain.Session) *ui.SVG {
 	switch {
 	case session.Kind == domain.SessionDatabase:
+		if db := a.database.sessions[session.ID]; db != nil {
+			icon, _ := databaseBrandIcon(db.config.Engine)
+			return icon
+		}
 		return iconDatabase
 	case session.Desktop != "":
 		return iconDesktop
