@@ -53,13 +53,39 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 			button.MinHeight(68).Padding(10, 12).Radius(11)
 		}
 		surface, border := colors.PanelRaised, t.Border
+		pressed := button.Pressed()
+		hovered := !pressed && button.Hovered()
 		switch {
-		case button.Pressed():
+		case pressed:
 			surface = t.SurfacePressed
-		case button.Hovered():
+		case hovered:
 			surface = t.SurfaceHover
+			if content.compact && !c.Preferences().HighContrast {
+				surface = colors.PanelRaised.Mix(surface, 0.55)
+			}
 		case selected:
 			surface = surface.Mix(t.Accent, 0.06)
+		}
+		if content.compact {
+			switch {
+			case c.Preferences().HighContrast:
+				border = t.TextMuted
+			case !pressed:
+				shadow := t.Text.Alpha(0.14)
+				rim := ui.RGBA(255, 255, 255, 0.68)
+				border = border.Mix(surface, 0.28)
+				if t.Dark {
+					shadow = ui.RGBA(0, 0, 0, 0.42)
+					rim = ui.RGBA(255, 255, 255, 0.07)
+					border = t.Border.Mix(t.Text, 0.08)
+				}
+				offset := float32(4)
+				if hovered {
+					offset = 5
+					shadow = shadow.Alpha(1.22)
+				}
+				button.Shadow(0, offset, 12, -2, shadow).InsetShadow(0, 1, 0, 0, rim)
+			}
 		}
 		if selected {
 			border = border.Mix(t.Accent, 0.48)

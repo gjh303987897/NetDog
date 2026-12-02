@@ -803,27 +803,25 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 			})
 		})
 
-	ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).
-		Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-		if a.Section == SectionServices && !hostsOnly {
-			a.serviceSearch(c)
-		} else {
+	if a.Section != SectionServices {
+		ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).
+			Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
 			ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).Grow(1).OnChange(func() {
 				a.Selected = ""
 			})
-		}
-		if inTerminal && !hostsOnly {
-			label := a.T("Show saved hosts only")
-			if ui.ButtonBase(c.Key("show-saved-hosts")).Label(label).Tooltip(label).Size(30, 30).Radius(6).
-				KeepFocus().Expanded(false).Children(func() {
-				ui.Icon(c, iconHosts).FontSize(15)
-			}).Clicked() {
-				a.terminalFullNavigation = false
-				c.Invalidate()
+			if inTerminal && !hostsOnly {
+				label := a.T("Show saved hosts only")
+				if ui.ButtonBase(c.Key("show-saved-hosts")).Label(label).Tooltip(label).Size(30, 30).Radius(6).
+					KeepFocus().Expanded(false).Children(func() {
+					ui.Icon(c, iconHosts).FontSize(15)
+				}).Clicked() {
+					a.terminalFullNavigation = false
+					c.Invalidate()
+				}
 			}
-		}
-	})
+		})
+	}
 
 	body := ui.Box(c.Key("sidebar-body")).Grow(1).MinHeight(0).FillWidth().Clip()
 	target := float32(0)

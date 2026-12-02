@@ -10,35 +10,51 @@ import (
 )
 
 func (a *App) servicesPage(c *ui.Context, colors theme.Palette) {
-	ui.Column(c.Key("services-page")).Fill().MinWidth(0).MinHeight(0).Background(colors.Panel).Children(func() {
-		ui.Row(c).FillWidth().Padding(12, 18, 4, 18).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.T("All services")).FontSize(18).Bold().TextColor(c.Theme().Accent).Grow(1).MinWidth(0)
-			if a.mobile == nil {
-				if ui.Button(c, a.T("New Local Terminal")).Clicked() {
-					a.OpenLocalTerminal()
-				}
-			} else {
-				if ui.Button(c, a.T("Persistent sessions")).Height(44).Clicked() {
-					a.Section = SectionPersistentSSH
-				}
-			}
-		})
-		if a.mobile != nil {
-			ui.Row(c).FillWidth().Padding(4, 18).Children(func() {
-				a.serviceSearch(c)
-			})
+	theme := c.Theme()
+	canvas, divider := colors.Panel, theme.Border
+	if !c.Preferences().HighContrast {
+		if !theme.Dark {
+			canvas = canvas.Mix(theme.SurfacePressed, 0.28)
 		}
+		divider = divider.Mix(canvas, 0.42)
+	}
+	ui.Column(c.Key("services-page")).Fill().MinWidth(0).MinHeight(0).Background(canvas).Children(func() {
+		a.servicesToolbar(c.Key("toolbar"))
+		ui.Divider(c).Background(divider)
 		ui.Scroll(c.Key("service-list")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(14, 18, 20, 18).Gap(12).Children(func() {
+				ui.Text(c, a.T("All services")).FontSize(18).Bold().TextColor(theme.Accent)
 				a.savedConnectionGroups(c, colors)
 			})
 		})
 	})
 }
 
-func (a *App) serviceSearch(c *ui.Context) {
-	label := a.T("Search services")
-	ui.TextInput(c.Key("search-services"), &a.serviceQuery).Label(label).Placeholder(label).Grow(1).MinWidth(0)
+func (a *App) servicesToolbar(c *ui.Context) {
+	theme := c.Theme()
+	height := float32(38)
+	if a.mobile != nil {
+		height = 44
+	}
+	ui.Row(c).FillWidth().Shrink(0).Wrap().Padding(8, 18).Gap(8).Justify(ui.SpaceBetween).AlignItems(ui.Center).
+		Children(func() {
+			action, icon := a.T("New Local Terminal"), iconPlus
+			if a.mobile != nil {
+				action, icon = a.T("Persistent sessions"), iconTerminal
+			}
+			if serviceButton(c.Key("open"), icon, action, action, height).Clicked() {
+				if a.mobile != nil {
+					a.Section = SectionPersistentSSH
+				} else {
+					a.OpenLocalTerminal()
+				}
+				c.Invalidate()
+			}
+			label := a.T("Search services")
+			ui.SearchField(c.Key("search-services"), &a.serviceQuery).Label(label).Placeholder(label).
+				MinHeight(height).Basis(188).Grow(1).MinWidth(0).MaxWidth(296).Padding(6, 12).Gap(8).
+				Radius(9).Background(theme.SurfacePressed.Mix(theme.Surface, 0.30))
+		})
 }
 
 func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
@@ -169,29 +185,35 @@ func (a *App) serviceGroup(c *ui.Context, section Section, title, action string,
 }
 
 func (a *App) manageServiceButton(c *ui.Context, section Section, action string) {
-	t := c.Theme()
-	height := float32(28)
+	height := float32(27)
 	if a.mobile != nil {
 		height = 44
 	}
-	button := ui.ButtonBase(c).Label(a.T(action)).Height(height).Shrink(0).Padding(0, 8).Radius(6)
-	color := t.Accent
-	if c.Preferences().HighContrast {
-		color = t.Text
-	}
-	switch {
-	case button.Pressed():
-		button.Background(t.SurfacePressed)
-	case button.Hovered():
-		button.Background(t.SurfaceHover)
-	}
-	if button.Children(func() {
-		ui.Text(c, a.T("Manage")).FontSize(13).FontWeight(600).TextColor(color).SingleLine().Role(ui.RoleNone)
-	}).Clicked() {
+	if serviceButton(c, iconSettings, a.T("Manage"), a.T(action), height).Clicked() {
 		a.Section = section
 		_ = a.persist()
 		c.Invalidate()
 	}
+}
+
+func serviceButton(c *ui.Context, icon *ui.SVG, text, label string, height float32) ui.Element {
+	theme := c.Theme()
+	button := ui.ButtonBase(c).Label(label).MinHeight(height).MaxWidthPercent(100).
+		Padding(4, 10).Gap(7).Radius(9).FocusRingOffset(-2)
+	if c.Preferences().HighContrast {
+		button.Border(1, theme.Border)
+	}
+	fill := theme.Surface.Mix(theme.SurfacePressed, 0.40)
+	switch {
+	case button.Pressed():
+		fill = theme.SurfacePressed
+	case button.Hovered():
+		fill = theme.SurfaceHover.Mix(theme.SurfacePressed, 0.35)
+	}
+	return button.Background(fill).Children(func() {
+		ui.Icon(c, icon).Size(15, 15).Shrink(0).Role(ui.RoleNone)
+		ui.Text(c, text).FontSize(13).FontWeight(600).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleNone)
+	})
 }
 
 func (a *App) serviceEmptyState(c *ui.Context, label string) {
