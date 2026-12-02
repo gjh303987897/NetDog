@@ -67,7 +67,8 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 	ui.Column(section).FillWidth().MinWidth(0).Padding(8).Gap(6).
 		Radius(9).Border(1, c.Theme().Border).Children(func() {
 		ui.Text(section, a.T("Recent connections")).Padding(2, 4).FontSize(14).FontWeight(600)
-		shown, hasRecent := false, false
+		var visible []savedConnection
+		hasRecent := false
 		for _, ref := range a.recent.history {
 			conn, found := references[ref]
 			if !found {
@@ -75,13 +76,15 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 			}
 			hasRecent = true
 			if a.matchesConnection(conn, query) {
-				shown = true
-				a.overviewConnectionRow(section, colors, conn)
+				visible = append(visible, conn)
 			}
 		}
+		connectionCards(section, visible, func(c *ui.Context, conn savedConnection) {
+			a.overviewConnectionCard(c, colors, conn)
+		})
 		if a.recent.loadError != nil {
 			ui.Text(section, a.T("Could not load recent connections.")).TextColor(c.Theme().Danger).Padding(2, 4)
-		} else if !shown {
+		} else if len(visible) == 0 {
 			label := "No recent connections."
 			if query != "" && hasRecent {
 				label = "No matching connections."

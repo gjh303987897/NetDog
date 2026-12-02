@@ -170,7 +170,7 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 	case SectionDatabase:
 		a.databaseView(c, colors, false)
 	case SectionProxmox:
-		a.proxmoxView(c, false)
+		a.proxmoxView(c, colors, false)
 	case SectionPersistentSSH:
 		a.persistentSSHView(c, false)
 	case SectionSettings:
@@ -408,7 +408,13 @@ func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 			func() { a.sshConfigImportButton(c, false) })
 		ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).
 			FillWidth().Padding(12).Children(func() {
-			ui.Column(c).FillWidth().Gap(5).Children(func() { a.savedHostRows(c, colors, a.visibleHosts(false)) })
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
+				hosts := a.visibleHosts(false)
+				if len(hosts) == 0 {
+					a.emptySavedHosts(c)
+				}
+				a.groupedHostCards(c, colors, hosts)
+			})
 		})
 	})
 }
@@ -450,7 +456,7 @@ func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
 				if len(hosts) == 0 {
 					ui.Text(c, a.T("No VNC connections found")).Padding(8).TextColor(c.Theme().TextMuted)
 				}
-				a.groupedHostRows(c, colors, hosts)
+				a.groupedHostCards(c, colors, hosts)
 			})
 		})
 	})
@@ -922,15 +928,7 @@ func (a *App) savedHostRows(c *ui.Context, colors theme.Palette, hosts []domain.
 func (a *App) groupedHostRows(c *ui.Context, colors theme.Palette, hosts []domain.Host) {
 	drawGroupedConnections(a, c, hosts, strings.TrimSpace(a.Query) != "", func(host domain.Host) string {
 		return a.connectionGroups.Name(hostConnectionRef(host), host.Group)
-	}, func(c *ui.Context, host domain.Host) { a.savedHostConnectionRow(c, colors, host) })
-}
-
-func (a *App) savedHostConnectionRow(c *ui.Context, colors theme.Palette, host domain.Host) {
-	if a.mobile != nil {
-		a.mobileHostRow(c, host)
-	} else {
-		a.hostRow(c, colors, host)
-	}
+	}, connectionRows[domain.Host], func(c *ui.Context, host domain.Host) { a.hostRow(c, colors, host) })
 }
 
 func (a *App) emptySavedHosts(c *ui.Context) {
@@ -984,40 +982,46 @@ func (a *App) hostRow(c *ui.Context, colors theme.Palette, host domain.Host) {
 			})
 		})
 	})
-	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item(a.T("Open")).Chosen() {
-			a.OpenHost(host)
-		}
-		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Open persistent SSH session")).Chosen() {
+	row.ContextMenu(func(m *ui.Menu) { a.hostConnectionActions(m, host) })
+	if row.Clicked() {
+		a.Selected = host.ID
+		a.OpenHost(host)
+	}
+}
+
+func (a *App) hostConnectionActions(m *ui.Menu, host domain.Host) {
+	if a.mobile == nil && m.Item(a.T("Open")).Chosen() {
+		a.OpenHost(host)
+	}
+	if host.Protocol == domain.ProtocolSSH {
+		if m.Item(a.T("Open persistent SSH session")).Chosen() {
 			a.Selected = host.ID
 			a.openHost(host, true)
 		}
-		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Run persistent task")).Chosen() {
+		if m.Item(a.T("Run persistent task")).Chosen() {
 			a.beginPersistentTask(host)
 		}
-		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Find persistent sessions")).Chosen() {
+		if m.Item(a.T("Find persistent sessions")).Chosen() {
 			a.findRemotePersistentSSH(host)
 		}
-		if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
-			a.openProxmoxHost(host)
-		}
-		if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Redetect host system")).Chosen() {
-			a.redetectHostOS(host)
-		}
-		if m.Item(a.T("Edit")).Chosen() {
-			a.EditHost(host.ID)
-		}
-		if m.Item(a.T("Change group…")).Chosen() {
-			a.openConnectionGroupDialog(savedHostSection(host), hostConnectionRef(host))
-		}
+	}
+	if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
+		a.openProxmoxHost(host)
+	}
+	if host.Protocol == domain.ProtocolSSH && m.Item(a.T("Redetect host system")).Chosen() {
+		a.redetectHostOS(host)
+	}
+	if m.Item(a.T("Edit")).Chosen() {
+		a.EditHost(host.ID)
+	}
+	if m.Item(a.T("Change group…")).Chosen() {
+		a.openConnectionGroupDialog(savedHostSection(host), hostConnectionRef(host))
+	}
+	if a.mobile == nil {
 		m.Separator()
 		if m.Item(a.T("Delete")).Chosen() {
 			a.DeleteHost(host.ID)
 		}
-	})
-	if row.Clicked() {
-		a.Selected = host.ID
-		a.OpenHost(host)
 	}
 }
 

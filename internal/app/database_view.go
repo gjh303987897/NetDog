@@ -138,52 +138,42 @@ func (a *App) databaseConnectionsView(c *ui.Context, colors theme.Palette, mobil
 			}
 			drawGroupedConnections(a, c, connections, query != "", func(conn domain.DatabaseConnection) string {
 				return a.connectionGroups.Name(databaseConnectionRef(conn.ID), "")
-			}, func(c *ui.Context, config domain.DatabaseConnection) {
-				a.databaseConnectionRow(c.Key(config.ID), colors, config, mobile)
+			}, connectionCards[domain.DatabaseConnection], func(c *ui.Context, config domain.DatabaseConnection) {
+				a.databaseConnectionCard(c.Key(config.ID), colors, config, true)
 			})
 		})
 	})
 }
 
-func (a *App) databaseConnectionRow(c *ui.Context, colors theme.Palette, config domain.DatabaseConnection, mobile bool) {
+func (a *App) databaseConnectionCard(c *ui.Context, colors theme.Palette, config domain.DatabaseConnection, manage bool) {
 	workspace := &a.database
 	conn := savedDatabaseConnection(&config)
 	supported := config.Engine.Supported()
-	actions := func(m *ui.Menu) {
-		if supported && !workspace.picking && m.Item(a.T("Edit")).Chosen() {
-			workspace.draft = &config
-			workspace.notice = i18n.Message{}
-		}
-		if m.Item(a.T("Change group…")).Chosen() {
-			a.openConnectionGroupDialog(SectionDatabase, conn.Ref)
-		}
-		m.Separator()
-		if m.Item(a.T("Delete")).Chosen() {
-			workspace.deleteID = config.ID
-			workspace.notice = i18n.Message{}
+	var actions func(*ui.Menu)
+	if manage {
+		actions = func(m *ui.Menu) {
+			if supported && !workspace.picking && m.Item(a.T("Edit")).Chosen() {
+				workspace.draft = &config
+				workspace.notice = i18n.Message{}
+			}
+			if m.Item(a.T("Change group…")).Chosen() {
+				a.openConnectionGroupDialog(SectionDatabase, conn.Ref)
+			}
+			m.Separator()
+			if m.Item(a.T("Delete")).Chosen() {
+				workspace.deleteID = config.ID
+				workspace.notice = i18n.Message{}
+			}
 		}
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-			row := savedConnectionButton(c.Key("connect"), colors, iconDatabase, conn.name, conn.protocol+" · "+conn.detail,
-				supported && !workspace.picking).Grow(1).MinWidth(0)
-			if !mobile && supported && !workspace.picking {
-				row.ContextMenu(actions)
-			}
-			if row.Clicked() {
-				a.connectDatabase(config, "")
-				c.Invalidate()
-			}
-			size := float32(32)
-			if mobile {
-				size = 44
-			}
-			ui.PopoverMenuButton(c.Key("actions"), "…", actions).Label(a.T("Actions for database %s", conn.name)).
-				Size(size, size).Shrink(0)
-		})
+	connectionCardSlot(c).Children(func() {
+		content := connectionCardContent{name: conn.name, protocol: conn.protocol, address: conn.detail,
+			badge: func() { connectionIconBadge(c, iconDatabase) }}
 		if !supported {
-			ui.Text(c, a.T("This database engine is no longer supported.")).PaddingX(8).TextColor(c.Theme().TextMuted).FontSize(12)
+			content.status = a.T("This database engine is no longer supported.")
 		}
+		a.connectionCard(c, colors, content, supported && (!manage || !workspace.picking), false, a.T("Actions for database %s", conn.name), actions,
+			func() { a.connectDatabase(config, "") })
 	})
 }
 

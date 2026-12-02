@@ -12,10 +12,11 @@ import (
 
 	"netdog/internal/domain"
 	"netdog/internal/i18n"
+	"netdog/internal/theme"
 	"netdog/internal/transport/proxmox"
 )
 
-func (a *App) proxmoxView(c *ui.Context, mobile bool) {
+func (a *App) proxmoxView(c *ui.Context, colors theme.Palette, mobile bool) {
 	a.loadProxmoxConnections()
 	workspace := &a.proxmox
 	ui.Column(c.Key("proxmox-workspace")).Fill().MinHeight(0).MinWidth(0).Children(func() {
@@ -33,7 +34,7 @@ func (a *App) proxmoxView(c *ui.Context, mobile bool) {
 		if workspace.draft != nil {
 			a.proxmoxEditor(c, workspace.draft)
 		} else {
-			a.proxmoxConnectionsView(c)
+			a.proxmoxConnectionsView(c, colors)
 		}
 	})
 }
@@ -79,7 +80,7 @@ func (a *App) proxmoxTab(c *ui.Context, session *proxmoxSession) {
 	})
 }
 
-func (a *App) proxmoxConnectionsView(c *ui.Context) {
+func (a *App) proxmoxConnectionsView(c *ui.Context, colors theme.Palette) {
 	workspace := &a.proxmox
 	if workspace.loadError != nil {
 		ui.Text(c, a.T("Could not load saved Proxmox connections.")).TextColor(c.Theme().Danger).Padding(12)
@@ -110,40 +111,47 @@ func (a *App) proxmoxConnectionsView(c *ui.Context) {
 			}
 			drawGroupedConnections(a, c, connections, query != "", func(conn domain.ProxmoxConnection) string {
 				return a.connectionGroups.Name(proxmoxConnectionRef(conn.ID), "")
-			}, func(c *ui.Context, connection domain.ProxmoxConnection) {
-				ui.Column(c.Key(connection.ID)).FillWidth().Padding(12).Gap(6).
-					Background(c.Theme().Surface).Radius(8).Children(func() {
-					ui.Text(c, connection.Name).Bold().SingleLine()
-					ui.Text(c, connection.Endpoint).SingleLine().TextColor(c.Theme().TextMuted)
-					ui.Row(c).Wrap().FillWidth().Gap(6).Children(func() {
-						if workspace.deleteID == connection.ID {
-							if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
-								workspace.deleteID = ""
-							}
-							if ui.Button(c, a.T("Confirm deletion")).Height(44).Clicked() {
-								updated := slices.DeleteFunc(slices.Clone(workspace.connections), func(saved domain.ProxmoxConnection) bool {
-									return saved.ID == connection.ID
-								})
-								if a.saveProxmoxConnections(updated) {
-									workspace.deleteID = ""
-								}
-							}
-							return
-						}
-						if ui.PrimaryButton(c, a.T("Connect")).Height(44).Clicked() {
-							a.connectProxmox(connection)
-							c.Invalidate()
-						}
-						if ui.Button(c, a.T("Edit")).Height(44).Clicked() {
-							workspace.draft, workspace.notice, workspace.deleteID = &connection, i18n.Message{}, ""
-						}
-						a.connectionGroupButton(c, SectionProxmox, proxmoxConnectionRef(connection.ID))
-						if ui.Button(c, a.T("Delete")).Height(44).Clicked() {
-							workspace.deleteID = connection.ID
-						}
-					})
-				})
+			}, connectionCards[domain.ProxmoxConnection], func(c *ui.Context, connection domain.ProxmoxConnection) {
+				a.proxmoxConnectionCard(c.Key(connection.ID), colors, connection)
 			})
+		})
+	})
+}
+
+func (a *App) proxmoxConnectionCard(c *ui.Context, colors theme.Palette, connection domain.ProxmoxConnection) {
+	workspace := &a.proxmox
+	connectionCardSlot(c).Gap(4).Children(func() {
+		confirming := workspace.deleteID == connection.ID
+		content := connectionCardContent{name: connection.Name, protocol: "Proxmox VE", address: connection.Endpoint,
+			badge: func() { connectionIconBadge(c, iconHosts) }}
+		a.connectionCard(c, colors, content,
+			!confirming, false, a.T("Connection options for %s", connection.Name), func(m *ui.Menu) {
+				if m.Item(a.T("Edit")).Chosen() {
+					workspace.draft, workspace.notice, workspace.deleteID = &connection, i18n.Message{}, ""
+				}
+				if m.Item(a.T("Change group…")).Chosen() {
+					a.openConnectionGroupDialog(SectionProxmox, proxmoxConnectionRef(connection.ID))
+				}
+				m.Separator()
+				if m.Item(a.T("Delete")).Chosen() {
+					workspace.deleteID = connection.ID
+				}
+			}, func() { a.connectProxmox(connection) })
+		if !confirming {
+			return
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+			if ui.Button(c, a.T("Cancel")).Height(44).Clicked() {
+				workspace.deleteID = ""
+			}
+			if ui.Button(c, a.T("Confirm deletion")).Height(44).Clicked() {
+				updated := slices.DeleteFunc(slices.Clone(workspace.connections), func(saved domain.ProxmoxConnection) bool {
+					return saved.ID == connection.ID
+				})
+				if a.saveProxmoxConnections(updated) {
+					workspace.deleteID = ""
+				}
+			}
 		})
 	})
 }

@@ -58,8 +58,8 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 			ungrouped[conn.section] = append(ungrouped[conn.section], conn)
 		}
 	}
-	drawGroupedConnections(a, c.Key("custom-groups"), grouped, query != "", a.connectionGroupName, func(c *ui.Context, conn savedConnection) {
-		a.overviewConnectionRow(c, colors, conn)
+	drawGroupedConnections(a, c.Key("custom-groups"), grouped, query != "", a.connectionGroupName, connectionCards[savedConnection], func(c *ui.Context, conn savedConnection) {
+		a.overviewConnectionCard(c, colors, conn)
 	})
 	for _, service := range []struct {
 		section                      Section
@@ -85,33 +85,26 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 				}
 				ui.Text(c, a.T(label)).Padding(2, 4, 6, 4).TextColor(c.Theme().TextMuted)
 			}
-			for _, conn := range connections {
-				a.overviewConnectionRow(c, colors, conn)
-			}
+			connectionCards(c, connections, func(c *ui.Context, conn savedConnection) {
+				a.overviewConnectionCard(c, colors, conn)
+			})
 		})
 	}
 }
 
-func (a *App) overviewConnectionRow(c *ui.Context, colors theme.Palette, conn savedConnection) {
+func (a *App) overviewConnectionCard(c *ui.Context, colors theme.Palette, conn savedConnection) {
 	c = c.Key(conn.Ref.Key())
 	switch {
 	case conn.host != nil:
-		a.savedHostConnectionRow(c, colors, *conn.host)
+		a.hostConnectionCard(c, colors, *conn.host)
 	case conn.proxmox != nil:
-		if savedConnectionButton(c, colors, iconHosts, conn.name, conn.detail, true).Clicked() {
-			a.connectProxmox(*conn.proxmox)
-			c.Invalidate()
-		}
+		connectionCardSlot(c).Children(func() {
+			content := connectionCardContent{name: conn.name, protocol: conn.protocol, address: conn.detail,
+				badge: func() { connectionIconBadge(c, iconHosts) }}
+			a.connectionCard(c, colors, content, true, false, "", nil, func() { a.connectProxmox(*conn.proxmox) })
+		})
 	case conn.database != nil:
-		supported := conn.database.Engine.Supported()
-		detail := conn.detail
-		if !supported {
-			detail = a.T("This database engine is no longer supported.")
-		}
-		if savedConnectionButton(c, colors, iconDatabase, conn.name, conn.protocol+" · "+detail, supported).Clicked() {
-			a.connectDatabase(*conn.database, "")
-			c.Invalidate()
-		}
+		a.databaseConnectionCard(c, colors, *conn.database, false)
 	}
 }
 
@@ -131,28 +124,5 @@ func (a *App) serviceGroup(c *ui.Context, section Section, title, action string,
 			}
 		})
 		content()
-	})
-}
-
-func savedConnectionButton(c *ui.Context, colors theme.Palette, icon *ui.SVG, name, detail string, enabled bool) ui.Element {
-	t := c.Theme()
-	row := ui.ButtonBase(c).Label(name).Description(detail).Tooltip(detail).Disabled(!enabled).
-		FillWidth().MinHeight(48).Padding(7, 8).Justify(ui.Start).Radius(9).FocusRingOffset(-2)
-	surface := colors.PanelRaised
-	if row.Pressed() {
-		surface = t.SurfacePressed
-	} else if row.Hovered() {
-		surface = t.SurfaceHover
-	}
-	return row.Background(surface).Border(1, t.Border).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(9).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(30, 30).Shrink(0).Radius(7).Center().Background(t.Accent.Alpha(0.12)).Children(func() {
-				ui.Icon(c, icon).FontSize(16).TextColor(t.Accent).Role(ui.RoleNone)
-			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, name).FontSize(13).FontWeight(600).SingleLine()
-				ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted).SingleLine()
-			})
-		})
 	})
 }

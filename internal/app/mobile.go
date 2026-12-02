@@ -146,7 +146,7 @@ func (a *App) mobileView(c *ui.Context) {
 		case a.Section == SectionDatabase:
 			showPage(SectionDatabase, func() { a.databaseView(c, colors, true) })
 		case a.Section == SectionProxmox:
-			showPage(SectionProxmox, func() { a.proxmoxView(c, true) })
+			showPage(SectionProxmox, func() { a.proxmoxView(c, colors, true) })
 		case a.Section == SectionPersistentSSH:
 			showPage(SectionPersistentSSH, func() { a.persistentSSHView(c, true) })
 		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
@@ -280,7 +280,13 @@ func (a *App) mobileHostsView(c *ui.Context, wide bool, colors theme.Palette, ba
 				if len(hosts) == 0 {
 					ui.Text(c, a.T("No hosts found")).TextColor(c.Theme().TextMuted)
 				}
-				a.groupedHostRows(c, colors, hosts)
+				if wide {
+					drawGroupedConnections(a, c, hosts, strings.TrimSpace(a.Query) != "", func(host domain.Host) string {
+						return a.connectionGroups.Name(hostConnectionRef(host), host.Group)
+					}, connectionRows[domain.Host], a.mobileHostRow)
+				} else {
+					a.groupedHostCards(c, colors, hosts)
+				}
 			})
 		})
 	})
@@ -309,29 +315,7 @@ func (a *App) mobileHostRow(c *ui.Context, host domain.Host) {
 			a.openHost(host, false)
 		}
 		ui.PopoverMenuButton(c, "…", func(m *ui.Menu) {
-			if host.Protocol == domain.ProtocolSSH {
-				if m.Item(a.T("Open persistent SSH session")).Chosen() {
-					a.openHost(host, true)
-				}
-				if m.Item(a.T("Run persistent task")).Chosen() {
-					a.beginPersistentTask(host)
-				}
-				if m.Item(a.T("Find persistent sessions")).Chosen() {
-					a.findRemotePersistentSSH(host)
-				}
-				if isProxmoxHost(host) && m.Item(a.T("Open Proxmox panel")).Chosen() {
-					a.openProxmoxHost(host)
-				}
-				if m.Item(a.T("Redetect host system")).Chosen() {
-					a.redetectHostOS(host)
-				}
-			}
-			if m.Item(a.T("Edit")).Chosen() {
-				a.EditHost(host.ID)
-			}
-			if m.Item(a.T("Change group…")).Chosen() {
-				a.openConnectionGroupDialog(savedHostSection(host), hostConnectionRef(host))
-			}
+			a.hostConnectionActions(m, host)
 		}).Label(a.T("Connection options for %s", host.Label)).Height(52).Shrink(0)
 	})
 }

@@ -87,7 +87,7 @@ func TestProxmoxWorkspace(t *testing.T) {
 				}
 			}
 			click("Manage Proxmox VE")
-			click("Connect")
+			click(config.Name)
 			var session *proxmoxSession
 			waitSSHState(t, a, func() bool {
 				session = a.proxmox.sessions[a.Active]

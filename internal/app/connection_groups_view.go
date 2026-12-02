@@ -40,7 +40,7 @@ func bucketConnections[T any](values []T, nameOf func(T) string) []connectionGro
 	return groups
 }
 
-func drawGroupedConnections[T any](a *App, c *ui.Context, values []T, searching bool, nameOf func(T) string, draw func(*ui.Context, T)) {
+func drawGroupedConnections[T any](a *App, c *ui.Context, values []T, searching bool, nameOf func(T) string, layout func(*ui.Context, []T, func(*ui.Context, T)), draw func(*ui.Context, T)) {
 	if !a.groupNotice.Empty() {
 		ui.Text(c, a.groupNotice.Text(a.Locale())).FontSize(12).TextColor(c.Theme().Danger)
 	}
@@ -55,10 +55,14 @@ func drawGroupedConnections[T any](a *App, c *ui.Context, values []T, searching 
 			} else if len(groups) > 1 {
 				ui.Text(groupContext, a.T("Ungrouped")).FontSize(14).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(4, 2)
 			}
-			for _, value := range group.items {
-				draw(groupContext, value)
-			}
+			layout(groupContext, group.items, draw)
 		})
+	}
+}
+
+func connectionRows[T any](c *ui.Context, items []T, draw func(*ui.Context, T)) {
+	for _, item := range items {
+		draw(c, item)
 	}
 }
 

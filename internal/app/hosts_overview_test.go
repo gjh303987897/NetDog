@@ -121,8 +121,12 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 			recentDB, dbFound := restarted.Find(db.Name)
 			recentPVE, pveFound := restarted.Find(proxmox.Name)
 			saved, savedFound := restarted.Find("Saved VNC connections")
-			if !titleFound || !dbFound || !pveFound || !savedFound || !(title.Y < recentDB.Y && recentDB.Y < recentPVE.Y && recentPVE.Y < saved.Y) {
-				t.Fatal("the first section did not show the most recent service first")
+			inOrder := recentDB.Y == recentPVE.Y && recentDB.X+recentDB.W < recentPVE.X
+			if layout.platform == "android" {
+				inOrder = recentDB.Y+recentDB.H < recentPVE.Y && recentDB.X == recentPVE.X
+			}
+			if !titleFound || !dbFound || !pveFound || !savedFound || !inOrder || title.Y >= recentDB.Y || recentPVE.Y >= saved.Y {
+				t.Fatalf("recent cards did not fit the layout in order: first=%+v and second=%+v", recentDB, recentPVE)
 			}
 			if err := restarted.Click(proxmox.Name); err != nil {
 				t.Fatal(err)

@@ -72,7 +72,7 @@ func TestDatabaseRetiredConnectionCanBeRemovedWithoutDeletingItsFile(t *testing.
 	a.Settings.Language = domain.LanguageChinese
 	a.ApplyLanguage()
 	tt := ui.NewTester(func(c *ui.Context) { a.databaseView(c, theme.Colors(false), true) }, 380, 740)
-	if !tt.HasText("DuckDB · "+file) || !tt.HasText("此数据库引擎已停止支持。") {
+	if !tt.HasText("DuckDB") || !tt.HasText(file) || !tt.HasText("此数据库引擎已停止支持。") {
 		t.Fatal("the retired connection is missing its file path or support status")
 	}
 	if err := tt.Click(a.T("Actions for database %s", "Archive")); err != nil {
