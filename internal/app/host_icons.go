@@ -62,16 +62,20 @@ func hostIconBadge(c *ui.Context, preset hostIconPreset) {
 			ui.Icon(c, iconHosts).FontSize(16).TextColor(t.Accent).Role(ui.RoleNone)
 			return
 		}
-		ui.Box(c).Size(20, 20).Role(ui.RoleNone).Draw(func(p *ui.Painter, rect ui.Rect) {
-			scale := min(rect.W, rect.H) / 24
-			transform := ui.Scaling(scale, scale).Then(ui.Translation(rect.X, rect.Y))
-			p.Transform(transform, 0, 0, func() {
-				if preset.stroke == 0 {
-					p.FillPath(preset.path, t.Accent)
-				} else {
-					p.StrokePath(preset.path, preset.stroke, t.Accent)
-				}
-			})
+		hostIconGlyph(c, preset, 20, t.Accent)
+	})
+}
+
+func hostIconGlyph(c *ui.Context, preset hostIconPreset, size float32, color ui.Color) {
+	ui.Box(c).Size(size, size).Role(ui.RoleNone).Draw(func(p *ui.Painter, rect ui.Rect) {
+		scale := min(rect.W, rect.H) / 24
+		transform := ui.Scaling(scale, scale).Then(ui.Translation(rect.X, rect.Y))
+		p.Transform(transform, 0, 0, func() {
+			if preset.stroke == 0 {
+				p.FillPath(preset.path, color)
+			} else {
+				p.StrokePath(preset.path, preset.stroke, color)
+			}
 		})
 	})
 }

@@ -72,7 +72,10 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 	}
 	section := c.Key("recent-connections")
 	ui.Column(section).FillWidth().MinWidth(0).Gap(8).Children(func() {
-		ui.Text(section, a.T("Recent connections")).FontSize(15).FontWeight(600)
+		ui.Row(section).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(section, iconClock).FontSize(16).TextColor(c.Theme().TextMuted).Role(ui.RoleNone)
+			ui.Text(section, a.T("Recent connections")).FontSize(15).FontWeight(600).TextColor(c.Theme().TextMuted)
+		})
 		var visible []savedConnection
 		hasRecent := false
 		for _, ref := range a.recent.history {

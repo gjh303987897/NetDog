@@ -5,24 +5,28 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"netdog/internal/domain"
 	"netdog/internal/theme"
 )
 
 func (a *App) servicesPage(c *ui.Context, colors theme.Palette) {
 	ui.Column(c.Key("services-page")).Fill().MinWidth(0).MinHeight(0).Background(colors.Panel).Children(func() {
-		if a.mobile == nil {
-			a.pageHeader(c, "Services", "", "New Local Terminal", func() { a.OpenLocalTerminal() })
-		} else {
-			ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, a.T("Services")).FontSize(24).Bold().Grow(1).MinWidth(0)
+		ui.Row(c).FillWidth().Padding(12, 18, 4, 18).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, a.T("All services")).FontSize(18).Bold().TextColor(c.Theme().Accent).Grow(1).MinWidth(0)
+			if a.mobile == nil {
+				if ui.Button(c, a.T("New Local Terminal")).Clicked() {
+					a.OpenLocalTerminal()
+				}
+			} else {
 				if ui.Button(c, a.T("Persistent sessions")).Height(44).Clicked() {
 					a.Section = SectionPersistentSSH
 				}
-			})
-			ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Children(func() {
+			}
+		})
+		if a.mobile != nil {
+			ui.Row(c).FillWidth().Padding(4, 18).Children(func() {
 				a.serviceSearch(c)
 			})
-			ui.Divider(c)
 		}
 		ui.Scroll(c.Key("service-list")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Padding(14, 18, 20, 18).Gap(12).Children(func() {
@@ -91,18 +95,64 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 
 func (a *App) overviewConnectionCard(c *ui.Context, colors theme.Palette, conn savedConnection) {
 	c = c.Key(conn.Ref.Key())
+	content := connectionCardContent{name: conn.name, address: conn.detail, protocol: conn.protocol, compact: true}
+	icon, tint := iconHosts, c.Theme().Accent
+	var preset hostIconPreset
+	var actions func(*ui.Menu)
+	var actionLabel string
+	var open func()
+	enabled := true
 	switch {
 	case conn.host != nil:
-		a.hostConnectionCard(c, colors, *conn.host)
+		host := *conn.host
+		preset = savedHostIcon(host)
+		if preset.path != nil {
+			content.description = a.T(preset.label)
+		}
+		if host.Protocol.IsRemoteDesktop() {
+			icon, tint = iconDesktop, ui.Hex("#565091")
+		}
+		switch preset.os {
+		case domain.HostOSDebian, domain.HostOSRedHat:
+			tint = ui.Hex("#ae1d39")
+		case domain.HostOSUbuntu, domain.HostOSProxmox:
+			tint = ui.Hex("#a44a16")
+		}
+		actionLabel = a.T("Connection options for %s", host.Label)
+		actions = func(m *ui.Menu) { a.hostConnectionActions(m, host) }
+		open = func() {
+			a.Selected = host.ID
+			a.OpenHost(host)
+		}
 	case conn.proxmox != nil:
-		connectionCardSlot(c).Children(func() {
-			content := connectionCardContent{name: conn.name, protocol: conn.protocol, address: conn.detail,
-				badge: func() { connectionIconBadge(c, iconHosts) }}
-			a.connectionCard(c, colors, content, true, false, "", nil, func() { a.connectProxmox(*conn.proxmox) })
-		})
+		icon, tint = iconContainer, ui.Hex("#a44a16")
+		open = func() { a.connectProxmox(*conn.proxmox) }
 	case conn.database != nil:
-		a.databaseConnectionCard(c, colors, *conn.database, false)
+		icon, tint = iconDatabase, ui.Hex("#236b77")
+		enabled = conn.database.Engine.Supported()
+		if !enabled {
+			content.status = a.T("This database engine is no longer supported.")
+		}
+		open = func() { a.connectDatabase(*conn.database, "") }
+	default:
+		return
 	}
+	ink := ui.Hex("#ffffff")
+	if tint == c.Theme().Accent {
+		ink = c.Theme().AccentText
+	}
+	content.badge = func() {
+		ui.Box(c).Size(42, 42).Shrink(0).Radius(10).Center().Background(tint).Children(func() {
+			if preset.path != nil {
+				hostIconGlyph(c, preset, 26, ink)
+			} else {
+				ui.Icon(c, icon).FontSize(22).TextColor(ink).Role(ui.RoleNone)
+			}
+		})
+	}
+	ui.Column(c).Basis(230).MaxWidth(380).MinWidth(0).Grow(1).Shrink(1).Children(func() {
+		a.connectionCard(c, colors, content, enabled, false, actionLabel, actions, open)
+	})
 }
 
 func (a *App) serviceGroup(c *ui.Context, section Section, title, action string, content func()) {

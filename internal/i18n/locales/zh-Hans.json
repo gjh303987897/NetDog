@@ -210,6 +210,7 @@
   "Saved Proxmox connections": "已保存的 Proxmox VE 连接",
   "Saved database connections": "已保存的数据库连接",
   "Services": "服务",
+  "All services": "全部服务",
   "Recent connections": "最近连接",
   "No recent connections.": "暂无最近连接。",
   "Could not load recent connections.": "无法加载最近连接。",

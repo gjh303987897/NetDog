@@ -29,6 +29,7 @@ func connectionCardSlot(c *ui.Context) ui.Element {
 type connectionCardContent struct {
 	name, protocol, address string
 	description, status     string
+	compact                 bool
 	badge                   func()
 }
 
@@ -48,6 +49,9 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 	ui.Box(c).FillWidth().MinWidth(0).Children(func() {
 		button := ui.ButtonBase(c.Key("open")).Label(content.name).Description(detail).Tooltip(detail).Disabled(!enabled).
 			FillWidth().MinWidth(0).MinHeight(116).Padding(12).Radius(9).Justify(ui.Start).FocusRingOffset(-2)
+		if content.compact {
+			button.MinHeight(68).Padding(10, 12).Radius(11)
+		}
 		surface, border := colors.PanelRaised, t.Border
 		switch {
 		case button.Pressed():
@@ -64,6 +68,23 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 			}
 		}
 		button.Background(surface).Border(1, border).Children(func() {
+			if content.compact {
+				row := ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center)
+				if actions != nil {
+					row.Padding(0, 36, 0, 0)
+				}
+				row.Children(func() {
+					content.badge()
+					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+						ui.Text(c, content.name).FontSize(15).Bold().SingleLine().Ellipsis("…")
+						ui.Text(c, content.address).Font("monospace").FontSize(12).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+						if content.status != "" {
+							ui.Text(c, content.status).FontSize(11).TextColor(t.TextMuted)
+						}
+					})
+				})
+				return
+			}
 			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 				top := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8)
 				if actions != nil {
