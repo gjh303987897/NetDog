@@ -55,6 +55,7 @@ type App struct {
 	Section              Section
 	Query                string
 	serviceQuery         string
+	vncQuery             string
 	connectionGroups     domain.ConnectionGroupState
 	connectionGroupError error
 	connectionGroupEdit  *connectionGroupDialog
@@ -220,12 +221,19 @@ func New() *App {
 
 // visibleHosts filters the vault by connection list and the current query.
 func (a *App) visibleHosts(vncOnly bool) []domain.Host {
+	query := a.Query
+	if vncOnly {
+		query = a.vncQuery
+	}
 	out := make([]domain.Host, 0, len(a.Hosts))
 	for _, host := range a.Hosts {
+		if a.mobile != nil && host.Protocol != domain.ProtocolSSH && !host.Protocol.IsRemoteDesktop() {
+			continue
+		}
 		if (host.Protocol == domain.ProtocolVNC) == vncOnly {
 			searchable := host
 			searchable.Group = a.connectionGroups.Name(hostConnectionRef(host), host.Group)
-			if searchable.Matches(a.Query) {
+			if searchable.Matches(query) {
 				out = append(out, host)
 			}
 		}

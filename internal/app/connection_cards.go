@@ -9,6 +9,12 @@ import (
 	"netdog/internal/theme"
 )
 
+var (
+	connectionDesktopTint  = ui.Hex("#565091")
+	connectionProxmoxTint  = ui.Hex("#a44a16")
+	connectionDatabaseTint = ui.Hex("#236b77")
+)
+
 func connectionCards[T any](c *ui.Context, items []T, draw func(*ui.Context, T)) {
 	if len(items) == 0 {
 		return
@@ -23,13 +29,13 @@ func connectionCards[T any](c *ui.Context, items []T, draw func(*ui.Context, T))
 // Use a preferred width for wrapping and let cards grow into the remaining
 // space, up to a limit that keeps even a lone card compact.
 func connectionCardSlot(c *ui.Context) ui.Element {
-	return ui.Column(c).Basis(214).MaxWidth(300).MinWidth(0).Grow(1).Shrink(1)
+	return ui.Column(c).Basis(230).MaxWidth(380).MinWidth(0).Grow(1).Shrink(1)
 }
 
 type connectionCardContent struct {
 	name, protocol, address string
 	description, status     string
-	compact                 bool
+	showProtocol            bool
 	badge                   func()
 }
 
@@ -46,12 +52,14 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 	if content.status != "" {
 		detail += "\n" + content.status
 	}
+	actionSize := float32(32)
+	if a.mobile != nil {
+		actionSize = 44
+	}
+	highContrast := c.Preferences().HighContrast
 	ui.Box(c).FillWidth().MinWidth(0).Children(func() {
 		button := ui.ButtonBase(c.Key("open")).Label(content.name).Description(detail).Tooltip(detail).Disabled(!enabled).
-			FillWidth().MinWidth(0).MinHeight(116).Padding(12).Radius(9).Justify(ui.Start).FocusRingOffset(-2)
-		if content.compact {
-			button.MinHeight(68).Padding(10, 12).Radius(11)
-		}
+			FillWidth().MinWidth(0).MinHeight(68).Padding(10, 12).Radius(11).Justify(ui.Start).FocusRingOffset(-2)
 		surface, border := colors.PanelRaised, t.Border
 		pressed := button.Pressed()
 		hovered := !pressed && button.Hovered()
@@ -60,69 +68,55 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 			surface = t.SurfacePressed
 		case hovered:
 			surface = t.SurfaceHover
-			if content.compact && !c.Preferences().HighContrast {
+			if !highContrast {
 				surface = colors.PanelRaised.Mix(surface, 0.55)
 			}
 		case selected:
 			surface = surface.Mix(t.Accent, 0.06)
 		}
-		if content.compact {
-			switch {
-			case c.Preferences().HighContrast:
-				border = t.TextMuted
-			case !pressed:
-				shadow := t.Text.Alpha(0.14)
-				rim := ui.RGBA(255, 255, 255, 0.68)
-				border = border.Mix(surface, 0.28)
-				if t.Dark {
-					shadow = ui.RGBA(0, 0, 0, 0.42)
-					rim = ui.RGBA(255, 255, 255, 0.07)
-					border = t.Border.Mix(t.Text, 0.08)
-				}
-				offset := float32(4)
-				if hovered {
-					offset = 5
-					shadow = shadow.Alpha(1.22)
-				}
-				button.Shadow(0, offset, 12, -2, shadow).InsetShadow(0, 1, 0, 0, rim)
+		switch {
+		case highContrast:
+			border = t.TextMuted
+		case !pressed:
+			shadow := t.Text.Alpha(0.14)
+			rim := ui.RGBA(255, 255, 255, 0.68)
+			border = border.Mix(surface, 0.28)
+			if t.Dark {
+				shadow = ui.RGBA(0, 0, 0, 0.42)
+				rim = ui.RGBA(255, 255, 255, 0.07)
+				border = t.Border.Mix(t.Text, 0.08)
 			}
+			offset := float32(4)
+			if hovered {
+				offset = 5
+				shadow = shadow.Alpha(1.22)
+			}
+			button.Shadow(0, offset, 12, -2, shadow).InsetShadow(0, 1, 0, 0, rim)
 		}
 		if selected {
 			border = border.Mix(t.Accent, 0.48)
-			if c.Preferences().HighContrast {
+			if highContrast {
 				border = t.Accent
 			}
 		}
 		button.Background(surface).Border(1, border).Children(func() {
-			if content.compact {
-				row := ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center)
-				if actions != nil {
-					row.Padding(0, 36, 0, 0)
-				}
-				row.Children(func() {
-					content.badge()
-					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-						ui.Text(c, content.name).FontSize(15).Bold().SingleLine().Ellipsis("…")
-						ui.Text(c, content.address).Font("monospace").FontSize(12).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
-						if content.status != "" {
-							ui.Text(c, content.status).FontSize(11).TextColor(t.TextMuted)
-						}
-					})
-				})
-				return
+			row := ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center)
+			if actions != nil {
+				row.Padding(0, actionSize, 0, 0)
 			}
-			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-				top := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8)
-				if actions != nil {
-					top.Padding(0, 42, 0, 0)
-				}
-				top.Children(func() {
-					content.badge()
-					ui.Text(c, content.protocol).FontSize(11).FontWeight(600).TextColor(t.TextMuted).SingleLine().MinWidth(0)
-				})
-				ui.Column(c).FillWidth().MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, content.name).Bold().FontSize(14).SingleLine()
-					ui.Text(c, content.address).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			row.Children(func() {
+				content.badge()
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					ui.Text(c, content.name).FontSize(15).Bold().SingleLine().Ellipsis("…")
+					ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
+						if content.showProtocol && content.protocol != "" {
+							ui.Text(c, content.protocol).FontSize(11).FontWeight(600).TextColor(t.TextMuted).
+								SingleLine().MinWidth(0).Ellipsis("…")
+							ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleNone)
+						}
+						ui.Text(c, content.address).Font("monospace").FontSize(12).TextColor(t.TextMuted).
+							SingleLine().Grow(1).MinWidth(0).Ellipsis("…")
+					})
 					if content.status != "" {
 						ui.Text(c, content.status).FontSize(11).TextColor(t.TextMuted)
 					}
@@ -133,11 +127,7 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 			if a.mobile == nil {
 				button.ContextMenu(actions)
 			}
-			size := float32(32)
-			if a.mobile != nil {
-				size = 44
-			}
-			connectionActionsButton(c.Key("actions"), actionLabel, size, actions).Absolute().Top(5).Right(5)
+			connectionActionsButton(c.Key("actions"), actionLabel, actionSize, actions).Absolute().Top(5).Right(5)
 		}
 		if button.Clicked() {
 			open()
@@ -171,22 +161,51 @@ func connectionActionsButton(c *ui.Context, label string, size float32, actions 
 	}).PopoverMenuButton(actions, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
 }
 
-func connectionIconBadge(c *ui.Context, icon *ui.SVG) {
-	t := c.Theme()
-	ui.Box(c).Size(30, 30).Shrink(0).Radius(7).Center().Background(t.Accent.Alpha(0.12)).Children(func() {
-		ui.Icon(c, icon).FontSize(16).TextColor(t.Accent).Role(ui.RoleNone)
+func connectionIconBadge(c *ui.Context, icon *ui.SVG, tint ui.Color) {
+	connectionBadge(c, tint, func(ink ui.Color) {
+		ui.Icon(c, icon).FontSize(22).TextColor(ink).Role(ui.RoleNone)
 	})
 }
 
-func (a *App) groupedHostCards(c *ui.Context, colors theme.Palette, hosts []domain.Host) {
-	drawGroupedConnections(a, c, hosts, strings.TrimSpace(a.Query) != "", func(host domain.Host) string {
+func connectionBadge(c *ui.Context, tint ui.Color, glyph func(ink ui.Color)) {
+	ink := ui.RGB(255, 255, 255)
+	if tint == c.Theme().Accent {
+		ink = c.Theme().AccentText
+	}
+	ui.Box(c).Size(42, 42).Shrink(0).Radius(10).Center().Background(tint).Children(func() {
+		glyph(ink)
+	})
+}
+
+func connectionHostBadge(c *ui.Context, host domain.Host, preset hostIconPreset) {
+	icon, tint := iconHosts, c.Theme().Accent
+	if host.Protocol.IsRemoteDesktop() {
+		icon, tint = iconDesktop, connectionDesktopTint
+	}
+	switch preset.os {
+	case domain.HostOSDebian, domain.HostOSRedHat:
+		tint = ui.Hex("#ae1d39")
+	case domain.HostOSUbuntu, domain.HostOSProxmox:
+		tint = connectionProxmoxTint
+	}
+	if preset.path == nil {
+		connectionIconBadge(c, icon, tint)
+		return
+	}
+	connectionBadge(c, tint, func(ink ui.Color) {
+		hostIconGlyph(c, preset, 26, ink)
+	})
+}
+
+func (a *App) groupedHostCards(c *ui.Context, colors theme.Palette, hosts []domain.Host, searching bool) {
+	drawGroupedConnections(a, c, hosts, searching, func(host domain.Host) string {
 		return a.connectionGroups.Name(hostConnectionRef(host), host.Group)
 	}, connectionCards[domain.Host], func(c *ui.Context, host domain.Host) {
-		a.hostConnectionCard(c.Key(host.ID), colors, host)
+		a.hostConnectionCard(c.Key(host.ID), colors, host, a.Selected == host.ID)
 	})
 }
 
-func (a *App) hostConnectionCard(c *ui.Context, colors theme.Palette, host domain.Host) {
+func (a *App) hostConnectionCard(c *ui.Context, colors theme.Palette, host domain.Host, selected bool) {
 	preset := savedHostIcon(host)
 	var description string
 	if preset.path != nil {
@@ -195,15 +214,12 @@ func (a *App) hostConnectionCard(c *ui.Context, colors theme.Palette, host domai
 	connectionCardSlot(c).Children(func() {
 		content := connectionCardContent{
 			name: host.Label, protocol: strings.ToUpper(string(host.Protocol)), address: host.Address(), description: description,
+			showProtocol: host.Protocol != domain.ProtocolSSH && host.Protocol != domain.ProtocolVNC,
 			badge: func() {
-				if host.Protocol.IsRemoteDesktop() && preset.path == nil {
-					connectionIconBadge(c, iconDesktop)
-				} else {
-					hostIconBadge(c, preset)
-				}
+				connectionHostBadge(c, host, preset)
 			},
 		}
-		a.connectionCard(c, colors, content, true, a.Selected == host.ID, a.T("Connection options for %s", host.Label), func(m *ui.Menu) {
+		a.connectionCard(c, colors, content, true, selected, a.T("Connection options for %s", host.Label), func(m *ui.Menu) {
 			a.hostConnectionActions(m, host)
 		}, func() {
 			a.Selected = host.ID

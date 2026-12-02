@@ -24,6 +24,7 @@ func workspaceBrandIcon(c *ui.Context) {
 }
 
 var (
+	iconBack         = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="m11 5-7 7 7 7m-7-7h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
 	iconClock        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 6.5V12l4 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`))
 	iconDatabase     = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>`))
 	iconHosts        = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5.5h16v5H4zM4 13.5h16v5H4zM7 8h.01M7 16h.01M16 8h2M16 16h2"/></svg>`))

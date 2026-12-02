@@ -126,13 +126,11 @@ func (a *App) confirmSSHConfig(dialog *sshConfigImport) {
 	a.sshConfigImport = nil
 }
 
-func (a *App) sshConfigImportButton(c *ui.Context, mobile bool) {
-	button := ui.Button(c, a.T("Import SSH config"))
-	if mobile {
-		button.FillWidth().Height(44)
-	}
-	if button.Clicked() {
+func (a *App) sshConfigImportButton(c *ui.Context) {
+	label := a.T("Import SSH config")
+	if connectionToolbarButton(c, iconFile, label, label, a.connectionToolbarHeight()).Clicked() {
 		a.sshConfigImport = &sshConfigImport{}
+		c.Invalidate()
 	}
 }
 

@@ -114,12 +114,10 @@ func (a *App) connectionGroupButton(c *ui.Context, section Section, ref domain.C
 	if ref.ID != "" {
 		label = "Change group…"
 	}
-	button := ui.Button(c, a.T(label))
-	if a.mobile != nil {
-		button.Height(44)
-	}
-	if button.Clicked() {
+	text := a.T(label)
+	if connectionToolbarButton(c, iconFolderClosed, text, text, a.connectionToolbarHeight()).Clicked() {
 		a.openConnectionGroupDialog(section, ref)
+		c.Invalidate()
 	}
 }
 

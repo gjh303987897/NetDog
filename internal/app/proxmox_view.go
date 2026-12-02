@@ -20,21 +20,19 @@ func (a *App) proxmoxView(c *ui.Context, colors theme.Palette, mobile bool) {
 	a.loadProxmoxConnections()
 	workspace := &a.proxmox
 	ui.Column(c.Key("proxmox-workspace")).Fill().MinHeight(0).MinWidth(0).Children(func() {
-		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			if mobile && workspace.draft == nil &&
-				ui.Button(c, a.T("Back")).Height(44).Clicked() {
-				a.showMobilePage(mobileServices)
-			}
-			ui.Text(c, a.T("Proxmox VE")).Bold().FontSize(20).Grow(1).MinWidth(0).SingleLine()
-		})
-		ui.Divider(c)
+		if workspace.draft != nil {
+			ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, a.T("Proxmox VE")).Bold().FontSize(20).Grow(1).MinWidth(0).SingleLine()
+			})
+			ui.Divider(c)
+		}
 		if !workspace.notice.Empty() {
 			ui.Text(c, workspace.notice.Text(a.Locale())).Padding(8, 12).TextColor(c.Theme().Danger)
 		}
 		if workspace.draft != nil {
 			a.proxmoxEditor(c, workspace.draft)
 		} else {
-			a.proxmoxConnectionsView(c, colors)
+			a.proxmoxConnectionsView(c, colors, mobile)
 		}
 	})
 }
@@ -80,40 +78,49 @@ func (a *App) proxmoxTab(c *ui.Context, session *proxmoxSession) {
 	})
 }
 
-func (a *App) proxmoxConnectionsView(c *ui.Context, colors theme.Palette) {
+func (a *App) proxmoxConnectionsView(c *ui.Context, colors theme.Palette, mobile bool) {
 	workspace := &a.proxmox
-	if workspace.loadError != nil {
-		ui.Text(c, a.T("Could not load saved Proxmox connections.")).TextColor(c.Theme().Danger).Padding(12)
-		return
+	var search *string
+	if workspace.loadError == nil {
+		search = &workspace.savedQuery
 	}
-	ui.Scroll(c).Fill().MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().Padding(12).Gap(10).Children(func() {
-			if ui.PrimaryButton(c, a.T("Add Proxmox connection")).Height(44).Clicked() {
-				workspace.draft = &domain.ProxmoxConnection{}
-				workspace.notice, workspace.deleteID = i18n.Message{}, ""
-			}
-			a.connectionGroupButton(c, SectionProxmox, domain.ConnectionRef{})
-			ui.TextInput(c.Key("connection-search"), &workspace.savedQuery).Label(a.T("Search saved connections")).
-				Placeholder(a.T("Search saved connections")).FillWidth().Height(44)
-			query := strings.ToLower(strings.TrimSpace(workspace.savedQuery))
-			connections := workspace.connections
-			if query != "" {
-				connections = slices.DeleteFunc(slices.Clone(connections), func(conn domain.ProxmoxConnection) bool {
-					return !a.matchesConnection(savedProxmoxConnection(&conn), query)
-				})
-			}
-			if len(connections) == 0 {
-				message := "No Proxmox connections saved."
-				if query != "" {
-					message = "No matching connections."
-				}
-				ui.Text(c, a.T(message)).TextColor(c.Theme().TextMuted)
-			}
-			drawGroupedConnections(a, c, connections, query != "", func(conn domain.ProxmoxConnection) string {
-				return a.connectionGroups.Name(proxmoxConnectionRef(conn.ID), "")
-			}, connectionCards[domain.ProxmoxConnection], func(c *ui.Context, connection domain.ProxmoxConnection) {
-				a.proxmoxConnectionCard(c.Key(connection.ID), colors, connection)
+	a.connectionListPage(c, colors, "Proxmox VE", "", "Search saved connections", search, func(c *ui.Context, height float32) {
+		if mobile {
+			a.serviceBackButton(c, height)
+		}
+		if workspace.loadError != nil {
+			return
+		}
+		label := a.T("Add Proxmox connection")
+		if connectionToolbarButton(c.Key("add"), iconPlus, label, label, height).Clicked() {
+			workspace.draft = &domain.ProxmoxConnection{}
+			workspace.notice, workspace.deleteID = i18n.Message{}, ""
+			c.Invalidate()
+		}
+		a.connectionGroupButton(c, SectionProxmox, domain.ConnectionRef{})
+	}, func(c *ui.Context) {
+		if workspace.loadError != nil {
+			ui.Text(c, a.T("Could not load saved Proxmox connections.")).TextColor(c.Theme().Danger)
+			return
+		}
+		query := strings.ToLower(strings.TrimSpace(workspace.savedQuery))
+		connections := workspace.connections
+		if query != "" {
+			connections = slices.DeleteFunc(slices.Clone(connections), func(conn domain.ProxmoxConnection) bool {
+				return !a.matchesConnection(savedProxmoxConnection(&conn), query)
 			})
+		}
+		if len(connections) == 0 {
+			message := "No Proxmox connections saved."
+			if query != "" {
+				message = "No matching connections."
+			}
+			a.serviceEmptyState(c, message)
+		}
+		drawGroupedConnections(a, c, connections, query != "", func(conn domain.ProxmoxConnection) string {
+			return a.connectionGroups.Name(proxmoxConnectionRef(conn.ID), "")
+		}, connectionCards[domain.ProxmoxConnection], func(c *ui.Context, connection domain.ProxmoxConnection) {
+			a.proxmoxConnectionCard(c.Key(connection.ID), colors, connection)
 		})
 	})
 }
@@ -123,7 +130,7 @@ func (a *App) proxmoxConnectionCard(c *ui.Context, colors theme.Palette, connect
 	connectionCardSlot(c).Gap(4).Children(func() {
 		confirming := workspace.deleteID == connection.ID
 		content := connectionCardContent{name: connection.Name, protocol: "Proxmox VE", address: connection.Endpoint,
-			badge: func() { connectionIconBadge(c, iconHosts) }}
+			badge: func() { connectionIconBadge(c, iconContainer, connectionProxmoxTint) }}
 		a.connectionCard(c, colors, content,
 			!confirming, false, a.T("Connection options for %s", connection.Name), func(m *ui.Menu) {
 				if m.Item(a.T("Edit")).Chosen() {

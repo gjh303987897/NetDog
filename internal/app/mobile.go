@@ -183,7 +183,7 @@ func (a *App) mobileView(c *ui.Context) {
 			body.Children(func() {
 				if wide {
 					ui.Column(c.Key("sidebar")).Width(264).Shrink(0).FillHeight().Background(colors.Sidebar).Children(func() {
-						a.mobileHostsView(c, true, colors, colors.Sidebar)
+						a.mobileHostsSidebar(c, colors.Sidebar)
 						if !a.mobileGlassEnabled() {
 							a.mobileNavigation(c, true)
 						}
@@ -197,7 +197,7 @@ func (a *App) mobileView(c *ui.Context) {
 						case mobileServices:
 							showPage(SectionServices, func() { a.servicesPage(c, colors) })
 						case mobileHosts:
-							showPage(SectionKnownHosts, func() { a.mobileHostsView(c, false, colors, appTheme.Background) })
+							showPage(SectionKnownHosts, func() { a.knownHostsPage(c, colors) })
 						case mobileSessions:
 							showPage("", func() { a.mobileSessionsView(c, colors, wide) })
 						case mobileSettings:
@@ -252,41 +252,32 @@ func (a *App) showMobilePage(page mobilePage) {
 	}
 }
 
-func (a *App) mobileHostsView(c *ui.Context, wide bool, colors theme.Palette, background ui.Color) {
+func (a *App) mobileHostsSidebar(c *ui.Context, background ui.Color) {
 	ui.Column(c).Grow(1).Basis(0).FillWidth().MinHeight(0).Padding(12).Gap(10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("Known Hosts")).FontSize(24).Bold().Grow(1)
 			a.mobileAddHost(c, background)
 		})
-		if wide && a.mobileGlassEnabled() {
+		if a.mobileGlassEnabled() {
 			a.mobileGlassNavigation(c, true, background)
 		}
-		ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).FillWidth()
+		connectionSearchField(c.Key("search-hosts"), a.T("Search hosts"), &a.Query, a.connectionToolbarHeight()).FillWidth()
 		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-			a.sshConfigImportButton(c, true)
-			a.connectionGroupButton(c, SectionKnownHosts, domain.ConnectionRef{})
+			a.connectionGroupButton(c.Key("groups"), SectionKnownHosts, domain.ConnectionRef{})
+			a.sshConfigImportButton(c.Key("import"))
 		})
 		if !a.notice.Empty() {
 			ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
 		}
 		ui.Scroll(c).Fill().Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				var hosts []domain.Host
-				for _, host := range a.visibleHosts(false) {
-					if host.Protocol == domain.ProtocolSSH || host.Protocol.IsRemoteDesktop() {
-						hosts = append(hosts, host)
-					}
-				}
+				hosts := a.visibleHosts(false)
 				if len(hosts) == 0 {
 					ui.Text(c, a.T("No hosts found")).TextColor(c.Theme().TextMuted)
 				}
-				if wide {
-					drawGroupedConnections(a, c, hosts, strings.TrimSpace(a.Query) != "", func(host domain.Host) string {
-						return a.connectionGroups.Name(hostConnectionRef(host), host.Group)
-					}, connectionRows[domain.Host], a.mobileHostRow)
-				} else {
-					a.groupedHostCards(c, colors, hosts)
-				}
+				drawGroupedConnections(a, c, hosts, strings.TrimSpace(a.Query) != "", func(host domain.Host) string {
+					return a.connectionGroups.Name(hostConnectionRef(host), host.Group)
+				}, connectionRows[domain.Host], a.mobileHostRow)
 			})
 		})
 	})

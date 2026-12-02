@@ -401,28 +401,35 @@ func (a *App) snippetsPage(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		a.pageHeader(c, "Known Hosts", "", "New host", a.BeginNewHost,
-			func() { a.localTerminalButton(c) },
-			func() { a.connectionGroupButton(c, SectionKnownHosts, domain.ConnectionRef{}) },
-			func() { a.sshConfigImportButton(c, false) })
-		ui.Scroll(c.Key("saved-hosts-list")).Label(a.T("Saved host list")).Grow(1).MinHeight(0).
-			FillWidth().Padding(12).Children(func() {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				hosts := a.visibleHosts(false)
-				if len(hosts) == 0 {
-					a.emptySavedHosts(c)
+	background := connectionListBackground(c, colors)
+	a.connectionListPage(c.Key("known-hosts-page"), colors, "Known Hosts", "Saved host list", "Search hosts", &a.Query,
+		func(c *ui.Context, height float32) {
+			if a.mobile == nil {
+				label := a.T("New host")
+				if connectionToolbarButton(c.Key("add-host"), iconPlus, label, label, height).Clicked() {
+					a.BeginNewHost()
+					c.Invalidate()
 				}
-				a.groupedHostCards(c, colors, hosts)
-			})
+				label = a.T("New Local Terminal")
+				if connectionToolbarButton(c.Key("local"), iconTerminal, label, label, height).Clicked() {
+					a.OpenLocalTerminal()
+					c.Invalidate()
+				}
+			} else {
+				a.mobileAddHost(c.Key("add-host"), background)
+			}
+			a.connectionGroupButton(c.Key("groups"), SectionKnownHosts, domain.ConnectionRef{})
+			a.sshConfigImportButton(c.Key("import"))
+		}, func(c *ui.Context) {
+			if a.mobile != nil && !a.notice.Empty() {
+				ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
+			}
+			hosts := a.visibleHosts(false)
+			if len(hosts) == 0 {
+				a.emptySavedHosts(c)
+			}
+			a.groupedHostCards(c, colors, hosts, strings.TrimSpace(a.Query) != "")
 		})
-	})
-}
-
-func (a *App) localTerminalButton(c *ui.Context) {
-	if ui.Button(c, a.T("New Local Terminal")).Clicked() {
-		a.OpenLocalTerminal()
-	}
 }
 
 func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
@@ -430,36 +437,29 @@ func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
 		a.hostEditorView(c, colors)
 		return
 	}
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		if a.mobile == nil {
-			a.pageHeader(c, "VNC", "Saved VNC connections", "Add VNC", a.beginNewVNC,
-				func() { a.connectionGroupButton(c, SectionVNC, domain.ConnectionRef{}) })
-		} else {
-			ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c, a.T("Back")).Height(44).Clicked() {
-					a.showMobilePage(mobileServices)
-					return
+	a.connectionListPage(c.Key("vnc-page"), colors, "VNC", "Saved VNC connections", "Search hosts", &a.vncQuery,
+		func(c *ui.Context, height float32) {
+			if a.mobile != nil {
+				a.serviceBackButton(c.Key("back"), height)
+			}
+			label := a.T("Add VNC")
+			if connectionToolbarButton(c.Key("add-vnc"), iconPlus, label, label, height).Clicked() {
+				a.beginNewVNC()
+				c.Invalidate()
+			}
+			a.connectionGroupButton(c.Key("groups"), SectionVNC, domain.ConnectionRef{})
+		}, func(c *ui.Context) {
+			hosts := a.visibleHosts(true)
+			searching := strings.TrimSpace(a.vncQuery) != ""
+			if len(hosts) == 0 {
+				message := "No VNC connections saved."
+				if searching {
+					message = "No matching connections."
 				}
-				ui.Text(c, a.T("VNC")).FontSize(22).Bold().Grow(1)
-				if ui.PrimaryButton(c, a.T("Add VNC")).Height(44).Clicked() {
-					a.beginNewVNC()
-				}
-			})
-			ui.Row(c).FillWidth().Padding(0, 12, 4, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &a.Query).Label(a.T("Search hosts")).Placeholder(a.T("Search hosts")).Grow(1).MinWidth(0)
-				a.connectionGroupButton(c, SectionVNC, domain.ConnectionRef{})
-			})
-		}
-		ui.Scroll(c.Key("vnc-connections")).FillWidth().Grow(1).MinHeight(0).Padding(12).Children(func() {
-			ui.Column(c).FillWidth().Gap(5).Children(func() {
-				hosts := a.visibleHosts(true)
-				if len(hosts) == 0 {
-					ui.Text(c, a.T("No VNC connections found")).Padding(8).TextColor(c.Theme().TextMuted)
-				}
-				a.groupedHostCards(c, colors, hosts)
-			})
+				a.serviceEmptyState(c, message)
+			}
+			a.groupedHostCards(c, colors, hosts, searching)
 		})
-	})
 }
 
 func (a *App) portForwardsPage(c *ui.Context, colors theme.Palette) {
@@ -803,7 +803,10 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 			})
 		})
 
-	if a.Section != SectionServices {
+	listOnPage := a.Section == SectionServices || a.Section == SectionKnownHosts || a.Section == SectionVNC ||
+		a.Section == SectionDatabase || a.Section == SectionProxmox ||
+		(a.Section == SectionHosts && len(a.Sessions) == 0 && !a.hostEditor && !a.sftpOpen)
+	if !listOnPage {
 		ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).
 			Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)

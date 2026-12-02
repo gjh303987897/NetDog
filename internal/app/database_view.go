@@ -17,8 +17,12 @@ import (
 func (a *App) databaseView(c *ui.Context, colors theme.Palette, mobile bool) {
 	a.loadDatabaseConnections()
 	workspace := &a.database
-	ui.Column(c.Key("database-workspace")).Fill().MinWidth(0).MinHeight(0).Background(colors.Panel).Children(func() {
-		a.databasePageHeader(c, mobile)
+	c = c.Key("database-workspace")
+	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(colors.Panel).Children(func() {
+		if workspace.draft != nil {
+			ui.Text(c, a.T("Databases (Beta)")).Bold().FontSize(22).Padding(14, 18)
+			ui.Divider(c).Background(c.Theme().Border)
+		}
 		if !workspace.notice.Empty() {
 			ui.Text(c, workspace.notice.Text(a.Locale())).TextColor(c.Theme().Danger).Padding(8, 12)
 		}
@@ -29,42 +33,6 @@ func (a *App) databaseView(c *ui.Context, colors theme.Palette, mobile bool) {
 			a.databaseDeleteView(c)
 		}
 	})
-}
-
-func (a *App) databasePageHeader(c *ui.Context, mobile bool) {
-	workspace := &a.database
-	list := workspace.draft == nil
-	height := float32(30)
-	if mobile {
-		height = 44
-	}
-	fileAndGroupActions := func() {
-		if ui.Button(c, a.T("Open SQLite file")).Height(height).Disabled(workspace.picking).Clicked() {
-			a.chooseSQLiteFile()
-		}
-		if workspace.loadError == nil {
-			a.connectionGroupButton(c, SectionDatabase, domain.ConnectionRef{})
-		}
-	}
-	ui.Row(c).FillWidth().Shrink(0).Padding(14, 18).Gap(8).AlignItems(ui.Center).Children(func() {
-		if mobile && list && ui.Button(c, a.T("Back")).Height(height).Clicked() {
-			a.showMobilePage(mobileServices)
-		}
-		ui.Text(c, a.T("Databases (Beta)")).Bold().FontSize(22).Grow(1).MinWidth(0)
-		if list {
-			if !mobile {
-				fileAndGroupActions()
-			}
-			if ui.PrimaryButton(c, a.T("Add database")).Height(height).Disabled(workspace.picking || workspace.loadError != nil).Clicked() {
-				workspace.draft = &domain.DatabaseConnection{Engine: domain.PostgreSQL, TLS: true}
-				workspace.notice = i18n.Message{}
-			}
-		}
-	})
-	if mobile && list && workspace.draft == nil {
-		ui.Row(c).FillWidth().Shrink(0).Padding(0, 12, 8, 12).Gap(8).Wrap().Children(fileAndGroupActions)
-	}
-	ui.Divider(c).Background(c.Theme().Border)
 }
 
 func (a *App) databaseTab(c *ui.Context, session *databaseSession, wide bool) {
@@ -101,40 +69,52 @@ func (a *App) databaseTab(c *ui.Context, session *databaseSession, wide bool) {
 
 func (a *App) databaseConnectionsView(c *ui.Context, colors theme.Palette, mobile bool) {
 	workspace := &a.database
-	label := "Allow editing when opening database files"
-	if mobile {
-		label = "Edit a copy of the SQLite file"
+	var search *string
+	if workspace.loadError == nil {
+		search = &workspace.savedQuery
 	}
-	ui.Column(c).FillWidth().Shrink(0).Padding(8, 12, 0, 12).Gap(6).Children(func() {
-		ui.Checkbox(c, &workspace.editFiles, a.T(label)).Disabled(workspace.picking)
-		if workspace.loadError != nil {
-			ui.Text(c, a.T("Could not load database connections: %s", workspace.loadError)).TextColor(c.Theme().Danger)
-			return
-		}
-		ui.TextInput(c.Key("connection-search"), &workspace.savedQuery).Label(a.T("Search saved connections")).
-			Placeholder(a.T("Search saved connections")).FillWidth().Height(44)
-	})
-	if workspace.loadError != nil {
-		return
-	}
-	query := strings.ToLower(strings.TrimSpace(workspace.savedQuery))
-	connections := workspace.connections
-	if query != "" {
-		connections = slices.DeleteFunc(slices.Clone(connections), func(conn domain.DatabaseConnection) bool {
-			return !a.matchesConnection(savedDatabaseConnection(&conn), query)
-		})
-	}
-	ui.Scroll(c.Key("saved-database-list")).Label(a.T("Saved database connections")).Grow(1).MinHeight(0).FillWidth().Padding(12).Children(func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
+	a.connectionListPage(c, colors, "Databases (Beta)", "Saved database connections", "Search saved connections", search,
+		func(c *ui.Context, height float32) {
+			if mobile {
+				a.serviceBackButton(c.Key("back"), height)
+			}
+			add := a.T("Add database")
+			if connectionToolbarButton(c.Key("add"), iconPlus, add, add, height).
+				Disabled(workspace.picking || workspace.loadError != nil).Clicked() {
+				workspace.draft = &domain.DatabaseConnection{Engine: domain.PostgreSQL, TLS: true}
+				workspace.notice = i18n.Message{}
+				c.Invalidate()
+			}
+			open := a.T("Open SQLite file")
+			if connectionToolbarButton(c.Key("open-file"), iconFile, open, open, height).Disabled(workspace.picking).Clicked() {
+				a.chooseSQLiteFile()
+			}
+			if workspace.loadError == nil {
+				a.connectionGroupButton(c.Key("groups"), SectionDatabase, domain.ConnectionRef{})
+			}
+		}, func(c *ui.Context) {
+			label := "Allow editing when opening database files"
+			if mobile {
+				label = "Edit a copy of the SQLite file"
+			}
+			ui.Checkbox(c, &workspace.editFiles, a.T(label)).Disabled(workspace.picking)
+			if workspace.loadError != nil {
+				ui.Text(c, a.T("Could not load database connections: %s", workspace.loadError)).TextColor(c.Theme().Danger)
+				return
+			}
+			query := strings.ToLower(strings.TrimSpace(workspace.savedQuery))
+			connections := workspace.connections
+			if query != "" {
+				connections = slices.DeleteFunc(slices.Clone(connections), func(conn domain.DatabaseConnection) bool {
+					return !a.matchesConnection(savedDatabaseConnection(&conn), query)
+				})
+			}
 			if len(connections) == 0 {
 				message := "No database connections saved."
 				if query != "" {
 					message = "No matching connections."
 				}
-				ui.Row(c).FillWidth().Padding(8).Gap(9).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconDatabase).FontSize(18).Shrink(0).TextColor(c.Theme().TextMuted)
-					ui.Text(c, a.T(message)).FontSize(13).TextColor(c.Theme().TextMuted)
-				})
+				a.serviceEmptyState(c, message)
 			}
 			drawGroupedConnections(a, c, connections, query != "", func(conn domain.DatabaseConnection) string {
 				return a.connectionGroups.Name(databaseConnectionRef(conn.ID), "")
@@ -142,7 +122,6 @@ func (a *App) databaseConnectionsView(c *ui.Context, colors theme.Palette, mobil
 				a.databaseConnectionCard(c.Key(config.ID), colors, config, true)
 			})
 		})
-	})
 }
 
 func (a *App) databaseConnectionCard(c *ui.Context, colors theme.Palette, config domain.DatabaseConnection, manage bool) {
@@ -167,8 +146,8 @@ func (a *App) databaseConnectionCard(c *ui.Context, colors theme.Palette, config
 		}
 	}
 	connectionCardSlot(c).Children(func() {
-		content := connectionCardContent{name: conn.name, protocol: conn.protocol, address: conn.detail,
-			badge: func() { connectionIconBadge(c, iconDatabase) }}
+		content := connectionCardContent{name: conn.name, protocol: conn.protocol, address: conn.detail, showProtocol: manage,
+			badge: func() { connectionIconBadge(c, iconDatabase, connectionDatabaseTint) }}
 		if !supported {
 			content.status = a.T("This database engine is no longer supported.")
 		}

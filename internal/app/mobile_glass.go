@@ -122,8 +122,9 @@ func (a *App) mobileGlassNavigation(c *ui.Context, wide bool, background ui.Colo
 func (a *App) mobileAddHost(c *ui.Context, background ui.Color) {
 	label := a.T("Add host")
 	if !a.mobileGlassEnabled() {
-		if ui.PrimaryButton(c, label).Height(44).Clicked() {
+		if connectionToolbarButton(c, iconPlus, label, label, a.connectionToolbarHeight()).Clicked() {
 			a.BeginNewHost()
+			c.Invalidate()
 		}
 		return
 	}
