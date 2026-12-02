@@ -261,8 +261,7 @@ func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) s
 		session.SSHSessionName = name
 	}
 	a.addSessionTab(session)
-	switch host.Protocol {
-	case domain.ProtocolSSH, domain.ProtocolVNC, domain.ProtocolRDP, domain.ProtocolTelnet, domain.ProtocolSerial:
+	if !session.Local {
 		a.trackRecentConnection(id, hostConnectionRef(host))
 	}
 	a.startHostSession(id, host)
@@ -390,6 +389,9 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	})
 	a.Sessions = append(a.Sessions, child)
 	a.focusNewPane(newID)
+	if !child.Local {
+		a.trackRecentConnection(newID, hostConnectionRef(host))
+	}
 	a.startHostSession(newID, host)
 	_ = a.persist()
 }
@@ -1324,6 +1326,7 @@ func (a *App) OpenSFTP(hostID string) {
 				return
 			}
 			a.sftpClient = client
+			a.rememberRecentConnection(hostConnectionRef(host))
 			a.loadSFTP(home)
 			a.activateTransfers(transfer)
 		})

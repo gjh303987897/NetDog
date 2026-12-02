@@ -5,15 +5,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netdog/internal/domain"
 	"netdog/internal/theme"
 )
 
 func (a *App) servicesPage(c *ui.Context, colors theme.Palette) {
 	ui.Column(c.Key("services-page")).Fill().MinWidth(0).MinHeight(0).Background(colors.Panel).Children(func() {
 		if a.mobile == nil {
-			a.pageHeader(c, "Services", "", "New Local Terminal", func() { a.OpenLocalTerminal() },
-				func() { a.connectionGroupButton(c, SectionServices, domain.ConnectionRef{}) })
+			a.pageHeader(c, "Services", "", "New Local Terminal", func() { a.OpenLocalTerminal() })
 		} else {
 			ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("Services")).FontSize(24).Bold().Grow(1).MinWidth(0)
@@ -21,9 +19,8 @@ func (a *App) servicesPage(c *ui.Context, colors theme.Palette) {
 					a.Section = SectionPersistentSSH
 				}
 			})
-			ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Children(func() {
 				a.serviceSearch(c)
-				a.connectionGroupButton(c, SectionServices, domain.ConnectionRef{})
 			})
 			ui.Divider(c)
 		}

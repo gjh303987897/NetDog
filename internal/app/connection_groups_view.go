@@ -196,7 +196,7 @@ func (a *App) connectionGroupFields(c *ui.Context, dialog *connectionGroupDialog
 		query := strings.ToLower(strings.TrimSpace(dialog.query))
 		shown := false
 		for _, conn := range catalog {
-			if (dialog.section != SectionServices && dialog.section != conn.section) || !a.matchesConnection(conn, query) {
+			if dialog.section != conn.section || !a.matchesConnection(conn, query) {
 				continue
 			}
 			shown = true

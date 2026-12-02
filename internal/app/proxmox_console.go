@@ -41,6 +41,7 @@ func (a *App) openProxmoxTerminal(config domain.ProxmoxConnection, guest proxmox
 	}
 	a.proxmox.consoles[id] = console
 	a.addSessionTab(domain.Session{ID: id, Title: guest.Label(), Kind: domain.SessionProxmoxConsole})
+	a.trackRecentConnection(id, proxmoxConnectionRef(config.ID))
 	a.connectProxmoxTerminal(id, console)
 }
 

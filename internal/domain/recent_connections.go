@@ -2,7 +2,10 @@ package domain
 
 const RecentConnectionLimit = 5
 
-// RecentConnections lists saved profiles from most to least recently opened.
+// SQLiteFileConnection identifies a local SQLite file by its absolute path.
+const SQLiteFileConnection = "sqlite-file"
+
+// RecentConnections lists saved profiles and local SQLite files from most to least recently opened.
 type RecentConnections []ConnectionRef
 
 func (r RecentConnections) Remember(ref ConnectionRef) RecentConnections {

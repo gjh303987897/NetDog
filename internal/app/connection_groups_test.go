@@ -46,39 +46,33 @@ func TestConnectionGroupsAcrossServices(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			selectGroup := func() {
+			if _, ok := tt.Find("Group connections…"); ok {
+				t.Fatal("services should not show a bulk grouping button")
+			}
+			if a.mobile != nil {
+				a.showMobilePage(mobileHosts)
+			} else {
+				a.Section = SectionKnownHosts
+			}
+			tt.Frame()
+			selectHostGroup := func() {
 				t.Helper()
-				click("Group connections…")
+				click("Edit groups…")
 				click("Group name")
 				tt.Type("Data center")
-				for _, label := range []string{host.Label, vnc.Label, pve.Name, db.Name} {
-					click(label)
-				}
-				if !tt.HasText("Selected connections: 4") {
-					t.Fatal("batch selection did not include all four connections")
-				}
+				click(host.Label)
 				click("Apply group")
 				if !tt.HasText("From Lab to Data center") || a.connectionGroups.Name(hostConnectionRef(host), host.Group) != "Lab" {
 					t.Fatal("moving the imported host should show a confirmation before writing")
 				}
 			}
-			selectGroup()
+			selectHostGroup()
 			click("Cancel")
 			if len(a.connectionGroups.ConnectionGroups) != 0 || a.connectionGroupEdit != nil {
 				t.Fatal("cancel did not preserve all memberships")
 			}
-			selectGroup()
+			selectHostGroup()
 			click("Confirm move")
-			if !tt.HasText("Data center") || len(a.connectionGroups.ConnectionGroups) != 4 {
-				t.Fatal("confirmed batch is missing from the services page")
-			}
-			click("Search services")
-			tt.Type("data center")
-			for _, label := range []string{host.Label, vnc.Label, pve.Name, db.Name} {
-				if !tt.HasText(label) {
-					t.Fatalf("group search hid %q", label)
-				}
-			}
 			for _, tc := range []struct {
 				section Section
 				label   string
@@ -91,6 +85,13 @@ func TestConnectionGroupsAcrossServices(t *testing.T) {
 					a.Section = tc.section
 				}
 				tt.Frame()
+				if tc.section != SectionKnownHosts {
+					click(connectionGroupTitle(tc.section))
+					click("Choose existing group")
+					click("Data center")
+					click(tc.label)
+					click("Apply group")
+				}
 				if !tt.HasText("Data center") || !tt.HasText(tc.label) {
 					t.Fatalf("%s does not show its grouped connection %q", tc.section, tc.label)
 				}
@@ -109,6 +110,24 @@ func TestConnectionGroupsAcrossServices(t *testing.T) {
 					click("Cancel")
 				}
 			}
+			if a.mobile != nil {
+				a.showMobilePage(mobileServices)
+			} else {
+				a.Section = SectionServices
+			}
+			tt.Frame()
+			if !tt.HasText("Data center") || len(a.connectionGroups.ConnectionGroups) != 4 {
+				t.Fatal("the shared group is missing from the services page")
+			}
+			click("Search services")
+			tt.Type("data center")
+			for _, label := range []string{host.Label, vnc.Label, pve.Name, db.Name} {
+				if !tt.HasText(label) {
+					t.Fatalf("group search hid %q", label)
+				}
+			}
+			a.Section = SectionDatabase
+			tt.Frame()
 			click("Actions for database " + db.Name)
 			click("Change group…")
 			click("Choose existing group")

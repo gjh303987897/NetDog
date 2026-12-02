@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -32,6 +33,10 @@ func (a *App) recordRecentConnection(id string) {
 		return
 	}
 	delete(a.recent.pending, id)
+	a.rememberRecentConnection(ref)
+}
+
+func (a *App) rememberRecentConnection(ref domain.ConnectionRef) {
 	if !a.hasRecentProfile(ref) {
 		return
 	}
@@ -53,6 +58,8 @@ func (a *App) hasRecentProfile(ref domain.ConnectionRef) bool {
 		return slices.ContainsFunc(a.database.connections, func(config domain.DatabaseConnection) bool { return config.ID == ref.ID })
 	case domain.ProxmoxConnectionKind:
 		return slices.ContainsFunc(a.proxmox.connections, func(config domain.ProxmoxConnection) bool { return config.ID == ref.ID })
+	case domain.SQLiteFileConnection:
+		return filepath.IsAbs(ref.ID)
 	default:
 		return false
 	}
@@ -71,7 +78,12 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 		for _, ref := range a.recent.history {
 			conn, found := references[ref]
 			if !found {
-				continue
+				if ref.Kind != domain.SQLiteFileConnection || !filepath.IsAbs(ref.ID) {
+					continue
+				}
+				config := domain.DatabaseConnection{Engine: domain.SQLite, File: ref.ID, AllowEdits: a.database.editFiles}
+				conn = savedDatabaseConnection(&config)
+				conn.Ref = ref
 			}
 			hasRecent = true
 			if a.matchesConnection(conn, query) {

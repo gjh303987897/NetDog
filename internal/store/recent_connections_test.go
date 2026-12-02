@@ -1,6 +1,7 @@
 package store
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -19,6 +20,7 @@ func TestRecentConnectionsPersistOnDevice(t *testing.T) {
 	want := domain.RecentConnections{
 		{Kind: domain.HostConnection, ID: "test"},
 		{Kind: domain.ProxmoxConnectionKind, ID: "test"},
+		{Kind: domain.SQLiteFileConnection, ID: filepath.Join(dir, "records.sqlite")},
 	}
 	if err := s.SaveRecentConnections(want); err != nil {
 		t.Fatal(err)

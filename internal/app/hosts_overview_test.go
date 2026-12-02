@@ -2,14 +2,17 @@ package app
 
 import (
 	"database/sql"
+	"net"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
 	"netdog/internal/store"
+	"netdog/internal/testutil/sshtest"
 )
 
 func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
@@ -27,6 +30,7 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := domain.DatabaseConnection{ID: proxmox.ID, Name: "Local records", Engine: domain.SQLite, File: path}
+	ssh := sshtest.Start(t, "Edge Gateway", nil)
 	for _, layout := range []struct {
 		name, platform string
 		width, height  int
@@ -52,8 +56,21 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 				a.MobileWindowOptions(layout.platform)
 			}
 			wide := layout.platform == "ios"
-			host := domain.Host{ID: "edge", Label: "Edge Gateway", Hostname: "example.net", Protocol: domain.ProtocolSSH}
-			if err := vault.Save(store.State{Section: string(SectionKnownHosts), Hosts: []domain.Host{host}}); err != nil {
+			host := ssh.Host
+			address, _ := startDesktopTestServer(t, nil)
+			hostname, port, err := net.SplitHostPort(address)
+			if err != nil {
+				t.Fatal(err)
+			}
+			vncPort, err := strconv.Atoi(port)
+			if err != nil {
+				t.Fatal(err)
+			}
+			vnc := domain.Host{ID: "screen", Label: "Lab display", Hostname: hostname, Port: vncPort, Protocol: domain.ProtocolVNC}
+			settings := domain.DefaultSettings()
+			settings.VerifyHostKeys = false
+			settings.RestoreSessions = false
+			if err := vault.Save(store.State{Section: string(SectionKnownHosts), Hosts: []domain.Host{host, vnc}, Settings: settings}); err != nil {
 				t.Fatal(err)
 			}
 			if err := a.AttachStore(vault); err != nil {
@@ -139,6 +156,53 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 			if !slices.Equal(reopened.recent.history, want) {
 				t.Fatalf("reopening from the list did not move the service to the top: %v", reopened.recent.history)
 			}
+			for _, profile := range []domain.Host{host, vnc} {
+				reopened.OpenHost(profile)
+				waitSSHState(t, reopened, func() bool {
+					tab, _ := reopened.session(reopened.Active)
+					return tab.Status == domain.SessionConnected
+				})
+			}
+			reopened.openLocalSQLiteFile(path)
+			waitSSHState(t, reopened, func() bool {
+				tab, _ := reopened.session(reopened.Active)
+				return tab.Status == domain.SessionConnected
+			})
+			want = append(domain.RecentConnections{
+				{Kind: domain.SQLiteFileConnection, ID: path}, hostConnectionRef(vnc), hostConnectionRef(host),
+			}, want...)
+			mixed := New()
+			t.Cleanup(mixed.CloseAll)
+			if layout.platform != "" {
+				mixed.MobileWindowOptions(layout.platform)
+			}
+			if err := mixed.AttachStore(vault); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(mixed.recent.history, want) {
+				t.Fatalf("mixed recent history = %v, want %v", mixed.recent.history, want)
+			}
+			mixedUI := ui.NewTester(mixed.View, layout.width, layout.height)
+			heading, _ := mixedUI.Find("Recent connections")
+			previous := heading
+			for _, label := range []string{filepath.Base(path), vnc.Label, host.Label, proxmox.Name, db.Name} {
+				card, found := mixedUI.Find(label)
+				// The iPad keeps saved SSH hosts in the sidebar as well.
+				if wide && label == host.Label && card.X < 264 {
+					continue
+				}
+				if !found || card.Y < previous.Y || card.Y == previous.Y && card.X <= previous.X {
+					t.Fatalf("recent card %q is missing or out of order: %v after %v", label, card, previous)
+				}
+				previous = card
+			}
+			if err := mixedUI.Click(filepath.Base(path)); err != nil {
+				t.Fatal(err)
+			}
+			waitSSHState(t, mixed, func() bool {
+				session := mixed.database.sessions[mixed.Active]
+				return session != nil && session.client != nil && session.config.File == path
+			})
 		})
 	}
 }

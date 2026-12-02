@@ -90,6 +90,9 @@ func TestSFTPBrowserPDFPreviewWithSlowRead(t *testing.T) {
 	a.OpenSFTP(server.Host.ID)
 	t.Cleanup(a.CloseAll)
 	waitSSHState(t, a, func() bool { return !a.sftpLoading && len(a.sftpEntries) == 3 })
+	if len(a.recent.history) != 1 || a.recent.history[0] != hostConnectionRef(server.Host) {
+		t.Fatalf("opening SFTP did not record the saved host: %v", a.recent.history)
+	}
 	tt := ui.NewTester(a.View, 1180, 760)
 	click := func(label string) {
 		t.Helper()

@@ -193,6 +193,7 @@ func (a *App) openPVEConsole(config domain.ProxmoxConnection, guest proxmox.Reso
 	a.addSessionTab(domain.Session{
 		ID: id, Title: guest.Label(), Desktop: domain.DesktopProxmox,
 	})
+	a.trackRecentConnection(id, proxmoxConnectionRef(config.ID))
 	a.addRemoteDesktop(id, open)
 }
 
