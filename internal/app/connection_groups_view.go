@@ -90,14 +90,14 @@ func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching 
 			}
 			c.Invalidate()
 		}
-		ui.PopoverMenuButton(c.Key("actions"), "…", func(menu *ui.Menu) {
+		connectionActionsButton(c.Key("actions"), a.T("Actions for group %s", name), height, func(menu *ui.Menu) {
 			if menu.Item(a.T("Rename group…")).Chosen() {
 				a.connectionGroupAdmin = &connectionGroupManagement{source: key, name: name}
 			}
 			if menu.Item(a.T("Disband group…")).Chosen() {
 				a.connectionGroupAdmin = &connectionGroupManagement{source: key, name: name, disband: true}
 			}
-		}).Label(a.T("Actions for group %s", name)).Height(height).MinWidth(height).Shrink(0)
+		})
 	})
 	return expanded
 }

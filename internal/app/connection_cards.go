@@ -47,16 +47,21 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 	}
 	ui.Box(c).FillWidth().MinWidth(0).Children(func() {
 		button := ui.ButtonBase(c.Key("open")).Label(content.name).Description(detail).Tooltip(detail).Disabled(!enabled).
-			FillWidth().MinWidth(0).MinHeight(116).Padding(12).Radius(12).Justify(ui.Start).FocusRingOffset(-2)
+			FillWidth().MinWidth(0).MinHeight(116).Padding(12).Radius(9).Justify(ui.Start).FocusRingOffset(-2)
 		surface, border := colors.PanelRaised, t.Border
 		switch {
 		case button.Pressed():
 			surface = t.SurfacePressed
-		case button.Hovered() || selected:
+		case button.Hovered():
 			surface = t.SurfaceHover
+		case selected:
+			surface = surface.Mix(t.Accent, 0.06)
 		}
 		if selected {
-			border = t.Accent
+			border = border.Mix(t.Accent, 0.48)
+			if c.Preferences().HighContrast {
+				border = t.Accent
+			}
 		}
 		button.Background(surface).Border(1, border).Children(func() {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
@@ -85,14 +90,38 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 			if a.mobile != nil {
 				size = 44
 			}
-			ui.PopoverMenuButton(c.Key("actions"), "…", actions).Label(actionLabel).
-				Absolute().Top(5).Right(5).Size(size, size)
+			connectionActionsButton(c.Key("actions"), actionLabel, size, actions).Absolute().Top(5).Right(5)
 		}
 		if button.Clicked() {
 			open()
 			c.Invalidate()
 		}
 	})
+}
+
+func connectionActionsButton(c *ui.Context, label string, size float32, actions func(*ui.Menu)) ui.Element {
+	t := c.Theme()
+	button := ui.ButtonBase(c).Label(label).Size(size, size).Shrink(0).Padding(0).Center().Radius(6).FocusRingOffset(-2)
+	color := t.TextMuted
+	if c.Preferences().HighContrast {
+		color = t.Text
+		button.Border(1, t.Border)
+	}
+	switch {
+	case button.Pressed():
+		button.Background(t.SurfacePressed)
+		color = t.Text
+	case button.Hovered():
+		button.Background(t.SurfaceHover)
+		color = t.Text
+	}
+	return button.Children(func() {
+		ui.Row(c).Gap(3).AccessHidden(true).Children(func() {
+			for range 3 {
+				ui.Box(c).Size(3, 3).Radius(1.5).Background(color)
+			}
+		})
+	}).PopoverMenuButton(actions, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
 }
 
 func connectionIconBadge(c *ui.Context, icon *ui.SVG) {

@@ -28,7 +28,7 @@ func (a *App) servicesPage(c *ui.Context, colors theme.Palette) {
 			ui.Divider(c)
 		}
 		ui.Scroll(c.Key("service-list")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(12).Gap(12).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Padding(14, 18, 20, 18).Gap(12).Children(func() {
 				a.savedConnectionGroups(c, colors)
 			})
 		})
@@ -83,7 +83,7 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 				} else if hasGrouped[service.section] {
 					label = "No ungrouped connections."
 				}
-				ui.Text(c, a.T(label)).Padding(2, 4, 6, 4).TextColor(c.Theme().TextMuted)
+				a.serviceEmptyState(c, label)
 			}
 			connectionCards(c, connections, func(c *ui.Context, conn savedConnection) {
 				a.overviewConnectionCard(c, colors, conn)
@@ -109,20 +109,44 @@ func (a *App) overviewConnectionCard(c *ui.Context, colors theme.Palette, conn s
 }
 
 func (a *App) serviceGroup(c *ui.Context, section Section, title, action string, content func()) {
-	ui.Column(c.Key(section)).FillWidth().MinWidth(0).Padding(8).Gap(6).
-		Radius(9).Border(1, c.Theme().Border).Children(func() {
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.T(title)).Grow(1).MinWidth(0).FontSize(14).FontWeight(600)
-			button := ui.Button(c, a.T("Manage")).Label(a.T(action)).Shrink(0)
-			if a.mobile != nil {
-				button.Height(44)
-			}
-			if button.Clicked() {
-				a.Section = section
-				_ = a.persist()
-				c.Invalidate()
-			}
+	t := c.Theme()
+	c = c.Key(section)
+	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+		ui.Divider(c).Background(t.Border)
+		ui.Row(c.Key("heading")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, a.T(title)).Grow(1).MinWidth(0).FontSize(15).FontWeight(600)
+			a.manageServiceButton(c.Key("manage"), section, action)
 		})
 		content()
 	})
+}
+
+func (a *App) manageServiceButton(c *ui.Context, section Section, action string) {
+	t := c.Theme()
+	height := float32(28)
+	if a.mobile != nil {
+		height = 44
+	}
+	button := ui.ButtonBase(c).Label(a.T(action)).Height(height).Shrink(0).Padding(0, 8).Radius(6)
+	color := t.Accent
+	if c.Preferences().HighContrast {
+		color = t.Text
+	}
+	switch {
+	case button.Pressed():
+		button.Background(t.SurfacePressed)
+	case button.Hovered():
+		button.Background(t.SurfaceHover)
+	}
+	if button.Children(func() {
+		ui.Text(c, a.T("Manage")).FontSize(13).FontWeight(600).TextColor(color).SingleLine().Role(ui.RoleNone)
+	}).Clicked() {
+		a.Section = section
+		_ = a.persist()
+		c.Invalidate()
+	}
+}
+
+func (a *App) serviceEmptyState(c *ui.Context, label string) {
+	ui.Text(c, a.T(label)).FontSize(12).TextColor(c.Theme().TextMuted).Padding(0, 0, 4, 0)
 }

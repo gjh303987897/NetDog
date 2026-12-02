@@ -64,9 +64,8 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 		references[conn.Ref] = conn
 	}
 	section := c.Key("recent-connections")
-	ui.Column(section).FillWidth().MinWidth(0).Padding(8).Gap(6).
-		Radius(9).Border(1, c.Theme().Border).Children(func() {
-		ui.Text(section, a.T("Recent connections")).Padding(2, 4).FontSize(14).FontWeight(600)
+	ui.Column(section).FillWidth().MinWidth(0).Gap(8).Children(func() {
+		ui.Text(section, a.T("Recent connections")).FontSize(15).FontWeight(600)
 		var visible []savedConnection
 		hasRecent := false
 		for _, ref := range a.recent.history {
@@ -83,16 +82,16 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 			a.overviewConnectionCard(c, colors, conn)
 		})
 		if a.recent.loadError != nil {
-			ui.Text(section, a.T("Could not load recent connections.")).TextColor(c.Theme().Danger).Padding(2, 4)
+			ui.Text(section, a.T("Could not load recent connections.")).TextColor(c.Theme().Danger)
 		} else if len(visible) == 0 {
 			label := "No recent connections."
 			if query != "" && hasRecent {
 				label = "No matching connections."
 			}
-			ui.Text(section, a.T(label)).TextColor(c.Theme().TextMuted).Padding(2, 4)
+			a.serviceEmptyState(section, label)
 		}
 		if a.recent.saveFailed {
-			ui.Text(section, a.T("Could not save recent connections.")).TextColor(c.Theme().Danger).Padding(2, 4)
+			ui.Text(section, a.T("Could not save recent connections.")).TextColor(c.Theme().Danger)
 		}
 	})
 }
