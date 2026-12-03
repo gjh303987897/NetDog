@@ -9,15 +9,12 @@ import (
 	sshTransport "netdog/internal/transport/ssh"
 )
 
-func (a *App) terminalViewport(c *ui.Context, id string, content func()) {
-	ui.Column(c.Key("terminal-viewport")).Grow(1).Shrink(1).FillWidth().MinWidth(0).MinHeight(0).Children(func() {
-		content()
-		latency := a.Settings.TerminalTelemetry.Shows(domain.TerminalMetricLatency)
-		if latency {
-			a.sshLatencyView(c, id)
-		}
-		a.terminalTelemetryView(c, id, latency)
-	})
+func (a *App) terminalConnectionOverlay(c *ui.Context, id string) {
+	latency := a.Settings.TerminalTelemetry.Shows(domain.TerminalMetricLatency)
+	if latency {
+		a.sshLatencyView(c, id)
+	}
+	a.terminalTelemetryView(c, id, latency)
 }
 
 func (a *App) sshLatencyView(c *ui.Context, id string) {

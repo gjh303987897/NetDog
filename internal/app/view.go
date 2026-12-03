@@ -137,6 +137,7 @@ func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette, size paneSi
 		} else {
 			a.activeTerminal(c, colors)
 		}
+		a.terminalConnectionOverlay(c, a.Active)
 		a.paneLimitFeedback(c, rootID)
 	})
 }
@@ -1265,6 +1266,10 @@ func (a *App) activeTerminal(c *ui.Context, colors theme.Palette) {
 	a.workspacePane(c, a.Active, colors, false)
 }
 
+func terminalViewport(c *ui.Context, content func()) {
+	ui.Column(c.Key("terminal-viewport")).Grow(1).Shrink(1).FillWidth().MinWidth(0).MinHeight(0).Children(content)
+}
+
 func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool) {
 	session, ok := a.session(id)
 	if !ok {
@@ -1298,7 +1303,7 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
 			return
 		}
-		a.terminalViewport(c, id, func() {
+		terminalViewport(c, func() {
 			view := a.desktopCommandTerminal(c.Key("command-terminal"), id, term).Fill()
 			a.terminalFocus(view, id, autoFocus)
 		})

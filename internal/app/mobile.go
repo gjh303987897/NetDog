@@ -474,7 +474,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	if console {
 		label = a.T("LXC terminal")
 	}
-	a.terminalViewport(c, id, func() {
+	terminalViewport(c, func() {
 		surface := ui.ButtonBase(c.Key("command-terminal")).Fill().Padding(0).Clip().Label(label)
 		if connected && a.mobile.apple {
 			a.mobileTerminalInput(c, surface, id, term, lh)
@@ -488,6 +488,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 		drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
 			term.history, term.offset = frame.History, frame.Offset
 		}, a.terminalInlineLookup(id))
+		a.terminalConnectionOverlay(c, id)
 	})
 	if !console {
 		a.terminalMarkdownPanel(c, id, true)

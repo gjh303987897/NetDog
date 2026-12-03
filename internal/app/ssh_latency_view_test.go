@@ -25,10 +25,11 @@ func TestSSHLatencyKeepsTargetVisibleInNarrowTerminal(t *testing.T) {
 	clicked := false
 	view := func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
-			a.terminalViewport(c, "one", func() {
+			terminalViewport(c, func() {
 				if ui.ButtonBase(c).Fill().Label("Terminal output").Clicked() {
 					clicked = true
 				}
+				a.terminalConnectionOverlay(c, "one")
 			})
 		})
 	}
