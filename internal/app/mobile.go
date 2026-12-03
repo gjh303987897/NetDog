@@ -148,7 +148,7 @@ func (a *App) mobileView(c *ui.Context) {
 		case a.Section == SectionProxmox:
 			showPage(SectionProxmox, func() { a.proxmoxView(c, colors, true) })
 		case a.Section == SectionPersistentSSH:
-			showPage(SectionPersistentSSH, func() { a.persistentSSHView(c, true) })
+			showPage(SectionPersistentSSH, func() { a.persistentSSHView(c, colors) })
 		case a.hostEditor && a.mobile.deleteHost != "" && a.mobile.deleteHost == a.editingHost:
 			id := a.mobile.deleteHost
 			ui.Column(c).Fill().Center().Padding(16).Gap(12).Children(func() {
@@ -168,6 +168,8 @@ func (a *App) mobileView(c *ui.Context) {
 			a.hostEditorView(c, colors)
 		case a.Section == SectionVNC:
 			showPage(SectionVNC, func() { a.vncPage(c, colors) })
+		case a.Section == SectionKeychain:
+			showPage(SectionKeychain, func() { a.keychainPage(c, colors) })
 		case a.keyEditor:
 			a.keyEditorView(c, colors)
 		default:
@@ -244,6 +246,8 @@ func (a *App) showMobilePage(page mobilePage) {
 	switch page {
 	case mobileServices:
 		a.Section = SectionServices
+	case mobileSettings:
+		a.Section = SectionSettings
 	case mobileHosts, mobileSessions:
 		a.Section = SectionHosts
 	}
@@ -454,20 +458,9 @@ func (a *App) mobileSettingsView(c *ui.Context) {
 				ui.Text(c, a.saveErr.Error()).FontSize(12).TextColor(c.Theme().Danger)
 			}
 			ui.Divider(c)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, a.T("Keychain")).Bold().Grow(1)
-				if ui.Button(c, a.T("Add key")).Height(44).Clicked() {
-					a.BeginNewKey()
-				}
-			})
-			for _, key := range a.Keys {
-				ui.Row(c.Key(key.ID)).AlignItems(ui.Center).Gap(8).Children(func() {
-					a.keySummary(c, key)
-					a.privateKeyViewButton(c, key)
-					if ui.Button(c, a.T("Edit")).Height(44).Clicked() {
-						a.EditKey(key.ID)
-					}
-				})
+			if ui.Button(c, a.T("Keychain")).MinHeight(44).Clicked() {
+				a.Section = SectionKeychain
+				c.Invalidate()
 			}
 		})
 	})

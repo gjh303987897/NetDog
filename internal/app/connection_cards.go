@@ -35,7 +35,10 @@ func connectionCardSlot(c *ui.Context) ui.Element {
 type connectionCardContent struct {
 	name, protocol, address string
 	description, status     string
+	metadata                string
+	statusColor             ui.Color
 	showProtocol            bool
+	wrapAddress             bool
 	badge                   func()
 }
 
@@ -49,6 +52,9 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 	if content.description != "" {
 		detail += "\n" + content.description
 	}
+	if content.metadata != "" {
+		detail += "\n" + content.metadata
+	}
 	if content.status != "" {
 		detail += "\n" + content.status
 	}
@@ -58,11 +64,17 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 	}
 	highContrast := c.Preferences().HighContrast
 	ui.Box(c).FillWidth().MinWidth(0).Children(func() {
-		button := ui.ButtonBase(c.Key("open")).Label(content.name).Description(detail).Tooltip(detail).Disabled(!enabled).
-			FillWidth().MinWidth(0).MinHeight(68).Padding(10, 12).Radius(11).Justify(ui.Start).FocusRingOffset(-2)
+		var card ui.Element
+		if open != nil {
+			card = ui.ButtonBase(c.Key("open")).Label(content.name).Description(detail).
+				Disabled(!enabled).Justify(ui.Start).FocusRingOffset(-2)
+		} else {
+			card = ui.Box(c.Key("surface")).Row().AlignItems(ui.Center)
+		}
+		card.Tooltip(detail).FillWidth().MinWidth(0).MinHeight(68).Padding(10, 12).Radius(11)
 		surface, border := colors.PanelRaised, t.Border
-		pressed := button.Pressed()
-		hovered := !pressed && button.Hovered()
+		pressed := open != nil && card.Pressed()
+		hovered := open != nil && !pressed && card.Hovered()
 		switch {
 		case pressed:
 			surface = t.SurfacePressed
@@ -91,7 +103,7 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 				offset = 5
 				shadow = shadow.Alpha(1.22)
 			}
-			button.Shadow(0, offset, 12, -2, shadow).InsetShadow(0, 1, 0, 0, rim)
+			card.Shadow(0, offset, 12, -2, shadow).InsetShadow(0, 1, 0, 0, rim)
 		}
 		if selected {
 			border = border.Mix(t.Accent, 0.48)
@@ -99,7 +111,7 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 				border = t.Accent
 			}
 		}
-		button.Background(surface).Border(1, border).Children(func() {
+		card.Background(surface).Border(1, border).Children(func() {
 			row := ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center)
 			if actions != nil {
 				row.Padding(0, actionSize, 0, 0)
@@ -108,28 +120,44 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 				content.badge()
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Text(c, content.name).FontSize(15).Bold().SingleLine().Ellipsis("…")
-					ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
-						if content.showProtocol && content.protocol != "" {
-							ui.Text(c, content.protocol).FontSize(11).FontWeight(600).TextColor(t.TextMuted).
-								SingleLine().MinWidth(0).Ellipsis("…")
-							ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleNone)
-						}
-						ui.Text(c, content.address).Font("monospace").FontSize(12).TextColor(t.TextMuted).
-							SingleLine().Grow(1).MinWidth(0).Ellipsis("…")
-					})
+					if content.address != "" || content.showProtocol && content.protocol != "" {
+						ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
+							if content.showProtocol && content.protocol != "" {
+								ui.Text(c, content.protocol).FontSize(11).FontWeight(600).TextColor(t.TextMuted).
+									SingleLine().MinWidth(0).Ellipsis("…")
+								if content.address != "" {
+									ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleNone)
+								}
+							}
+							if content.address != "" {
+								address := ui.Text(c, content.address).Font("monospace").FontSize(12).
+									TextColor(t.TextMuted).Grow(1).MinWidth(0)
+								if !content.wrapAddress {
+									address.SingleLine().Ellipsis("…")
+								}
+							}
+						})
+					}
+					if content.metadata != "" {
+						ui.Text(c, content.metadata).FontSize(11).TextColor(t.TextMuted).MinWidth(0)
+					}
 					if content.status != "" {
-						ui.Text(c, content.status).FontSize(11).TextColor(t.TextMuted)
+						color := content.statusColor
+						if color == (ui.Color{}) {
+							color = t.TextMuted
+						}
+						ui.Text(c, content.status).FontSize(11).TextColor(color)
 					}
 				})
 			})
 		})
 		if actions != nil {
 			if a.mobile == nil {
-				button.ContextMenu(actions)
+				card.ContextMenu(actions)
 			}
 			connectionActionsButton(c.Key("actions"), actionLabel, actionSize, actions).Absolute().Top(5).Right(5)
 		}
-		if button.Clicked() {
+		if open != nil && card.Clicked() {
 			open()
 			c.Invalidate()
 		}

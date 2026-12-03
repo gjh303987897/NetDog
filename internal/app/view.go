@@ -172,7 +172,7 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 	case SectionProxmox:
 		a.proxmoxView(c, colors, false)
 	case SectionPersistentSSH:
-		a.persistentSSHView(c, false)
+		a.persistentSSHView(c, colors)
 	case SectionSettings:
 		a.settingsPage(c, colors)
 	case SectionKeychain:
@@ -193,68 +193,6 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 	}
 }
 
-func (a *App) pageHeader(c *ui.Context, title, subtitle, actionLabel string, onAction func(), secondary ...func()) {
-	ui.Row(c).Padding(14, 18).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Children(func() {
-			ui.Text(c, a.T(title)).FontSize(22).Bold()
-			if subtitle != "" {
-				ui.Text(c, a.T(subtitle)).FontSize(12).TextColor(c.Theme().TextMuted)
-			}
-		})
-		for _, draw := range secondary {
-			draw()
-		}
-		if ui.PrimaryButton(c, a.T(actionLabel)).Clicked() {
-			onAction()
-		}
-	})
-	ui.Divider(c).Background(c.Theme().Border)
-}
-
-func (a *App) vaultRow(c *ui.Context, title, detail, deleteLabel string, del func()) {
-	ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Children(func() {
-			ui.Text(c, title).Bold().SingleLine()
-			ui.Text(c, detail).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
-		})
-		if ui.ButtonBase(c).Label(deleteLabel).Tooltip(a.T("Delete")).Size(26, 26).Radius(6).Children(func() {
-			ui.Icon(c, iconClose).FontSize(11)
-		}).Clicked() {
-			del()
-		}
-	})
-}
-
-func (a *App) keychainPage(c *ui.Context, colors theme.Palette) {
-	if a.keyEditor {
-		a.keyEditorView(c, colors)
-		return
-	}
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		a.pageHeader(c, "Keychain", "SSH identities and public keys.", "Add key", a.AddKey)
-		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
-				for _, key := range a.Keys {
-					key := key
-					if key.Matches(a.Query) {
-						ui.Row(c.Key("key-" + key.ID)).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
-							a.keySummary(c, key)
-							a.copyPublicKeyButton(c, key)
-							a.privateKeyViewButton(c, key)
-							if ui.Button(c, a.T("Edit")).Clicked() {
-								a.EditKey(key.ID)
-							}
-							if ui.Button(c, a.T("Delete")).Label(a.T("Delete %s", key.DisplayName())).Clicked() {
-								a.DeleteKey(key.ID)
-							}
-						})
-					}
-				}
-			})
-		})
-	})
-}
-
 func (a *App) keySummary(c *ui.Context, key domain.SSHKey) {
 	algorithm, fingerprint := key.PublicKeyDetails()
 	ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
@@ -264,14 +202,18 @@ func (a *App) keySummary(c *ui.Context, key domain.SSHKey) {
 		} else {
 			ui.Text(c, a.T("No public key fingerprint")).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
-		status := "No passphrase saved"
-		if domain.EffectivePassphraseMode(key.PassphraseMode, key.Passphrase) == domain.PassphraseRemember && key.Passphrase != "" {
-			status = "Passphrase saved"
-		} else if a.runKeyPassphrases["key:"+key.ID].passphrase != "" {
-			status = "Passphrase remembered for this run"
-		}
-		ui.Text(c, a.T(status)).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Text(c, a.keyPassphraseStatus(key)).FontSize(11).TextColor(c.Theme().TextMuted)
 	})
+}
+
+func (a *App) keyPassphraseStatus(key domain.SSHKey) string {
+	if domain.EffectivePassphraseMode(key.PassphraseMode, key.Passphrase) == domain.PassphraseRemember && key.Passphrase != "" {
+		return a.T("Passphrase saved")
+	}
+	if a.runKeyPassphrases["key:"+key.ID].passphrase != "" {
+		return a.T("Passphrase remembered for this run")
+	}
+	return a.T("No passphrase saved")
 }
 
 func (a *App) copyPublicKeyButton(c *ui.Context, key domain.SSHKey) {
@@ -371,35 +313,6 @@ func (a *App) keyEditorView(c *ui.Context, colors theme.Palette) {
 	})
 }
 
-func (a *App) snippetsPage(c *ui.Context, colors theme.Palette) {
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		a.pageHeader(c, "Snippets", "Reusable commands for every host.", "Add snippet", a.AddSnippet)
-		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
-				for _, snippet := range a.Snippets {
-					snippet := snippet
-					if snippet.Matches(a.Query) {
-						ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
-							ui.Column(c).Grow(1).Children(func() {
-								ui.Text(c, snippet.DisplayName()).Bold().SingleLine()
-								ui.Text(c, snippet.Command).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
-							})
-							if ui.Button(c, a.T("Run")).Disabled(a.terminals[a.Active] == nil).Clicked() {
-								a.RunSnippet(snippet.ID)
-							}
-							if ui.ButtonBase(c).Label(a.T("Delete %s", snippet.DisplayName())).Tooltip(a.T("Delete")).Size(26, 26).Radius(6).Children(func() {
-								ui.Icon(c, iconClose).FontSize(11)
-							}).Clicked() {
-								a.DeleteSnippet(snippet.ID)
-							}
-						})
-					}
-				}
-			})
-		})
-	})
-}
-
 func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 	background := connectionListBackground(c, colors)
 	a.connectionListPage(c.Key("known-hosts-page"), colors, "Known Hosts", "Saved host list", "Search hosts", &a.Query,
@@ -460,58 +373,6 @@ func (a *App) vncPage(c *ui.Context, colors theme.Palette) {
 			}
 			a.groupedHostCards(c, colors, hosts, searching)
 		})
-}
-
-func (a *App) portForwardsPage(c *ui.Context, colors theme.Palette) {
-	if a.portEditor {
-		a.portEditorView(c, colors)
-		return
-	}
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
-		a.pageHeader(c, "Port Forwarding", "Saved local SSH tunnels.", "Add forward", a.AddPortForward)
-		ui.Scroll(c).Grow(1).Padding(16).Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
-				for _, port := range a.Ports {
-					port := port
-					if port.Matches(a.Query) {
-						running := a.PortRunning(port.ID)
-						hostLabel := a.portForwardHostLabel(port.HostID)
-						ui.Row(c).FillWidth().Padding(12).Gap(12).AlignItems(ui.Center).Children(func() {
-							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-								ui.Text(c, port.Label).Bold().SingleLine()
-								ui.Text(c, port.Address()).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
-								ui.Text(c, hostLabel).Tooltip(hostLabel).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
-								if status := a.PortStatus(port.ID); status != "" {
-									color := c.Theme().TextMuted
-									if running {
-										color = c.Theme().Success
-									} else if a.PortFailed(port.ID) {
-										color = c.Theme().Danger
-									}
-									ui.Text(c, status).FontSize(11).TextColor(color).SingleLine()
-								}
-							})
-							if running {
-								if ui.Button(c, a.T("Stop")).Clicked() {
-									a.StopPortForward(port.ID)
-								}
-							} else if ui.Button(c, a.T("Start")).Clicked() {
-								a.StartPortForward(port.ID)
-							}
-							if ui.Button(c, a.T("Edit")).Clicked() {
-								a.EditPortForward(port.ID)
-							}
-							if ui.ButtonBase(c).Label(a.T("Delete %s", port.Label)).Tooltip(a.T("Delete")).Size(26, 26).Radius(6).Children(func() {
-								ui.Icon(c, iconClose).FontSize(11)
-							}).Clicked() {
-								a.DeletePortForward(port.ID)
-							}
-						})
-					}
-				}
-			})
-		})
-	})
 }
 
 func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
@@ -804,7 +665,8 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 		})
 
 	listOnPage := a.Section == SectionServices || a.Section == SectionKnownHosts || a.Section == SectionVNC ||
-		a.Section == SectionDatabase || a.Section == SectionProxmox ||
+		a.Section == SectionDatabase || a.Section == SectionProxmox || a.Section == SectionPersistentSSH ||
+		a.Section == SectionKeychain || a.Section == SectionSnippets || a.Section == SectionPorts ||
 		(a.Section == SectionHosts && len(a.Sessions) == 0 && !a.hostEditor && !a.sftpOpen)
 	if !listOnPage {
 		ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).

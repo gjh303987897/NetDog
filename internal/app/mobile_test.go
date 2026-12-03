@@ -57,6 +57,35 @@ func TestMobileSSHWorkspace(t *testing.T) {
 	}
 }
 
+func TestMobileKeychainCardActions(t *testing.T) {
+	a := New()
+	a.MobileWindowOptions("android")
+	a.Settings.Language = domain.LanguageEnglish
+	a.Keys = []domain.SSHKey{{ID: "test", Label: "Deployment key"}}
+	tt := ui.NewTester(a.View, 360, 760)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click("Settings")
+	tt.Scroll(180, 550, 0, 800)
+	click("Keychain")
+	click("Search keys")
+	tt.Type("deployment")
+	click("Options for Deployment key")
+	click("Edit")
+	if !a.keyEditor || a.editingKey != "test" {
+		t.Fatal("the key card menu did not open its editor")
+	}
+	click("Cancel")
+	click("Back")
+	if a.Section != SectionSettings || !tt.HasText("Settings") {
+		t.Fatal("keychain did not return to mobile settings")
+	}
+}
+
 func TestMobileTerminalThroughJumpHost(t *testing.T) {
 	targetServer := sshtest.Start(t, "target", nil)
 	target := targetServer.Host

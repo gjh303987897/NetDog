@@ -7,81 +7,93 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
+	"netdog/internal/theme"
 )
 
-func (a *App) persistentSSHView(c *ui.Context, mobile bool) {
+func (a *App) persistentSSHView(c *ui.Context, colors theme.Palette) {
 	workspace := &a.persistentSSH
 	if len(workspace.records) > 0 {
 		c.After(persistentSSHInterval)
 	}
-	ui.Column(c.Key("persistent-ssh-workspace")).Fill().MinHeight(0).Children(func() {
-		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			if mobile && ui.Button(c, a.T("Back")).Height(44).Clicked() {
-				a.showMobilePage(a.mobile.page)
+	a.connectionListPage(c.Key("persistent-ssh-workspace"), colors, "Persistent sessions", "Saved persistent sessions",
+		"Search persistent sessions", &workspace.query, func(c *ui.Context, height float32) {
+			if a.mobile != nil {
+				a.connectionBackButton(c.Key("back"), height, func() { a.showMobilePage(a.mobile.page) })
 			}
-			ui.Text(c, a.T("Persistent sessions")).Bold().FontSize(20).Grow(1).MinWidth(0)
-			if ui.Button(c, a.T("Refresh")).Height(44).
+			label := a.T("Refresh")
+			if connectionToolbarButton(c.Key("refresh"), iconRefresh, label, label, height).
 				Disabled(workspace.poll != nil || len(workspace.records) == 0).Clicked() {
 				workspace.nextPoll = time.Time{}
 			}
-		})
-		ui.Divider(c)
-		if !workspace.feedback.Empty() {
-			ui.Text(c, workspace.feedback.Text(a.Locale())).Padding(8, 12).FontSize(12).TextColor(c.Theme().TextMuted)
-		}
-		ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
-			ui.Column(c).FillWidth().Padding(12).Gap(10).Children(func() {
-				if len(workspace.records) == 0 {
-					ui.Text(c, a.T("No persistent SSH sessions. Open one or run a persistent task from an SSH host’s connection options.")).
-						TextColor(c.Theme().TextMuted)
+		}, func(c *ui.Context) {
+			if !workspace.feedback.Empty() {
+				ui.Text(c, workspace.feedback.Text(a.Locale())).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
+			query := strings.ToLower(strings.TrimSpace(workspace.query))
+			var records []domain.PersistentSSHSession
+			for i := len(workspace.records) - 1; i >= 0; i-- {
+				record := workspace.records[i]
+				if !strings.Contains(strings.ToLower(record.Name), query) {
+					host, route := a.persistentSSHHost(record)
+					if route == nil || (!strings.Contains(strings.ToLower(host.Label), query) &&
+						!strings.Contains(strings.ToLower(host.Address()), query)) {
+						continue
+					}
 				}
-				for i := len(workspace.records) - 1; i >= 0; i-- {
-					record := workspace.records[i]
-					a.persistentSSHRow(c.Key(record.Name), record)
-				}
+				records = append(records, record)
+			}
+			if len(records) == 0 {
+				a.managementListEmpty(c, workspace.query, "No persistent SSH sessions. Open one or run a persistent task from an SSH host’s connection options.")
+			}
+			connectionCards(c, records, func(c *ui.Context, record domain.PersistentSSHSession) {
+				a.persistentSSHCard(c.Key(record.Name), colors, record)
 			})
 		})
-	})
 }
 
-func (a *App) persistentSSHRow(c *ui.Context, record domain.PersistentSSHSession) {
+func (a *App) persistentSSHCard(c *ui.Context, colors theme.Palette, record domain.PersistentSSHSession) {
 	host, route := a.persistentSSHHost(record)
 	status := a.persistentSSH.status[record.Name]
+	address := ""
+	metadata := a.T("The saved SSH route has changed.")
 	if route == nil {
 		status = domain.PersistentTaskStatus{State: domain.TaskUnknown}
+	} else {
+		address = host.Label + " · " + host.Address()
+		metadata = ""
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Padding(10).Radius(8).Background(c.Theme().Surface).Children(func() {
-		ui.Text(c, record.Name).Bold()
-		if route == nil {
-			ui.Text(c, a.T("The saved SSH route has changed.")).FontSize(12).TextColor(c.Theme().TextMuted)
-		} else {
-			ui.Text(c, host.Label+" · "+host.Address()).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
+	label, color := a.T("Task status unavailable"), c.Theme().TextMuted
+	switch status.State {
+	case domain.TaskRunning:
+		label, color = a.T("Task running"), c.Theme().Accent
+	case domain.TaskCompleted:
+		label, color = a.T("Task completed"), c.Theme().Success
+	case domain.TaskFailed:
+		label, color = a.T("Task stopped with an error"), c.Theme().Danger
+		if status.ExitCode != nil {
+			label += " · " + a.T("Exit code: %d", *status.ExitCode)
+		} else if status.Signal != "" {
+			label += " · " + a.T("Signal: %s", status.Signal)
 		}
-		label, color := a.T("Task status unavailable"), c.Theme().TextMuted
-		switch status.State {
-		case domain.TaskRunning:
-			label, color = a.T("Task running"), c.Theme().Accent
-		case domain.TaskCompleted:
-			label, color = a.T("Task completed"), c.Theme().Success
-		case domain.TaskFailed:
-			label, color = a.T("Task stopped with an error"), c.Theme().Danger
-		case domain.TaskMissing:
-			label = a.T("Remote session not found")
-		default:
-			if route != nil && a.persistentSSH.poll != nil && status.State == "" {
-				label = a.T("Checking task status…")
+	case domain.TaskMissing:
+		label = a.T("Remote session not found")
+	default:
+		if route != nil && a.persistentSSH.poll != nil && status.State == "" {
+			label = a.T("Checking task status…")
+		}
+	}
+	open := func() { a.openPersistentSSHTerminal(record, host) }
+	enabled := route != nil && status.State != domain.TaskMissing
+	connectionCardSlot(c).Children(func() {
+		content := connectionCardContent{
+			name: record.Name, address: address, metadata: metadata, status: label, statusColor: color,
+			badge: func() { connectionIconBadge(c, iconClock, c.Theme().Accent) },
+		}
+		a.connectionCard(c, colors, content, enabled, false, a.T("Options for %s", record.Name), func(m *ui.Menu) {
+			if m.Item(a.T("Open terminal")).Disabled(!enabled).Chosen() {
+				open()
 			}
-		}
-		ui.Text(c, label).Bold().TextColor(color)
-		if status.State == domain.TaskFailed && status.ExitCode != nil {
-			ui.Text(c, a.T("Exit code: %d", *status.ExitCode)).FontSize(12).TextColor(color)
-		} else if status.State == domain.TaskFailed && status.Signal != "" {
-			ui.Text(c, a.T("Signal: %s", status.Signal)).FontSize(12).TextColor(color)
-		}
-		if ui.Button(c, a.T("Open terminal")).Height(44).
-			Disabled(route == nil || status.State == domain.TaskMissing).Clicked() {
-			a.openPersistentSSHTerminal(record, host)
-		}
+		}, open)
 	})
 }
 

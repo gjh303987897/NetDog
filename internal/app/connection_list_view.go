@@ -63,9 +63,13 @@ func connectionSearchField(c *ui.Context, label string, query *string, height fl
 }
 
 func (a *App) serviceBackButton(c *ui.Context, height float32) {
+	a.connectionBackButton(c, height, func() { a.showMobilePage(mobileServices) })
+}
+
+func (a *App) connectionBackButton(c *ui.Context, height float32, back func()) {
 	label := a.T("Back")
 	if connectionToolbarButton(c, iconBack, "", label, height).Size(height, height).Padding(0).Center().Tooltip(label).Clicked() {
-		a.showMobilePage(mobileServices)
+		back()
 		c.Invalidate()
 	}
 }

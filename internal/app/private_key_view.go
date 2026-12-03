@@ -70,8 +70,12 @@ func (a *App) ObservePrivateKeyView() {
 	})
 }
 
+func (a *App) canViewPrivateKey(key domain.SSHKey) bool {
+	return deviceauth.Supported() && key.PrivateKey != "" && a.Window != nil
+}
+
 func (a *App) privateKeyViewButton(c *ui.Context, key domain.SSHKey) {
-	if !deviceauth.Supported() || key.PrivateKey == "" || a.Window == nil {
+	if !a.canViewPrivateKey(key) {
 		return
 	}
 	button := ui.Button(c, a.T("View private key"))
@@ -85,7 +89,7 @@ func (a *App) privateKeyViewButton(c *ui.Context, key domain.SSHKey) {
 }
 
 func (a *App) beginPrivateKeyView(key domain.SSHKey) {
-	if a.privateKeyView != nil || a.keyUnlockClosed || a.Window == nil || !deviceauth.Supported() || key.PrivateKey == "" {
+	if a.privateKeyView != nil || a.keyUnlockClosed || !a.canViewPrivateKey(key) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), privateKeyVerificationTimeout)

@@ -56,6 +56,9 @@ type App struct {
 	Query                string
 	serviceQuery         string
 	vncQuery             string
+	keyQuery             string
+	snippetQuery         string
+	portQuery            string
 	connectionGroups     domain.ConnectionGroupState
 	connectionGroupError error
 	connectionGroupEdit  *connectionGroupDialog

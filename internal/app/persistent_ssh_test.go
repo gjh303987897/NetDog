@@ -95,7 +95,7 @@ func TestSSHPersistentTaskPanelThroughJumpHost(t *testing.T) {
 	if !tester.HasText("Task running") {
 		t.Fatal("panel did not show a running task")
 	}
-	click("Open terminal")
+	click(record.Name)
 	id := a.Active
 	waitSSHState(t, a, func() bool { return a.sessionConns[id] != nil })
 	a.CloseSession(id)

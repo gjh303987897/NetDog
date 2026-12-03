@@ -155,9 +155,9 @@ func TestManagementNavigationWithOpenSessions(t *testing.T) {
 				content string
 			}{
 				{"Settings", SectionSettings, "Application behavior"},
-				{"Keychain", SectionKeychain, "SSH identities and public keys."},
-				{"Snippets", SectionSnippets, "Reusable commands for every host."},
-				{"Port Forwarding", SectionPorts, "Saved local SSH tunnels."},
+				{"Keychain", SectionKeychain, "No saved keys."},
+				{"Snippets", SectionSnippets, "No saved snippets."},
+				{"Port Forwarding", SectionPorts, "No saved port forwards."},
 				{"Hosts", SectionKnownHosts, "Known Hosts"},
 				{"Services", SectionServices, "Saved VNC connections"},
 			} {
@@ -251,6 +251,9 @@ func TestVaultSectionsAddAndDelete(t *testing.T) {
 		t.Fatalf("keys = %d", len(app.Keys))
 	}
 	tt.Frame()
+	if err := tt.Click("Options for New key"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Delete New key"); err != nil {
 		t.Fatal(err)
 	}
@@ -265,6 +268,26 @@ func TestVaultSectionsAddAndDelete(t *testing.T) {
 	}
 	if len(app.Snippets) != 1 {
 		t.Fatalf("snippets = %d", len(app.Snippets))
+	}
+	if err := tt.Click("Hide sidebar"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Search snippets"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("no such command")
+	if tt.HasText("echo hello") || !tt.HasText("No matching results.") {
+		t.Fatal("search did not filter snippets with the sidebar hidden")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if err := tt.Click("Options for New snippet"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Delete New snippet"); err != nil {
+		t.Fatal(err)
+	}
+	if len(app.Snippets) != 0 {
+		t.Fatal("snippet was not deleted from its card menu")
 	}
 }
 

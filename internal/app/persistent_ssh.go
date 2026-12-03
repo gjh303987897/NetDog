@@ -17,6 +17,7 @@ import (
 const persistentSSHInterval = 10 * time.Second
 
 type persistentSSHWorkspace struct {
+	query    string
 	records  []domain.PersistentSSHSession
 	status   map[string]domain.PersistentTaskStatus
 	poll     *persistentSSHPoll
