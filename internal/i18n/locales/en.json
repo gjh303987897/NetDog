@@ -896,6 +896,8 @@
   "Verifying host and authenticating…": "Verifying host and authenticating…",
   "Opening the remote terminal…": "Opening the remote terminal…",
   "Times out in %d s": "Times out in %d s",
+  "Hop %d of %d: %s": "Hop %d of %d: %s",
+  "Press Enter to reconnect": "Press Enter to reconnect",
   "Hop %d of %d · %s": "Hop %d of %d · %s",
   "Connecting to %s…": "Connecting to %s…",
   "TCP connected to %s.": "TCP connected to %s.",

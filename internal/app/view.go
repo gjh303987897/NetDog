@@ -663,23 +663,10 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 				ui.Text(c, brand.Name).Bold()
 				ui.Text(c, a.T("SSH workspace")).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
 			})
-		})
-
-	listOnPage := a.Section == SectionServices || a.Section == SectionKnownHosts || a.Section == SectionVNC ||
-		a.Section == SectionDatabase || a.Section == SectionProxmox || a.Section == SectionPersistentSSH ||
-		a.Section == SectionKeychain || a.Section == SectionSnippets || a.Section == SectionPorts ||
-		(a.Section == SectionHosts && len(a.Sessions) == 0 && !a.hostEditor && !a.sftpOpen)
-	if !listOnPage {
-		ui.Row(c.Key("sidebar-search")).Padding(10, 12, 12, 12).
-			Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconSearch).FontSize(15).TextColor(c.Theme().TextMuted)
-			ui.TextInput(c, &a.Query).Placeholder(a.T("Search hosts")).Label(a.T("Search hosts")).Grow(1).OnChange(func() {
-				a.Selected = ""
-			})
 			if inTerminal && !hostsOnly {
 				label := a.T("Show saved hosts only")
 				if ui.ButtonBase(c.Key("show-saved-hosts")).Label(label).Tooltip(label).Size(30, 30).Radius(6).
-					KeepFocus().Expanded(false).Children(func() {
+					Shrink(0).KeepFocus().Expanded(false).Children(func() {
 					ui.Icon(c, iconHosts).FontSize(15)
 				}).Clicked() {
 					a.terminalFullNavigation = false
@@ -687,7 +674,6 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 				}
 			}
 		})
-	}
 
 	body := ui.Box(c.Key("sidebar-body")).Grow(1).MinHeight(0).FillWidth().Clip()
 	target := float32(0)
@@ -715,6 +701,10 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 		panel.Children(func() {
 			hosts := a.visibleHosts(false)
 			a.savedHostsHeading(c, len(hosts), hostsOnly)
+			ui.Row(c.Key("saved-hosts-toolbar")).FillWidth().Shrink(0).Padding(0, 12, 8, 12).Children(func() {
+				connectionSearchField(c.Key("search"), a.T("Search hosts"), &a.Query, 34).
+					FillWidth().OnChange(func() { a.Selected = "" })
+			})
 			a.savedHostList(c, colors, hosts)
 		})
 	})

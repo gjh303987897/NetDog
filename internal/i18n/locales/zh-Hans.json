@@ -896,6 +896,8 @@
   "Verifying host and authenticating…": "正在验证主机并进行 SSH 认证…",
   "Opening the remote terminal…": "正在启动远程终端…",
   "Times out in %d s": "将在 %d 秒后超时",
+  "Hop %d of %d: %s": "第 %d 跳，共 %d 跳：%s",
+  "Press Enter to reconnect": "按 Enter 重新连接",
   "Hop %d of %d · %s": "第 %d/%d 跳 · %s",
   "Connecting to %s…": "正在连接 %s…",
   "TCP connected to %s.": "已与 %s 建立 TCP 连接。",

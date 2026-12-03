@@ -42,6 +42,27 @@ func clickWorkspaceNavigation(t *testing.T, tt *ui.Tester, a *App, label string)
 	}
 }
 
+func TestDesktopNavigationKeepsPositionAcrossPages(t *testing.T) {
+	a := New()
+	a.Settings.Language = domain.LanguageEnglish
+	a.Section = SectionServices
+	tt := ui.NewTester(a.View, 1000, 800)
+	hosts, ok := tt.Find("Hosts")
+	if !ok {
+		t.Fatal("Hosts navigation is missing")
+	}
+	for _, label := range []string{"Hosts", "VNC", "Persistent sessions", "Databases (Beta)", "Keychain",
+		"Snippets", "Port Forwarding", "Proxmox VE", "Settings", "Services"} {
+		clickWorkspaceNavigation(t, tt, a, label)
+		if bounds, ok := tt.Find("Hosts"); !ok || bounds != hosts {
+			t.Fatalf("switching to %q moved the Hosts navigation item from %+v to %+v", label, hosts, bounds)
+		}
+		if search, ok := tt.Find("Search hosts"); ok && search.X < sidebarWidth {
+			t.Fatalf("%q displayed host search in navigation: %+v", label, search)
+		}
+	}
+}
+
 func TestTerminalSidebarExpandsSavedHosts(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -111,7 +132,7 @@ func TestTerminalSidebarExpandsSavedHosts(t *testing.T) {
 			search := bounds("Search hosts")
 			list := bounds("Saved host list")
 			last := bounds(a.Hosts[len(a.Hosts)-1].Label)
-			if expanded.Y >= anchor.Y || expanded.Y+expanded.H <= anchor.Y+anchor.H || expanded.Y < search.Y+search.H ||
+			if expanded.Y >= anchor.Y || expanded.Y+expanded.H <= anchor.Y+anchor.H || search.Y < expanded.Y || search.Y+search.H > list.Y ||
 				last.Y+last.H > list.Y+list.H {
 				t.Fatalf("the panel did not expand around the Hosts button: button=%+v panel=%+v last=%+v", anchor, expanded, last)
 			}
@@ -128,6 +149,9 @@ func TestTerminalSidebarExpandsSavedHosts(t *testing.T) {
 			showFullTerminalNavigation(t, tt, a)
 			if _, ok := tt.Find("Saved host list"); ok {
 				t.Fatal("restoring navigation left a duplicate list in the sidebar")
+			}
+			if _, ok := tt.Find("Search hosts"); ok {
+				t.Fatal("restoring navigation left the host panel search visible")
 			}
 			assertTerminal()
 			click("Second shell")
@@ -279,7 +303,7 @@ func TestSidebarToggleExpandsWorkspaceAndPreservesContext(t *testing.T) {
 				if a.Settings.SidebarHidden || a.Section != SectionSettings {
 					t.Fatal("restoring navigation changed the current page")
 				}
-				if _, ok := tt.Find(a.T("Search hosts")); !ok {
+				if _, ok := tt.Find(a.T("Workspace navigation")); !ok {
 					t.Fatal("restored navigation is missing")
 				}
 				if a.terminals["one"] != first || a.terminals["two"] != second || a.Active != "one" ||
