@@ -32,7 +32,7 @@ func TestAuthMethods(t *testing.T) {
 
 func TestHostKeyCallbackCreatesFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "known_hosts")
-	if _, err := hostKeyCallback(path, true, nil); err != nil {
+	if _, err := hostKeyCallback(t.Context(), path, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); err != nil {

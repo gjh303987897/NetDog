@@ -28,6 +28,7 @@ func (a *App) sshConnectionView(c *ui.Context, tab domain.Session, colors theme.
 	p := s.connection
 	hop := min(max(1, p.Hop), len(s.route))
 	pending := s.dial != nil
+	trust := a.hostTrustForSession(tab.ID)
 	reducedMotion := c.Preferences().ReduceMotion
 	t := c.Theme()
 	surface := ui.Column(c).Fill().MinHeight(0).Background(colors.Panel).Padding(12).Center()
@@ -57,7 +58,12 @@ func (a *App) sshConnectionView(c *ui.Context, tab domain.Session, colors theme.
 			card.Transition(ui.ElementTransition{Position: true, Height: true, Duration: sshConnectionCardMotion})
 		}
 		card.Children(func() {
-			a.sshConnectionHeading(c, tab.ID, s.route, hop, p, pending)
+			a.sshConnectionHeading(c, tab.ID, s.route, hop, p, pending, trust != nil)
+			if trust != nil {
+				a.inlineHostTrust = true
+				a.sshHostTrustPrompt(c.Key("host-trust").Key(trust.id), trust)
+				return
+			}
 			a.sshConnectionSteps(c.Key(p), p.Stage, hop, len(s.route), pending)
 			if pending {
 				a.sshConnectionStatus(c, p)
@@ -78,7 +84,7 @@ func (a *App) sshConnectionView(c *ui.Context, tab domain.Session, colors theme.
 	return true
 }
 
-func (a *App) sshConnectionHeading(c *ui.Context, id string, route []domain.Host, hop int, p *sshConnectionProgress, pending bool) {
+func (a *App) sshConnectionHeading(c *ui.Context, id string, route []domain.Host, hop int, p *sshConnectionProgress, pending, awaitingTrust bool) {
 	t := c.Theme()
 	target, current := route[len(route)-1], route[hop-1]
 	ui.Row(c.Key("heading")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -102,7 +108,7 @@ func (a *App) sshConnectionHeading(c *ui.Context, id string, route []domain.Host
 			if p.showLogs {
 				logs = a.T("Hide logs")
 			}
-			if a.sshConnectionButton(c.Key("logs"), logs, false).Expanded(p.showLogs).Clicked() {
+			if !awaitingTrust && a.sshConnectionButton(c.Key("logs"), logs, false).Expanded(p.showLogs).Clicked() {
 				p.showLogs = !p.showLogs
 				c.Invalidate()
 			}

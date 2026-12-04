@@ -83,7 +83,9 @@ func (a *App) newTmuxSessionName() string {
 
 func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 	knownHosts, verify := a.knownHostsPath, a.Settings.VerifyHostKeys
-	var approve sshTransport.HostKeyApprover = a.approveHostKey
+	var approve sshTransport.HostKeyApprover = func(ctx context.Context, key sshTransport.HostKeyChallenge) error {
+		return a.requestHostTrust(ctx, id, key)
+	}
 	attempts, seconds := 1, 180
 	s.waitingForKey = false
 	if automatic {
@@ -171,6 +173,8 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 			if err != nil {
 				s.message = i18n.Message{}
 				switch {
+				case errors.Is(err, sshTransport.ErrHostKeyRejected):
+					a.setSessionError(id, sshTransport.ErrHostKeyRejected.Error())
 				case errors.Is(err, errSSHUnlockRequired):
 					s.waitingForKey = true
 					s.message = i18n.M("SSH reconnection is paused until you unlock the key.")

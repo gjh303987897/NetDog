@@ -137,7 +137,7 @@ Host gateway
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	client, err := sshtransport.DialClientRouteWithApproval(ctx, route, filepath.Join(dir, "known_hosts"), true, func(_, _, _ string) bool { return true })
+	client, err := sshtransport.DialClientRouteWithApproval(ctx, route, filepath.Join(dir, "known_hosts"), true, func(context.Context, sshtransport.HostKeyChallenge) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

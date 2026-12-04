@@ -152,6 +152,8 @@ type App struct {
 	runKeyPassphrases map[string]runKeyPassphrase
 	keyUnlockQueue    []*sshUnlockRequest
 	keyUnlockClosed   bool
+	hostTrustQueue    []*sshHostTrustRequest
+	inlineHostTrust   bool
 	portEditor        bool
 	editingPort       string
 	portDraft         domain.PortForward
@@ -651,6 +653,10 @@ func (a *App) CloseAll() {
 		request.cancel()
 	}
 	a.keyUnlockQueue = nil
+	for _, request := range a.hostTrustQueue {
+		request.cancel()
+	}
+	a.hostTrustQueue = nil
 	a.CancelKeyEditor()
 	a.closeHostEditor()
 	a.stopMonitor("")
@@ -1697,19 +1703,6 @@ func (a *App) SetKnownHostsPath(path string) {
 	a.knownHostsPath = path
 }
 
-func (a *App) approveHostKey(hostname, keyType, fingerprint string) bool {
-	result, err := mygo.Dialog.Message(mygo.MessageOptions{
-		Parent:       a.Window,
-		Type:         mygo.MessageWarning,
-		Title:        a.T("Unknown host key"),
-		Message:      a.T("Trust the key for %s?", hostname),
-		Detail:       keyType + "\n" + fingerprint,
-		Buttons:      []string{a.T("Trust and connect"), a.T("Cancel")},
-		CancelButton: 1,
-	})
-	return err == nil && result.Button == 0
-}
-
 // SaveError returns the most recent persistence failure.
 func (a *App) SaveError() error {
 	return a.saveErr
@@ -1811,6 +1804,7 @@ func (a *App) View(c *ui.Context) {
 	a.stateMu.Lock()
 	a.inView.Store(true)
 	a.proxmox.visibleID = ""
+	a.inlineHostTrust = false
 	defer func() {
 		a.reconcileProxmoxRefresh()
 		a.inView.Store(false)
@@ -1835,7 +1829,9 @@ func (a *App) View(c *ui.Context) {
 	a.connectionGroupDialogView(c)
 	a.connectionGroupManagementView(c)
 	a.persistentTaskDialog(c)
-	a.keyUnlockView(c)
+	if !a.hostTrustView(c) {
+		a.keyUnlockView(c)
+	}
 	a.privateKeyDialog(c)
 	a.reconcilePersistentSSH()
 }

@@ -20,7 +20,11 @@ func sshEndpoint(host domain.Host) string {
 }
 
 func (p *sshConnectionProgress) record(event sshTransport.TerminalProgress, host domain.Host) {
+	previous := p.TerminalProgress
 	p.TerminalProgress = event
+	if len(p.logs) > 0 && previous.Stage == event.Stage && previous.Hop == event.Hop {
+		return
+	}
 	address := sshEndpoint(host)
 	var line i18n.Message
 	switch event.Stage {

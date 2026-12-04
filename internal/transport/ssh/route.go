@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -69,44 +70,70 @@ func dialHop(ctx context.Context, host domain.Host, parent *ssh.Client, knownHos
 		return nil, err
 	}
 	defer releaseAuth()
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
-	defer cancel()
-	hostKey, err := hostKeyCallback(knownHostsPath, verify, approve)
-	if err != nil {
-		return nil, err
-	}
-	config := &ssh.ClientConfig{
-		User: host.Username, Auth: auth, HostKeyCallback: hostKey,
-		Timeout: connectTimeout,
-	}
+	dialCtx, finishDial := context.WithTimeout(ctx, connectTimeout)
 	address := net.JoinHostPort(host.Hostname, fmt.Sprint(host.Port))
 	var raw net.Conn
 	if parent == nil {
-		raw, err = (&net.Dialer{Timeout: connectTimeout}).DialContext(ctx, "tcp", address)
+		raw, err = (&net.Dialer{}).DialContext(dialCtx, "tcp", address)
 	} else {
-		raw, err = parent.DialContext(ctx, "tcp", address)
+		raw, err = parent.DialContext(dialCtx, "tcp", address)
 		if err == nil {
 			raw = &jumpConn{Conn: raw, parent: parent}
 		}
 	}
+	finishDial()
 	if err != nil {
 		return nil, fmt.Errorf("dial %s: %w", address, err)
 	}
-	// SSH channels do not implement deadlines. Closing the transport on context
-	// cancellation also bounds handshakes through a stalled jump connection.
+	// Closing the transport bounds handshakes even through a jump channel,
+	// which does not support deadlines. The outer context still bounds trust.
+	handshake, cancelHandshake := context.WithCancelCause(ctx)
+	defer cancelHandshake(nil)
+	watchdog := time.AfterFunc(connectTimeout, func() { cancelHandshake(context.DeadlineExceeded) })
+	defer watchdog.Stop()
+	networkProgress := func() {
+		if report != nil {
+			deadline := time.Now().Add(connectTimeout)
+			if overall, ok := ctx.Deadline(); ok && overall.Before(deadline) {
+				deadline = overall
+			}
+			report(TerminalProgress{Stage: TerminalHandshaking, Hop: hop, Deadline: deadline})
+		}
+	}
+	if approve != nil {
+		requestApproval := approve
+		approve = func(wait context.Context, key HostKeyChallenge) error {
+			if !watchdog.Stop() {
+				return context.DeadlineExceeded
+			}
+			if err := requestApproval(wait, key); err != nil {
+				return err
+			}
+			watchdog.Reset(connectTimeout)
+			networkProgress()
+			return nil
+		}
+	}
+	hostKey, err := hostKeyCallback(handshake, knownHostsPath, verify, approve)
+	if err != nil {
+		_ = raw.Close()
+		return nil, err
+	}
+	config := &ssh.ClientConfig{User: host.Username, Auth: auth, HostKeyCallback: hostKey}
 	stopped := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
+	stop := context.AfterFunc(handshake, func() {
 		_ = raw.Close()
 		close(stopped)
 	})
-	reportTerminalProgress(ctx, report, hop, TerminalHandshaking)
+	networkProgress()
 	conn, channels, requests, err := ssh.NewClientConn(raw, address, config)
+	watchdog.Stop()
 	if !stop() {
 		<-stopped
 	}
-	if ctx.Err() != nil {
+	if cause := context.Cause(handshake); cause != nil {
 		_ = raw.Close()
-		return nil, ctx.Err()
+		return nil, cause
 	}
 	if err != nil {
 		_ = raw.Close()

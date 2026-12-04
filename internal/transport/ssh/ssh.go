@@ -20,8 +20,15 @@ import (
 
 const connectTimeout = 15 * time.Second
 
-// HostKeyApprover asks whether an unknown host key is trusted.
-type HostKeyApprover func(hostname, keyType, fingerprint string) bool
+// HostKeyChallenge identifies the unknown key presented by one SSH hop.
+type HostKeyChallenge struct {
+	Address, KeyType, Fingerprint string
+}
+
+var ErrHostKeyRejected = errors.New("SSH host key verification canceled.")
+
+// HostKeyApprover returns nil only when the user explicitly trusts the key.
+type HostKeyApprover func(context.Context, HostKeyChallenge) error
 
 // Conn is an SSH PTY session used by plugins/terminal.
 type Conn struct {
@@ -279,7 +286,9 @@ func authMethods(ctx context.Context, host domain.Host, interactive bool) ([]ssh
 	return methods, release, nil
 }
 
-func hostKeyCallback(path string, verify bool, approve HostKeyApprover) (ssh.HostKeyCallback, error) {
+var knownHostsWriteMu sync.Mutex
+
+func hostKeyCallback(ctx context.Context, path string, verify bool, approve HostKeyApprover) (ssh.HostKeyCallback, error) {
 	if !verify {
 		return ssh.InsecureIgnoreHostKey(), nil
 	}
@@ -313,7 +322,17 @@ func hostKeyCallback(path string, verify bool, approve HostKeyApprover) (ssh.Hos
 		if !errors.As(err, &keyErr) || len(keyErr.Want) > 0 {
 			return err
 		}
-		if !approve(hostname, key.Type(), ssh.FingerprintSHA256(key)) {
+		if err := approve(ctx, HostKeyChallenge{Address: hostname, KeyType: key.Type(), Fingerprint: ssh.FingerprintSHA256(key)}); err != nil {
+			return err
+		}
+		knownHostsWriteMu.Lock()
+		defer knownHostsWriteMu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		// Another connection may have recorded a key while this one was waiting.
+		err = verifyFile(hostname, remote, key)
+		if err == nil || !errors.As(err, &keyErr) || len(keyErr.Want) > 0 {
 			return err
 		}
 		line := hostname + " " + string(ssh.MarshalAuthorizedKey(key))

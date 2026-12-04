@@ -64,9 +64,12 @@ func TestSSHJumpRoutesAuthenticateAndVerifyEveryHop(t *testing.T) {
 			route[len(route)-1].JumpHostID = "inner"
 			known := filepath.Join(t.TempDir(), "known_hosts")
 			var approved []string
-			approve := func(host, keyType, fingerprint string) bool {
-				approved = append(approved, host)
-				return keyType == ssh.KeyAlgoED25519 && strings.HasPrefix(fingerprint, "SHA256:")
+			approve := func(_ context.Context, key HostKeyChallenge) error {
+				approved = append(approved, key.Address)
+				if key.KeyType != ssh.KeyAlgoED25519 || !strings.HasPrefix(key.Fingerprint, "SHA256:") {
+					return ErrHostKeyRejected
+				}
+				return nil
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()

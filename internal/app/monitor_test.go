@@ -220,7 +220,7 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 	host.Hostname, host.Port, host.JumpHostID = "target.internal", 22, jump.Host.ID
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	conn, err := sshTransport.DialRouteWithApproval(ctx, []domain.Host{jump.Host, host}, filepath.Join(t.TempDir(), "known_hosts"), true, func(string, string, string) bool { return true })
+	conn, err := sshTransport.DialRouteWithApproval(ctx, []domain.Host{jump.Host, host}, filepath.Join(t.TempDir(), "known_hosts"), true, func(context.Context, sshTransport.HostKeyChallenge) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

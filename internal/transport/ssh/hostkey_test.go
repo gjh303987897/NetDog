@@ -1,8 +1,10 @@
 package ssh
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"net"
 	"path/filepath"
 	"testing"
@@ -21,12 +23,12 @@ func TestHostKeyApprovalAppendsKnownHost(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "known_hosts")
 	asked := 0
-	callback, err := hostKeyCallback(path, true, func(hostname, keyType, fingerprint string) bool {
+	callback, err := hostKeyCallback(t.Context(), path, true, func(_ context.Context, key HostKeyChallenge) error {
 		asked++
-		if hostname != "example.net:22" || keyType != ssh.KeyAlgoED25519 || fingerprint == "" {
-			t.Fatalf("approval = %q %q %q", hostname, keyType, fingerprint)
+		if key.Address != "example.net:22" || key.KeyType != ssh.KeyAlgoED25519 || key.Fingerprint == "" {
+			t.Fatalf("approval = %+v", key)
 		}
-		return true
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -50,12 +52,12 @@ func TestHostKeyDeclined(t *testing.T) {
 	_, private, _ := ed25519.GenerateKey(rand.Reader)
 	signer, _ := ssh.NewSignerFromKey(private)
 	path := filepath.Join(t.TempDir(), "known_hosts")
-	callback, err := hostKeyCallback(path, true, func(string, string, string) bool { return false })
+	callback, err := hostKeyCallback(t.Context(), path, true, func(context.Context, HostKeyChallenge) error { return ErrHostKeyRejected })
 	if err != nil {
 		t.Fatal(err)
 	}
 	remote := &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 22}
-	if err := callback("example.net:22", remote, signer.PublicKey()); err == nil {
-		t.Fatal("declined key was trusted")
+	if err := callback("example.net:22", remote, signer.PublicKey()); !errors.Is(err, ErrHostKeyRejected) {
+		t.Fatalf("expected rejected host key, got %v", err)
 	}
 }
