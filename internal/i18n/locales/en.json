@@ -249,6 +249,7 @@
   "Search saved connections": "Search saved connections",
   "No ungrouped connections.": "No ungrouped connections.",
   "Manage": "Manage",
+  "Manage hosts": "Manage hosts",
   "Manage VNC": "Manage VNC",
   "Manage Proxmox VE": "Manage Proxmox VE",
   "Manage databases": "Manage databases",

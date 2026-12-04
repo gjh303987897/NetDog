@@ -83,16 +83,28 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if !tt.HasText("Saved Proxmox VE connections") || !tt.HasText("Saved database connections") || tt.HasText(host.Label) != wide {
-				t.Fatal("saved services are missing from the startup page or SSH hosts are mixed in")
+			savedHostCard := func(view *ui.Tester) (ui.Rect, bool) {
+				heading, ok := view.Find("Saved hosts")
+				if ok {
+					for _, node := range view.AccessAll() {
+						if node.Role == ui.RoleButton && node.Name == host.Label && !node.Offscreen &&
+							node.Bounds.X >= heading.X && node.Bounds.Y > heading.Y {
+							return node.Bounds, true
+						}
+					}
+				}
+				return ui.Rect{}, false
+			}
+			if _, found := savedHostCard(tt); !found || !tt.HasText("Saved Proxmox VE connections") || !tt.HasText("Saved database connections") {
+				t.Fatal("saved hosts or other services are missing from the startup page")
 			}
 			if !tt.HasText("Recent connections") || !tt.HasText("No recent connections.") {
 				t.Fatal("new installations should show the empty history section")
 			}
 			if !wide {
-				click("Hosts")
+				click("Manage hosts")
 				if !tt.HasText(host.Label) || tt.HasText(proxmox.Name) || tt.HasText(db.Name) || tt.HasText("Saved VNC connections") {
-					t.Fatal("Hosts did not show saved hosts separately from services")
+					t.Fatal("Manage hosts did not open the Hosts page")
 				}
 				click("Services")
 			} else if hosts, ok := tt.Find(host.Label); !ok || hosts.X+hosts.W > 264 {
@@ -110,6 +122,9 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 			if !tt.HasText("Saved Proxmox VE connections") || !tt.HasText("No matching connections.") ||
 				!tt.HasText(db.Name) || a.serviceQuery != "SQLite" {
 				t.Fatal("service search did not keep group headings and filter by database engine")
+			}
+			if _, found := savedHostCard(tt); found {
+				t.Fatal("service search still showed a host that does not match")
 			}
 			click(db.Name)
 			waitSSHState(t, a, func() bool {
@@ -156,13 +171,23 @@ func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 			if !slices.Equal(reopened.recent.history, want) {
 				t.Fatalf("reopening from the list did not move the service to the top: %v", reopened.recent.history)
 			}
-			for _, profile := range []domain.Host{host, vnc} {
-				reopened.OpenHost(profile)
-				waitSSHState(t, reopened, func() bool {
-					tab, _ := reopened.session(reopened.Active)
-					return tab.Status == domain.SessionConnected
-				})
+			if err := restarted.Click("Services"); err != nil {
+				t.Fatal(err)
 			}
+			card, found := savedHostCard(restarted)
+			if !found {
+				t.Fatal("saved host is missing from Services after opening other connections")
+			}
+			restarted.ClickAt(card.X+card.W/2, card.Y+card.H/2)
+			waitSSHState(t, reopened, func() bool {
+				tab, _ := reopened.session(reopened.Active)
+				return tab.HostID == host.ID && tab.Status == domain.SessionConnected
+			})
+			reopened.OpenHost(vnc)
+			waitSSHState(t, reopened, func() bool {
+				tab, _ := reopened.session(reopened.Active)
+				return tab.HostID == vnc.ID && tab.Status == domain.SessionConnected
+			})
 			reopened.openLocalSQLiteFile(path)
 			waitSSHState(t, reopened, func() bool {
 				tab, _ := reopened.session(reopened.Active)

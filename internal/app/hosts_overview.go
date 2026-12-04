@@ -42,7 +42,7 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 		if a.connectionGroupName(conn) != "" {
 			grouped = append(grouped, conn)
 			hasGrouped[conn.section] = true
-		} else if conn.section != SectionKnownHosts {
+		} else {
 			ungrouped[conn.section] = append(ungrouped[conn.section], conn)
 		}
 	}
@@ -54,6 +54,7 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 		title, action, empty, failed string
 		err                          error
 	}{
+		{SectionKnownHosts, "Saved hosts", "Manage hosts", "No saved hosts", "", nil},
 		{SectionVNC, "Saved VNC connections", "Manage VNC", "No VNC connections saved.", "", nil},
 		{SectionProxmox, "Saved Proxmox connections", "Manage Proxmox VE", "No Proxmox connections saved.", "Could not load saved Proxmox connections.", a.proxmox.loadError},
 		{SectionDatabase, "Saved database connections", "Manage databases", "No database connections saved.", "Could not load saved database connections.", a.database.loadError},
@@ -117,7 +118,11 @@ func (a *App) manageServiceButton(c *ui.Context, section Section, action string)
 		height = 44
 	}
 	if connectionToolbarButton(c, iconSettings, a.T("Manage"), a.T(action), height).Clicked() {
-		a.Section = section
+		if section == SectionKnownHosts && a.mobile != nil {
+			a.showMobilePage(mobileHosts)
+		} else {
+			a.Section = section
+		}
 		_ = a.persist()
 		c.Invalidate()
 	}

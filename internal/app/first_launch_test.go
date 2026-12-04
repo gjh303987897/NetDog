@@ -60,6 +60,7 @@ func TestFirstLaunchCanOpenLocalTerminalWithoutSavingHost(t *testing.T) {
 	}
 	tt := ui.NewTester(app.View, 1000, 680)
 	for _, text := range []string{
+		"Saved hosts", "No saved hosts",
 		"Saved VNC connections", "No VNC connections saved.",
 		"Saved Proxmox VE connections", "No Proxmox connections saved.",
 		"Saved database connections", "No database connections saved.",

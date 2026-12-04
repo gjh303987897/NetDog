@@ -249,6 +249,7 @@
   "Search saved connections": "搜索已保存的连接",
   "No ungrouped connections.": "没有未分组的连接。",
   "Manage": "管理",
+  "Manage hosts": "管理主机",
   "Manage VNC": "管理 VNC",
   "Manage Proxmox VE": "管理 Proxmox VE",
   "Manage databases": "管理数据库",
