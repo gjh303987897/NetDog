@@ -13,7 +13,7 @@ import (
 func (a *App) HandleDeepLink(raw string) {
 	parsed, err := url.Parse(raw)
 	if err != nil || (parsed.Scheme != brand.Slug && parsed.Scheme != "netcatty") {
-		a.notice = i18n.M("Invalid link: %s", raw)
+		a.setNotice(notificationError, i18n.M("Invalid link: %s", raw))
 		a.refresh()
 		return
 	}
@@ -36,14 +36,14 @@ func (a *App) HandleDeepLink(raw string) {
 	case "new":
 		a.OpenLocalTerminal()
 	default:
-		a.notice = i18n.M("Unknown link: %s", target)
+		a.setNotice(notificationError, i18n.M("Unknown link: %s", target))
 	}
 	a.refresh()
 }
 
 func (a *App) openLinkedHost(id string, sftp bool) {
 	if id == "" {
-		a.notice = i18n.M("Link has no host ID")
+		a.setNotice(notificationWarning, i18n.M("Link has no host ID"))
 		return
 	}
 	for _, host := range a.Hosts {
@@ -57,8 +57,8 @@ func (a *App) openLinkedHost(id string, sftp bool) {
 		} else {
 			a.OpenHost(host)
 		}
-		a.notice = i18n.M("Opened %s", host.Label)
+		a.setNotice(notificationSuccess, i18n.M("Opened %s", host.Label))
 		return
 	}
-	a.notice = i18n.M("Host not found: %s", id)
+	a.setNotice(notificationError, i18n.M("Host not found: %s", id))
 }

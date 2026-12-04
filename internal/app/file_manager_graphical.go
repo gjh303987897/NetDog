@@ -38,9 +38,6 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 		if state.Busy {
 			ui.Spinner(c).Label(a.T("Working…"))
 		}
-		if !state.Busy && state.Notice != "" && state.Notice != a.T("Ready") {
-			ui.Text(c, state.Notice).FontSize(12).TextColor(c.Theme().TextMuted)
-		}
 		if state.Filter != "" {
 			ui.Text(c, a.T("Filter")+": "+state.Filter).SingleLine().FontSize(12)
 		}

@@ -41,6 +41,17 @@ func TestMobileSSHWorkspace(t *testing.T) {
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
+	if a.hostEditor || !tt.HasText("Known Hosts") {
+		t.Fatal("canceling a new host should return to the Hosts page")
+	}
+	for _, label := range []string{"Services", "Connection options for Edge Gateway", "Edit", "Cancel"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.hostEditor || !tt.HasText("All services") {
+		t.Fatal("canceling an edit from Services should return to Services")
+	}
 	a.Sessions = []domain.Session{
 		{ID: "a", Title: "First session", Status: domain.SessionConnecting},
 		{ID: "b", Title: "Second session", Status: domain.SessionConnecting},

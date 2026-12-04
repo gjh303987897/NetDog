@@ -87,7 +87,4 @@ func (a *App) terminalTelemetrySettingsContent(c *ui.Context) {
 		a.reconcileMonitor()
 		_ = a.persist()
 	}
-	if a.saveErr != nil {
-		ui.Text(c, a.T(a.saveErr.Error())).FontSize(12).TextColor(c.Theme().Danger)
-	}
 }

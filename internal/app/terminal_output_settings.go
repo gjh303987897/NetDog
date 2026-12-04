@@ -57,9 +57,6 @@ func (a *App) terminalOutputSettingsContent(c *ui.Context, padding float32) {
 				ui.Text(c, a.T("Formatted output is off. These choices apply when you turn it back on.")).
 					FontSize(12).TextColor(c.Theme().TextMuted)
 			}
-			if a.saveErr != nil {
-				ui.Text(c, a.T(a.saveErr.Error())).FontSize(12).TextColor(c.Theme().Danger)
-			}
 		})
 	ui.Scroll(c.Key("commands")).Label(a.T("Format output by command")).FillWidth().Grow(1).MinHeight(0).
 		Children(func() {

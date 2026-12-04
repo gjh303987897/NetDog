@@ -118,9 +118,9 @@ func (a *App) confirmSSHConfig(dialog *sshConfigImport) {
 			dialog.err = i18n.M("Could not save imported SSH hosts.")
 			return
 		}
-		a.notice = i18n.M("Added SSH hosts: %d", added)
+		a.setNotice(notificationSuccess, i18n.M("Added SSH hosts: %d", added))
 	} else {
-		a.notice = i18n.M("The selected SSH hosts are already saved.")
+		a.setNotice(notificationInfo, i18n.M("The selected SSH hosts are already saved."))
 	}
 	a.Query = ""
 	a.sshConfigImport = nil

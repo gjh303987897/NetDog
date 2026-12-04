@@ -229,10 +229,10 @@ func (a *App) swapPane(id string, direction domain.PaneDirection) {
 	}
 	if a.persist() != nil {
 		domain.SwapPanes(root, id, next)
-		a.notice = i18n.M("Could not save pane layout. Please try again.")
+		a.setNotice(notificationError, i18n.M("Could not save pane layout. Please try again."))
 		return
 	}
-	a.paneLimit = paneLimitNotice{}
+	a.paneLimit = nil
 	a.requestPaneFocus(id)
 	a.reconcileMonitor()
 	a.refresh()

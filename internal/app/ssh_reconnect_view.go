@@ -62,10 +62,6 @@ func (a *App) sshReconnectStatus(c *ui.Context, tab domain.Session) {
 		return
 	}
 	if tab.Status == domain.SessionConnected {
-		if s.tmuxUnavailable {
-			ui.Text(c.Key("ssh-tmux-fallback"), a.T("tmux was not found on this host. This terminal is using regular SSH.")).
-				FontSize(12).TextColor(c.Theme().TextMuted).Padding(4, 10).FillWidth()
-		}
 		return
 	}
 	cancel := tab.Status == domain.SessionReconnecting && (s.dial != nil || s.waitingForKey)

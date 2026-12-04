@@ -24,7 +24,8 @@ func TestNestedSplitUsesOnlyTargetPaneSpace(t *testing.T) {
 			minimum := a.terminalMinimum()
 			// Four minimum-sized panes fit in the workspace, but splitting the
 			// last quarter again would require moving an existing divider.
-			tt := ui.NewTester(a.View, int(sidebarWidth+4.5*minimum.width+16), int(4.5*minimum.height+64))
+			width, height := int(sidebarWidth+4.5*minimum.width+16), int(4.5*minimum.height+64)
+			tt := ui.NewTester(a.View, width, height)
 			tt.SetScale(1.25)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 
@@ -70,6 +71,18 @@ func TestNestedSplitUsesOnlyTargetPaneSpace(t *testing.T) {
 				!slices.Equal(a.Sessions, before) || !slices.Equal(domain.PaneSessions(root), leaves) {
 				t.Fatal("rejected split changed the sessions or failed to show an explanation")
 			}
+			button, found := tt.Find("Open in new tab")
+			if !found || button.X+button.W < float32(width)-70 || button.Y+button.H < float32(height)-55 {
+				t.Fatalf("split action did not appear at the bottom right: %+v", button)
+			}
+			if err := tt.Click("Dismiss notification"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if tt.HasText("This pane is too small to split.") {
+				t.Fatal("dismissed split notification came back without another split attempt")
+			}
+			pressShortcut(tt, split)
 			if err := tt.Click("Open in new tab"); err != nil {
 				t.Fatal(err)
 			}

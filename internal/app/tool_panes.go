@@ -84,7 +84,7 @@ func (a *App) addToolPane(owner string, kind toolKind) {
 	root := a.toolSplitRoot(owner)
 	id := a.newSessionID()
 	if domain.SplitPaneToward(&root, owner, id, domain.PaneLeft) {
-		a.paneLimit = paneLimitNotice{}
+		a.paneLimit = nil
 		a.splitTrees[rootID] = root
 		tool := workspaceTool{owner: owner, kind: kind}
 		if kind == toolMonitor {

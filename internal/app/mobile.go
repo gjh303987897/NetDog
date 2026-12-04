@@ -119,7 +119,7 @@ func (a *App) attachMobileStream(id string, conn mobileterm.Connection, ended fu
 	}
 }
 
-func (a *App) mobileView(c *ui.Context) {
+func (a *App) mobileView(c *ui.Context) (bottomNavigationHeight float32) {
 	a.ApplyAppearance()
 	a.Dark = c.Theme().Dark
 	appTheme, colors := a.appearanceWithPreferences(a.Dark, c.Preferences())
@@ -132,7 +132,7 @@ func (a *App) mobileView(c *ui.Context) {
 	if a.desktopImmersive() {
 		if session, ok := a.session(a.Active); ok {
 			a.remoteDesktopView(c, session)
-			return
+			return 0
 		}
 	}
 	// MyGo already pads the root for system bars and the software keyboard.
@@ -173,9 +173,6 @@ func (a *App) mobileView(c *ui.Context) {
 		case a.keyEditor:
 			a.keyEditorView(c, colors)
 		default:
-			if a.mobile.startupError != "" {
-				ui.Text(c, a.T(a.mobile.startupError)).TextColor(c.Theme().Danger).Padding(6, 12)
-			}
 			// Keep the detail container's identity as the window resizes so the
 			// active terminal and its keyboard focus survive column changes.
 			body := ui.Column(c).Grow(1).Basis(0).MinHeight(0).FillWidth()
@@ -210,14 +207,17 @@ func (a *App) mobileView(c *ui.Context) {
 			})
 			if !wide {
 				if a.mobileGlassEnabled() {
+					bottomNavigationHeight = 66
 					a.mobileGlassNavigation(c, false, appTheme.Background)
 				} else {
+					bottomNavigationHeight = 57
 					a.mobileNavigation(c, false)
 				}
 			}
 		}
 	})
 	a.reconcileMonitor()
+	return bottomNavigationHeight
 }
 
 func (a *App) mobileNavigation(c *ui.Context, wide bool) {
@@ -270,9 +270,6 @@ func (a *App) mobileHostsSidebar(c *ui.Context, background ui.Color) {
 			a.connectionGroupButton(c.Key("groups"), SectionKnownHosts, domain.ConnectionRef{})
 			a.sshConfigImportButton(c.Key("import"))
 		})
-		if !a.notice.Empty() {
-			ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
-		}
 		ui.Scroll(c).Fill().Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
 				hosts := a.visibleHosts(false)
@@ -454,9 +451,6 @@ func (a *App) mobileSettingsView(c *ui.Context) {
 			a.terminalHighlightSettings(c)
 			a.terminalOutputSetting(c)
 			a.terminalTelemetrySetting(c)
-			if a.saveErr != nil {
-				ui.Text(c, a.saveErr.Error()).FontSize(12).TextColor(c.Theme().Danger)
-			}
 			ui.Divider(c)
 			if ui.Button(c, a.T("Keychain")).MinHeight(44).Clicked() {
 				a.Section = SectionKeychain

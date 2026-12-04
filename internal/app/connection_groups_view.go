@@ -41,9 +41,6 @@ func bucketConnections[T any](values []T, nameOf func(T) string) []connectionGro
 }
 
 func drawGroupedConnections[T any](a *App, c *ui.Context, values []T, searching bool, nameOf func(T) string, layout func(*ui.Context, []T, func(*ui.Context, T)), draw func(*ui.Context, T)) {
-	if !a.groupNotice.Empty() {
-		ui.Text(c, a.groupNotice.Text(a.Locale())).FontSize(12).TextColor(c.Theme().Danger)
-	}
 	groups := bucketConnections(values, nameOf)
 	for _, group := range groups {
 		groupContext := c.Key("group").Key(group.key)

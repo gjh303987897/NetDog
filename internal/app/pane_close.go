@@ -103,7 +103,7 @@ func (a *App) closeTerminalPane(id string) {
 	a.Sessions, a.splitTrees, a.Active = sessions, layouts, active
 	if a.persist() != nil {
 		a.Sessions, a.splitTrees, a.Active = oldSessions, oldLayouts, oldActive
-		a.notice = i18n.M("Could not save pane layout. Please try again.")
+		a.setNotice(notificationError, i18n.M("Could not save pane layout. Please try again."))
 		return
 	}
 	// Commit the layout before releasing resources so a save failure leaves

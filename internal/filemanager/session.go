@@ -24,6 +24,8 @@ type Options struct {
 	Download  func(context.Context, *FS, []string) error
 	OnExit    func()
 	OnChange  func()
+	// OnNotice lets the host display transient notices outside the file list.
+	OnNotice func(string, ...any)
 	// ConnectPreview opens a separate filesystem connection for remote preview reads.
 	ConnectPreview func(context.Context) (*FS, error)
 	// NativePreview leaves the right-hand column to the host's native renderer.
@@ -153,6 +155,9 @@ func (s *Session) label(source string) string {
 func (s *Session) notice(m *model, key string, args ...any) {
 	m.noticeKey, m.noticeArgs = key, args
 	m.Notice = s.text(key, args...)
+	if s.options.OnNotice != nil && !m.Busy && key != "Ready" {
+		s.options.OnNotice(key, args...)
+	}
 }
 
 // Refresh redraws translated labels and the current preview.

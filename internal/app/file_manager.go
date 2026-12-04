@@ -13,6 +13,7 @@ import (
 
 	"netdog/internal/domain"
 	"netdog/internal/filemanager"
+	"netdog/internal/i18n"
 	"netdog/internal/mobileterm"
 	"netdog/internal/theme"
 )
@@ -124,6 +125,22 @@ func (a *App) openFileManager(id string) {
 				folder = folders[0]
 			}
 			return a.queueRemoteDownloads(ctx, transfer, fs, paths, folder, mobile)
+		},
+		OnNotice: func(source string, args ...any) {
+			kind := notificationInfo
+			switch source {
+			case "File operation failed: %s":
+				kind = notificationError
+			case "The terminal directory is unavailable; showing the home directory.", "Enter a valid file name without path separators.", "Upload and download are available in SSH sessions.":
+				kind = notificationWarning
+			case "Opened with the default application.":
+				kind = notificationSuccess
+			}
+			a.update(func() {
+				if a.fileManagers[id] == pane {
+					a.setNotice(kind, i18n.M(source, args...))
+				}
+			})
 		},
 		OnExit: func() {
 			a.update(func() {

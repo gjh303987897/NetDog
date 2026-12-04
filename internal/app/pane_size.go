@@ -194,6 +194,6 @@ type paneLimitNotice struct {
 }
 
 func (a *App) rejectPane(root, session string, message string) {
-	a.paneLimit = paneLimitNotice{root: root, session: session, message: i18n.M(message)}
+	a.paneLimit = &paneLimitNotice{root: root, session: session, message: i18n.M(message)}
 	a.refresh()
 }

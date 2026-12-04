@@ -23,9 +23,6 @@ func (a *App) databaseView(c *ui.Context, colors theme.Palette, mobile bool) {
 			ui.Text(c, a.T("Databases (Beta)")).Bold().FontSize(22).Padding(14, 18)
 			ui.Divider(c).Background(c.Theme().Border)
 		}
-		if !workspace.notice.Empty() {
-			ui.Text(c, workspace.notice.Text(a.Locale())).TextColor(c.Theme().Danger).Padding(8, 12)
-		}
 		if workspace.draft != nil {
 			a.databaseEditor(c, mobile)
 		} else {
@@ -323,12 +320,6 @@ func (a *App) databaseSessionView(c *ui.Context, session *databaseSession, wide 
 	if session.rowEdit != nil {
 		a.databaseRowEditor(c, session)
 		return
-	}
-	if !session.notice.Empty() {
-		text := ui.Text(c, session.notice.Text(a.Locale())).Padding(4, 12).FontSize(12)
-		if session.failed {
-			text.TextColor(c.Theme().Danger)
-		}
 	}
 	if !wide && !session.console && !session.browse {
 		a.databaseObjectList(c, session)

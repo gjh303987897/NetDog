@@ -735,6 +735,7 @@
   "Disk": "磁盘",
   "Disk I/O": "磁盘读写",
   "Dismiss": "收起",
+  "Dismiss notification": "关闭通知",
   "Dismiss FFmpeg progress": "收起 FFmpeg 进度",
   "Download": "下载",
   "Download %s": "下载 %s",

@@ -45,9 +45,6 @@ func (a *App) transferList(c *ui.Context, route string, height float32, paneID s
 				a.clearFinishedTransfers(route)
 			}
 		})
-		if err := a.transferSaveError(); err != "" {
-			ui.Text(c, a.T("Could not save transfer tasks: %s", err)).FontSize(11).TextColor(c.Theme().Danger).PaddingX(10)
-		}
 		list := ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).PaddingX(10).Label(a.T("Transfers"))
 		if paneID != "" {
 			a.toolPaneFocus(list.Focusable(), paneID)

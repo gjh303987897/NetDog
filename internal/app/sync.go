@@ -30,6 +30,18 @@ func (a *App) SyncFailed() bool {
 	return a.syncError != ""
 }
 
+func (a *App) syncNotification() (string, string, uint64) {
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	if a.syncing {
+		return "", "", a.syncRevision
+	}
+	if a.syncError != "" {
+		return a.T(a.syncError), notificationError, a.syncRevision
+	}
+	return a.syncStatus.Text(a.Locale()), notificationSuccess, a.syncRevision
+}
+
 func (a *App) setSyncResult(status i18n.Message, err error) {
 	a.syncMu.Lock()
 	if err != nil {
@@ -39,6 +51,7 @@ func (a *App) setSyncResult(status i18n.Message, err error) {
 		a.syncStatus = status
 	}
 	a.syncing = false
+	a.syncRevision++
 	a.syncMu.Unlock()
 	a.refresh()
 }

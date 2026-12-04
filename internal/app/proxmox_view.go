@@ -26,9 +26,6 @@ func (a *App) proxmoxView(c *ui.Context, colors theme.Palette, mobile bool) {
 			})
 			ui.Divider(c)
 		}
-		if !workspace.notice.Empty() {
-			ui.Text(c, workspace.notice.Text(a.Locale())).Padding(8, 12).TextColor(c.Theme().Danger)
-		}
 		if workspace.draft != nil {
 			a.proxmoxEditor(c, workspace.draft)
 		} else {
@@ -242,9 +239,6 @@ func (a *App) proxmoxSessionView(c *ui.Context, session *proxmoxSession) {
 	if !session.updated.IsZero() {
 		ui.Text(c, a.T("Inventory updated at %s", session.updated.Local().Format("15:04:05"))).
 			Padding(4, 12).FontSize(12).TextColor(c.Theme().TextMuted)
-	}
-	if !session.notice.Empty() {
-		ui.Text(c, session.notice.Text(a.Locale())).Padding(8, 12).TextColor(c.Theme().Danger)
 	}
 	if session.request != nil && !session.request.quiet {
 		ui.Row(c).Padding(4, 12).Gap(8).AlignItems(ui.Center).Children(func() {

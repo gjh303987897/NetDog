@@ -76,7 +76,6 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 			}
 		}
 		content.Children(func() {
-			a.workspaceFeedback(c)
 			body := ui.Box(c.Key("workspace-body")).Grow(1)
 			// Keep this measurement across pages, so entering a terminal
 			// doesn't interrupt the sidebar animation with a size correction.
@@ -109,24 +108,6 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 	})
 }
 
-func (a *App) workspaceFeedback(c *ui.Context) {
-	if a.saveErr == nil && a.notice.Empty() {
-		return
-	}
-	ui.Row(c.Key("workspace-feedback")).FillWidth().Padding(4, 10).Gap(8).
-		Background(c.Theme().Surface).AlignItems(ui.Center).Children(func() {
-		if a.saveErr != nil {
-			ui.Text(c, a.T("State not saved")).FontSize(11).TextColor(c.Theme().Danger).Tooltip(a.saveErr.Error())
-		}
-		if !a.notice.Empty() {
-			ui.Text(c, a.notice.Text(a.Locale())).Grow(1).FontSize(11).TextColor(c.Theme().TextMuted)
-			if ui.Button(c, a.T("Dismiss")).KeepFocus().Clicked() {
-				a.notice = i18n.Message{}
-			}
-		}
-	})
-}
-
 func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette, size paneSize) {
 	box := ui.Box(c.Key("terminal-workspace")).Fill().Clip()
 	a.terminalShortcuts(c, box)
@@ -138,29 +119,6 @@ func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette, size paneSi
 			a.activeTerminal(c, colors)
 		}
 		a.terminalConnectionOverlay(c, a.Active)
-		a.paneLimitFeedback(c, rootID)
-	})
-}
-
-func (a *App) paneLimitFeedback(c *ui.Context, rootID string) {
-	notice := a.paneLimit
-	if notice.root != rootID || notice.message.Empty() {
-		return
-	}
-	ui.Row(c.Key("pane-limit")).Absolute().Left(0).Right(0).Bottom(0).ZIndex(3).
-		Padding(6, 10).Gap(8).AlignItems(ui.Center).Background(c.Theme().Surface).Children(func() {
-		ui.Text(c, notice.message.Text(a.Locale())).Grow(1).MinWidth(0).FontSize(11).TextColor(c.Theme().TextMuted)
-		if session, ok := a.session(notice.session); ok {
-			if host, found := a.hostForSession(session); found &&
-				ui.Button(c, a.T("Open in new tab")).KeepFocus().Clicked() {
-				a.OpenHost(host)
-				c.Invalidate()
-			}
-		}
-		if ui.Button(c, a.T("Dismiss")).KeepFocus().Clicked() {
-			a.paneLimit = paneLimitNotice{}
-			c.Invalidate()
-		}
 	})
 }
 
@@ -335,9 +293,6 @@ func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 			a.connectionGroupButton(c.Key("groups"), SectionKnownHosts, domain.ConnectionRef{})
 			a.sshConfigImportButton(c.Key("import"))
 		}, func(c *ui.Context) {
-			if a.mobile != nil && !a.notice.Empty() {
-				ui.Text(c, a.notice.Text(a.Locale())).TextColor(c.Theme().TextMuted)
-			}
 			hosts := a.visibleHosts(false)
 			if len(hosts) == 0 {
 				a.emptySavedHosts(c)
@@ -563,12 +518,8 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 					a.SyncDownload()
 				}
 			})
-			if status := a.SyncStatus(); status != "" {
-				color := c.Theme().TextMuted
-				if a.SyncFailed() {
-					color = c.Theme().Danger
-				}
-				ui.Text(c, status).FontSize(11).TextColor(color).Selectable()
+			if a.syncing {
+				ui.Text(c, a.T("Syncing...")).FontSize(11).TextColor(c.Theme().TextMuted)
 			}
 			revisions := a.SyncRevisions()
 			if len(revisions) > 0 {
@@ -612,12 +563,8 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 					}
 				}
 			})
-			if status := a.UpdateStatus(); status != "" {
+			if status := a.updateProgress(); status != "" {
 				ui.Text(c, status).FontSize(11).TextColor(c.Theme().TextMuted)
-			}
-
-			if a.saveErr != nil {
-				ui.Text(c, a.T(a.saveErr.Error())).TextColor(c.Theme().Danger)
 			}
 		})
 	})
@@ -1023,14 +970,8 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 				if a.mobile != nil && a.editingHost != "" && ui.Button(c, a.T("Delete host")).Clicked() {
 					a.mobile.deleteHost = a.editingHost
 				}
-				if !a.hostTestStatus.Empty() {
-					color := c.Theme().TextMuted
-					if !a.hostTesting && !a.hostTestFailed {
-						color = c.Theme().Success
-					} else if !a.hostTesting {
-						color = c.Theme().Danger
-					}
-					ui.Text(c, a.hostTestStatus.Text(a.Locale())).FontSize(12).TextColor(color).Selectable()
+				if a.hostTesting {
+					ui.Text(c, a.hostTestStatus.Text(a.Locale())).FontSize(12).TextColor(c.Theme().TextMuted)
 				}
 			})
 		})
@@ -1360,12 +1301,6 @@ func (a *App) sftpView(c *ui.Context, colors theme.Palette) {
 		ui.Divider(c).Background(c.Theme().Border)
 		ui.Row(c).Padding(4, 14).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("%d entries", len(a.sftpEntries))).FontSize(11).TextColor(c.Theme().TextMuted)
-			if a.sftpNotice != "" {
-				ui.Text(c, a.sftpNotice).FontSize(11).TextColor(c.Theme().Success)
-			}
-			if a.sftpError != "" {
-				ui.Text(c, a.T(a.sftpError)).FontSize(11).TextColor(c.Theme().Danger).SingleLine()
-			}
 			ui.Spacer(c)
 			if a.sftpSelected != "" {
 				ui.Text(c, path.Base(a.sftpSelected)).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()

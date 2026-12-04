@@ -90,10 +90,14 @@ func (s *Session) render(m *model) string {
 	}
 	row(s.text("File manager") + " · " + m.Title)
 	row(m.Path)
+	status := m.Notice
+	if s.options.OnNotice != nil && !m.Busy && m.noticeKey != "Ready" {
+		status = ""
+	}
 	if m.rows < 8 {
 		out.Reset()
 		out.WriteString("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[H\x1b[2J")
-		lines := []string{s.text("File manager") + " · " + m.Path, m.Notice}
+		lines := []string{s.text("File manager") + " · " + m.Path, status}
 		if e, ok := s.current(m); ok {
 			lines[1] = entryText(e)
 		}
@@ -210,7 +214,7 @@ func (s *Session) render(m *model) string {
 	if m.Prompt != "" {
 		row(s.label(promptSource(m.Prompt)) + ": " + m.Input + "▏")
 	} else {
-		row(m.Notice)
+		row(status)
 	}
 	// No final newline: it would scroll the entire full-screen layout.
 	out.WriteString(fit(s.text("h/l navigate · j/k move · Space select · y copy · d cut · p paste · ? help · q shell"), m.cols))

@@ -105,8 +105,5 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 			}
 			a.serviceEmptyState(section, label)
 		}
-		if a.recent.saveFailed {
-			ui.Text(section, a.T("Could not save recent connections.")).TextColor(c.Theme().Danger)
-		}
 	})
 }

@@ -73,7 +73,7 @@ type App struct {
 	openingPanes         map[string]time.Time
 	paneViewport         paneViewport
 	paneFontSize         paneFontSize
-	paneLimit            paneLimitNotice
+	paneLimit            *paneLimitNotice
 	Dark                 bool
 	Settings             domain.Settings
 	settingsShortcuts    bool
@@ -127,12 +127,17 @@ type App struct {
 	store             *store.Store
 	saveErr           error
 	notice            i18n.Message
+	noticeKind        string
+	noticeRevision    uint64
 	hostEditor        bool
+	hostEditorSection Section
+	hostEditorPage    mobilePage
 	sshConfigImport   *sshConfigImport
 	editingHost       string
 	hostDraft         domain.Host
 	hostKey           *hostKeyEditor
 	hostTestStatus    i18n.Message
+	hostTestRevision  uint64
 	hostTestFailed    bool
 	hostTesting       bool
 	keyEditor         bool
@@ -177,10 +182,13 @@ type App struct {
 	syncMu              sync.Mutex
 	syncStatus          i18n.Message
 	syncError           string
+	syncRevision        uint64
 	syncing             bool
 	syncStop            chan struct{}
 	updateMu            sync.Mutex
 	updateStatus        i18n.Message
+	updateKind          string
+	updateRevision      uint64
 	pendingUpdate       *mygo.Update
 	monitorOpen         bool
 	monitorData         map[string]monitorState
@@ -281,7 +289,7 @@ func (a *App) openHostWithTmux(host domain.Host, persistent bool, name string) s
 }
 
 func (a *App) addSessionTab(session domain.Session) {
-	a.paneLimit = paneLimitNotice{}
+	a.paneLimit = nil
 	a.Sessions = append(a.Sessions, domain.NormalizeSession(session))
 	a.focusNewPane(session.ID)
 	a.monitorOpen = false
@@ -373,7 +381,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	}
 	host, found := a.hostForSession(session)
 	if !found {
-		a.notice = i18n.M("The host for this session no longer exists.")
+		a.setNotice(notificationWarning, i18n.M("The host for this session no longer exists."))
 		return
 	}
 	rootID := session.RootID
@@ -392,7 +400,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	if !domain.SplitPaneToward(&root, id, newID, direction) {
 		return
 	}
-	a.paneLimit = paneLimitNotice{}
+	a.paneLimit = nil
 	a.splitTrees[rootID] = root
 	child := domain.NormalizeSession(domain.Session{
 		ID: newID, HostID: host.ID, Title: host.Label, RootID: rootID,
@@ -644,7 +652,7 @@ func (a *App) CloseAll() {
 	}
 	a.keyUnlockQueue = nil
 	a.CancelKeyEditor()
-	a.CancelHostEditor()
+	a.closeHostEditor()
 	a.stopMonitor("")
 	a.CloseSFTP()
 	a.stopTransfers()
@@ -736,6 +744,10 @@ func (a *App) EditHost(id string) {
 }
 
 func (a *App) openHostEditor(draft domain.Host) {
+	a.hostEditorSection = a.Section
+	if a.mobile != nil {
+		a.hostEditorPage = a.mobile.page
+	}
 	a.Section = SectionHosts
 	if draft.Protocol == domain.ProtocolVNC {
 		a.Section = SectionVNC
@@ -753,8 +765,18 @@ func (a *App) openHostEditor(draft domain.Host) {
 	a.hostTesting = false
 }
 
-// CancelHostEditor discards the current draft.
+// CancelHostEditor discards the current draft and returns to its source page.
 func (a *App) CancelHostEditor() {
+	if a.hostEditor {
+		a.Section = a.hostEditorSection
+		if a.mobile != nil {
+			a.mobile.page = a.hostEditorPage
+		}
+	}
+	a.closeHostEditor()
+}
+
+func (a *App) closeHostEditor() {
 	if a.mobile != nil {
 		a.mobile.deleteHost = ""
 	}
@@ -842,12 +864,13 @@ func (a *App) SaveHostEditor() error {
 		a.rememberKeyForRun("host:"+host.ID, host.PrivateKey, runPassphrase)
 	}
 	a.configureTerminalHighlights()
-	a.CancelHostEditor()
+	a.closeHostEditor()
 	return nil
 }
 
 // TestHostDraft checks the host editor credentials without opening a terminal.
 func (a *App) TestHostDraft() {
+	a.hostTestRevision++
 	draft := a.hostDraft
 	host := domain.NormalizeHost(a.hostDraftWithSavedKey())
 	if err := a.validateHostKey(&host); err != nil {
@@ -962,7 +985,7 @@ func (a *App) testHostConnection(ctx context.Context, host domain.Host, knownHos
 func (a *App) DeleteHost(id string) {
 	for _, host := range a.Hosts {
 		if host.JumpHostID == id && id != "" {
-			a.notice = i18n.M("This host is used as a jump host. Update dependent hosts before deleting it.")
+			a.setNotice(notificationWarning, i18n.M("This host is used as a jump host. Update dependent hosts before deleting it."))
 			return
 		}
 	}
@@ -1521,7 +1544,7 @@ func (a *App) SelectSession(id string) {
 		return
 	}
 	if a.workspaceRoot(id) != a.workspaceRoot(a.Active) {
-		a.paneLimit = paneLimitNotice{}
+		a.paneLimit = nil
 	}
 	a.requestPaneFocus(id)
 	if !session.IsTerminal() {
@@ -1694,12 +1717,12 @@ func (a *App) SaveError() error {
 
 // ReportProfileError informs the user that the local profile could not be opened.
 func (a *App) ReportProfileError() {
-	a.notice = i18n.M("Could not open the local profile. Changes will not be saved.")
+	a.setNotice(notificationError, i18n.M("Could not open the local profile. Changes will not be saved."))
 	a.refresh()
 }
 
 func (a *App) ReportSessionOnlyVault() {
-	a.notice = i18n.M("The vault is unavailable. Changes apply to this run only.")
+	a.setNotice(notificationWarning, i18n.M("The vault is unavailable. Changes apply to this run only."))
 }
 
 // Import replaces the host list from a compatible vault export file.
@@ -1796,23 +1819,15 @@ func (a *App) View(c *ui.Context) {
 	language := domain.NormalizeLanguage(a.Settings.Language)
 	a.language.Store(&language)
 	a.releaseInactiveDesktopInput()
+	var bottomNavigationHeight float32
 	if a.mobile != nil {
-		a.mobileView(c)
-		a.tabRenameView(c)
-		a.databaseCloseView(c)
-		a.sshConfigImportView(c)
-		a.sshCloseView(c)
-		a.connectionGroupDialogView(c)
-		a.connectionGroupManagementView(c)
-		a.persistentTaskDialog(c)
-		a.keyUnlockView(c)
-		a.privateKeyDialog(c)
-		a.reconcilePersistentSSH()
-		return
+		bottomNavigationHeight = a.mobileView(c)
+	} else {
+		a.windowShortcuts(c)
+		a.reconcileMonitor()
+		a.shell(c)
 	}
-	a.windowShortcuts(c)
-	a.reconcileMonitor()
-	a.shell(c)
+	a.notificationView(c, bottomNavigationHeight)
 	a.tabRenameView(c)
 	a.databaseCloseView(c)
 	a.sshConfigImportView(c)

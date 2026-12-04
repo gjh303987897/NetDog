@@ -19,6 +19,8 @@ func terminalWorkspaceTestView(a *App, colors theme.Palette) func(*ui.Context) {
 		body := ui.Box(c).Fill()
 		size := a.measurePaneViewport(c, body)
 		body.Children(func() { a.terminalWorkspace(c, colors, size) })
+		a.paneLimitNotification(c)
+		a.notificationViewport(c, 0)
 	}
 }
 

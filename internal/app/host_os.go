@@ -41,7 +41,7 @@ func (a *App) probeSavedHostOS(conn *sshTransport.Conn, route []domain.Host) {
 func (a *App) redetectHostOS(host domain.Host) {
 	route, err := a.sshRoute(host)
 	if err != nil {
-		a.notice = i18n.M("Could not identify the host system: %s", a.T(err.Error()))
+		a.setNotice(notificationError, i18n.M("Could not identify the host system: %s", a.T(err.Error())))
 		return
 	}
 	var current *sshTransport.Conn
@@ -71,7 +71,7 @@ func (a *App) startHostOSProbe(conn *sshTransport.Conn, route []domain.Host, man
 	timeout := 5 * time.Second
 	if manual {
 		timeout = 20 * time.Second
-		a.notice = i18n.M("Identifying the host system…")
+		a.setNotice(notificationInfo, i18n.M("Identifying the host system…"))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	probe := &hostOSProbe{route: route, cancel: cancel}
@@ -107,9 +107,9 @@ func (a *App) startHostOSProbe(conn *sshTransport.Conn, route []domain.Host, man
 			if os == "" || ctx.Err() != nil {
 				if manual {
 					if dialError != nil {
-						a.notice = i18n.M("Could not identify the host system: %s", dialError)
+						a.setNotice(notificationError, i18n.M("Could not identify the host system: %s", dialError))
 					} else {
-						a.notice = i18n.M("Could not identify the host system.")
+						a.setNotice(notificationError, i18n.M("Could not identify the host system."))
 					}
 				}
 				return
@@ -122,7 +122,7 @@ func (a *App) startHostOSProbe(conn *sshTransport.Conn, route []domain.Host, man
 				_ = a.persist()
 			}
 			if manual {
-				a.notice = i18n.Message{}
+				a.setNotice(notificationInfo, i18n.Message{})
 			}
 		})
 	}()

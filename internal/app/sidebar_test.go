@@ -177,6 +177,8 @@ func TestSavedHostsOnHomePageScrollAndEdit(t *testing.T) {
 	a := newTestApp()
 	a.Settings.Language = domain.LanguageChinese
 	a.Section = SectionKnownHosts
+	a.Sessions = []domain.Session{{ID: "shell", Title: "Open terminal", Status: domain.SessionConnecting, Local: true}}
+	a.Active = "shell"
 	for i := range 20 {
 		label := fmt.Sprintf("Host %02d", i)
 		a.Hosts = append(a.Hosts, domain.Host{ID: label, Label: label, Hostname: "test.example", Protocol: domain.ProtocolSSH})
@@ -198,6 +200,16 @@ func TestSavedHostsOnHomePageScrollAndEdit(t *testing.T) {
 	}
 	if !a.hostEditor || a.editingHost != last.ID {
 		t.Fatal("the saved host cannot be edited from the home page")
+	}
+	a.hostDraft.Label = "Unsaved label"
+	if err := tt.Click(a.T("Cancel")); err != nil {
+		t.Fatal(err)
+	}
+	if a.hostEditor || a.Section != SectionKnownHosts || !tt.HasText(a.T("Known Hosts")) {
+		t.Fatal("Cancel did not return to Hosts with a terminal still open")
+	}
+	if a.Hosts[len(a.Hosts)-1].Label != last.Label || a.Active != "shell" || len(a.Sessions) != 1 {
+		t.Fatal("Cancel changed the saved host or the open terminal")
 	}
 }
 
