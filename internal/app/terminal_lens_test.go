@@ -42,10 +42,20 @@ func TestDesktopCommandOutputIsDrawnOnItsOwnRows(t *testing.T) {
 
 	tt.Type("ls -al")
 	waitShortcutInput(t, conn, "ls -al")
-	term.Feed([]byte("ls -al\r\ntotal 4\r\ndrwxr-xr-x 2 root root 4096 Dec 1 10:21 calibre\r\nroot@host:~/service# "))
-	waitTerminalExtension(t, a, func() bool { return len(a.extension(id).inline.rows) == 3 })
+	name := strings.Repeat("研究报告-", cols/9+1) + "draft.pdf"
+	term.Feed([]byte("ls -al\r\ntotal 4\r\ndrwxr-xr-x 2 root root 4096 Dec 1 10:21 calibre\r\n-rw-r--r-- 1 root root 12 Dec 1 10:21 " + name + "\r\nroot@host:~/service# "))
+	decorated := 0
+	waitTerminalExtension(t, a, func() bool {
+		decorated = len(a.extension(id).inline.rows)
+		for _, row := range a.extension(id).inline.rows {
+			if row.directory != nil && row.directory.part > 0 && row.directory.entry != nil && row.directory.entry.Name == name {
+				return true
+			}
+		}
+		return false
+	})
 	tt.Frame()
-	assertInlinePainting(t, tt, viewport, func() { pressShortcut(tt, binding) }, 3)
+	assertInlinePainting(t, tt, viewport, func() { pressShortcut(tt, binding) }, decorated)
 
 	term.Feed([]byte("df -lh\r\nFilesystem Size Used Avail Use% Mounted on\r\n/dev/vda1 20G 19G 1G 95% /\r\nroot@host:~/service# "))
 	waitTerminalExtension(t, a, func() bool {
@@ -57,7 +67,7 @@ func TestDesktopCommandOutputIsDrawnOnItsOwnRows(t *testing.T) {
 		return false
 	})
 	tt.Frame()
-	assertInlinePainting(t, tt, viewport, func() { pressShortcut(tt, binding) }, 5)
+	assertInlinePainting(t, tt, viewport, func() { pressShortcut(tt, binding) }, decorated+2)
 	term.Feed([]byte("\x1b[?1049hFull screen\r\ncalibre  freshRSS  navidrome"))
 	tt.Frame()
 	formatted := tt.Image()

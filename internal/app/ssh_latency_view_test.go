@@ -45,8 +45,9 @@ func TestSSHLatencyKeepsTargetVisibleInNarrowTerminal(t *testing.T) {
 	}
 	label := "Target · Compute · 231 ms"
 	target, visible := tt.Find(label)
-	if !visible || target.X+target.W != pane.X+pane.W-8 || target.Y <= pane.Y || target.Y+target.H > pane.Y+32 {
-		t.Fatalf("target badge should float at the top right of output: badge=%+v pane=%+v", target, pane)
+	group, grouped := tt.Find("Terminal metrics")
+	if !visible || !grouped || group.X+group.W != pane.X+pane.W-8 || target.X < group.X || target.Y <= pane.Y || target.Y+target.H > pane.Y+32 {
+		t.Fatalf("target latency should be in the first row of the floating panel: target=%+v group=%+v pane=%+v", target, group, pane)
 	}
 	tt = ui.NewTester(view, 560, 400)
 	if _, ok := tt.Find("Jump 1 · Cloud · 25 ms"); !ok {

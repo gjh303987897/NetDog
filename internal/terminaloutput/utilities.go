@@ -17,19 +17,21 @@ const listingTime = `(?:[[:alpha:]]{3}[ \t]+[0-9]{1,2}(?:[ \t]+[0-9]{4})?|[0-9]{
 
 var (
 	listingTotal  = regexp.MustCompile(`^total[ \t]+` + quantity + `$`)
-	listingEntry  = regexp.MustCompile(`^(` + listingMode + `)[ \t]+[0-9]+[ \t]+(\S+)[ \t]+(\S+)[ \t]+(` + listingSize + `)[ \t]+(` + listingTime + `) (.+)$`)
+	listingEntry  = regexp.MustCompile(`^(` + listingMode + `)[ \t]+([0-9]+)[ \t]+(\S+)[ \t]+(\S+)[ \t]+(` + listingSize + `)[ \t]+(` + listingTime + `) (.+)$`)
 	listingPrefix = regexp.MustCompile(`^(?:[ \t]*` + quantity + `)[ \t]+`)
 )
 
 type DirectoryListing struct {
 	Columns   string
 	Entries   []DirectoryEntry
+	Totals    []int // output line numbers occupied by "total" lines
 	Truncated bool
 }
 
 type DirectoryEntry struct {
-	Mode, Owner, Group, Size, Modified, Name string
-	Heading, Inode, Blocks                   string
+	Mode, Links, Owner, Group, Size, Modified, Name string
+	Heading, Inode, Blocks                          string
+	Line                                            int
 }
 
 func inspectLS(args []string, output string) *DirectoryListing {
@@ -62,15 +64,20 @@ func inspectLS(args []string, output string) *DirectoryListing {
 	inode := hasOption(options, "-i", "--inode")
 	blocks := hasOption(options, "-s", "--size")
 	sectionStart := true
+	lineIndex := -1
 	for line := range strings.SplitSeq(output, "\n") {
+		lineIndex++
 		if line == "" {
 			sectionStart = true
 			continue
 		}
-		var entry DirectoryEntry
+		entry := DirectoryEntry{Line: lineIndex}
 		if sectionStart && groups && len(line) > 1 && strings.HasSuffix(line, ":") && !strings.ContainsAny(line[:1], " \t") {
 			entry.Heading = strings.TrimSuffix(line, ":")
 		} else if sectionStart && listingTotal.MatchString(line) {
+			if len(result.Entries) < maxUtilityRows {
+				result.Totals = append(result.Totals, lineIndex)
+			}
 			sectionStart = false
 			continue
 		} else {
@@ -90,8 +97,8 @@ func inspectLS(args []string, output string) *DirectoryListing {
 			if fields == nil {
 				return nil
 			}
-			entry.Mode, entry.Owner, entry.Group = fields[1], fields[2], fields[3]
-			entry.Size, entry.Modified, entry.Name = fields[4], fields[5], fields[6]
+			entry.Mode, entry.Links, entry.Owner, entry.Group = fields[1], fields[2], fields[3], fields[4]
+			entry.Size, entry.Modified, entry.Name = fields[5], fields[6], fields[7]
 			sectionStart = false
 		}
 		if len(result.Entries) == maxUtilityRows {

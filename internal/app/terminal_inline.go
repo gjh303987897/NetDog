@@ -14,11 +14,12 @@ import (
 const maxDecoratedTerminalRows = 1024
 
 type inlineOutputRow struct {
-	raw, name, detail, command string
-	icon                       *ui.SVG
-	tone                       terminaloutput.ReportTone
-	percent                    int // negative when there is no bar
-	added, removed             float64
+	raw, command    string
+	directory       *inlineDirectoryRow
+	directoryLabels *directoryLabels
+	tone            terminaloutput.ReportTone
+	percent         int // negative when there is no bar
+	added, removed  float64
 }
 
 type inlineDecoration struct {
@@ -61,6 +62,9 @@ func inlineRows(rows []terminaloutput.ScreenRow, snapshot string, offsets []int,
 	if start >= end {
 		return nil
 	}
+	if lens.Directory != nil && len(lens.Directory.Entries) > 0 {
+		return inlineDirectoryRows(rows, offsets, start, end, lens.Directory)
+	}
 	var decorations []inlineDecoration
 	for i, row := range rows {
 		raw := strings.TrimRight(row.Text, " ")
@@ -70,9 +74,6 @@ func inlineRows(rows []terminaloutput.ScreenRow, snapshot string, offsets []int,
 		format := inlineOutputRow{raw: raw, command: lens.Command, percent: -1}
 		// Preserve the exact text and column boundaries of wrapped rows.
 		if !row.Wrapped && (i == 0 || !rows[i-1].Wrapped) {
-			if lens.Directory != nil {
-				format.directory(lens.Directory)
-			}
 			if lens.Filesystems != nil {
 				format.percent = filesystemRowPercent(raw, lens.Filesystems)
 			}
@@ -92,32 +93,6 @@ func inlineRows(rows []terminaloutput.ScreenRow, snapshot string, offsets []int,
 		decorations = append(decorations, inlineDecoration{row.ID, format})
 	}
 	return decorations
-}
-
-func (row *inlineOutputRow) directory(directory *terminaloutput.DirectoryListing) {
-	for _, file := range directory.Entries {
-		if file.Heading != "" {
-			if row.raw == file.Heading+":" {
-				row.name, row.icon = row.raw, iconFolderClosed
-				return
-			}
-			continue
-		}
-		detail, ok := strings.CutSuffix(row.raw, file.Name)
-		if !ok || !strings.HasSuffix(detail, " ") || !strings.Contains(detail, file.Mode) {
-			continue
-		}
-		row.name, row.detail, row.icon = file.Name, strings.TrimSpace(detail), iconFile
-		switch file.Mode[0] {
-		case 'd':
-			row.icon = iconFolderClosed
-		case 'l':
-			row.icon = iconLink
-		case 'b', 'c':
-			row.icon = iconDrive
-		}
-		return
-	}
 }
 
 func (row *inlineOutputRow) report(report *terminaloutput.CommandReport) {
@@ -183,11 +158,13 @@ func (a *App) terminalInlineLookup(id string) func(any) (inlineOutputRow, bool) 
 	rows := extra.inline
 	progressHidden := extra.FFmpegDismissed
 	settings := a.Settings
+	labels := newDirectoryLabels(a)
 	return func(key any) (inlineOutputRow, bool) {
 		row, found := rows.rows[key]
 		if key == rows.progressID && !progressHidden {
 			row, found = rows.progress, true
 		}
+		row.directoryLabels = &labels
 		return row, found && settings.TerminalCommandOutputEnabled(row.command)
 	}
 }
@@ -195,6 +172,9 @@ func (a *App) terminalInlineLookup(id string) func(any) (inlineOutputRow, bool) 
 func drawInlineOutput(p *ui.Painter, box ui.Rect, baseline float32, font ui.Font, fg, bg ui.Color, raw string, row inlineOutputRow) bool {
 	if strings.TrimRight(raw, " ") != row.raw || box.H <= 0 || box.W <= 0 {
 		return false
+	}
+	if row.directory != nil {
+		return drawInlineDirectory(p, box, baseline, font, fg, bg, row.directory, row.directoryLabels)
 	}
 	theme := p.Theme()
 	accent := theme.Accent
@@ -211,28 +191,7 @@ func drawInlineOutput(p *ui.Painter, box ui.Rect, baseline float32, font ui.Font
 		if bg.A > 0 {
 			p.Fill(box, accent.Alpha(0.10), 0)
 		}
-		// Keep column widths and every glyph when the row does not have
-		// room for an icon and the same filename and metadata separately.
-		draw := func(text string, x float32, color ui.Color, font ui.Font) {
-			p.Glyphs(ui.Shape(text, font), x, box.Y+baseline, color)
-		}
-		drawn := false
-		if row.icon != nil {
-			size := min(box.H-2, font.Size)
-			nameFont := font
-			nameFont.Weight = 700
-			nameWidth, _ := p.MeasureText(0, ui.Span{Text: row.name, Font: font.Family, Size: font.Size, Weight: 700})
-			detailWidth, _ := p.MeasureText(0, ui.Span{Text: row.detail, Font: font.Family, Size: font.Size})
-			if size > 0 && nameWidth+detailWidth+size+18 <= box.W {
-				p.Icon(row.icon, ui.Rect{X: box.X + 2, Y: box.Y + (box.H-size)/2, W: size, H: size}, accent)
-				draw(row.name, box.X+size+6, fg, nameFont)
-				draw(row.detail, box.X+size+nameWidth+16, fg.Alpha(0.78), font)
-				drawn = true
-			}
-		}
-		if !drawn {
-			draw(row.raw, box.X, fg, font)
-		}
+		p.Glyphs(ui.Shape(row.raw, font), box.X, box.Y+baseline, fg)
 		if row.percent >= 0 || row.added+row.removed > 0 {
 			bar := ui.Rect{X: box.X, Y: box.Y + box.H - 3, W: box.W, H: 3}
 			p.Fill(bar, fg.Alpha(0.18), 0)

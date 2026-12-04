@@ -21,72 +21,83 @@ var terminalTelemetryMetrics = []struct {
 	{domain.TerminalMetricDownload, "Network download speed"},
 }
 
-func (a *App) terminalTelemetryView(c *ui.Context, id string, latency bool) {
+func (a *App) terminalConnectionOverlay(c *ui.Context, id string) {
 	prefs := a.Settings.TerminalTelemetry
-	if a.sessionConns[id] == nil || !prefs.Shows(prefs.Selection()&^domain.TerminalMetricLatency) {
+	session := a.sshSessions[id]
+	connected := a.sessionConns[id] != nil
+	showLatency := prefs.Shows(domain.TerminalMetricLatency) && session != nil && len(session.latency) > 0
+	showResources := connected && prefs.Shows(prefs.Selection()&^domain.TerminalMetricLatency)
+	if !showLatency && !showResources {
 		return
 	}
-	top := float32(4)
-	if session := a.sshSessions[id]; latency && session != nil && len(session.latency) > 0 {
-		top = 34
-	}
-	snapshot := a.monitorData[id].Telemetry
-	disk := terminalUsageDisk(snapshot.Disks)
-	diskIO := terminalReadDisk(snapshot.DiskIO)
-	network := terminalNetwork(snapshot.Network)
-	ui.Row(c.Key("terminal-telemetry")).Absolute().Top(top).Bottom(0).Left(8).Right(8).ZIndex(1).
-		Clip().IgnoreInput(true).Gap(5).Wrap().AlignContent(ui.Start).Justify(ui.End).Children(func() {
-		for _, entry := range terminalTelemetryMetrics {
-			if entry.metric == domain.TerminalMetricLatency || !prefs.Shows(entry.metric) {
-				continue
+	theme := c.Theme()
+	ui.Row(c.Key("terminal-telemetry-anchor")).Absolute().Top(4).Bottom(0).Left(8).Right(8).ZIndex(1).
+		Clip().PassThrough().Justify(ui.End).AlignItems(ui.Start).Children(func() {
+		ui.Row(c.Key("terminal-telemetry")).Role(ui.RoleGroup).Label(a.T("Terminal metrics")).
+			Wrap().MinWidth(0).MaxWidthPercent(100).Shrink(1).AlignContent(ui.Start).AlignItems(ui.Center).
+			Gap(2).Padding(2, 3).Radius(10).Border(1, theme.Border).Background(theme.Background).PassThrough().Children(func() {
+			if showLatency {
+				a.sshLatencyItems(c, session, connected)
 			}
-			label, value, device := "", "—", ""
-			var usage *float64
-			switch entry.metric {
-			case domain.TerminalMetricCPU:
-				label, usage = "CPU", snapshot.CPU
-			case domain.TerminalMetricMemory:
-				label = "RAM"
-				if memory := snapshot.Memory; memory.Total > 0 {
-					used := memory.Total - min(memory.Total, memory.Available)
-					percent := domain.UsagePercent(used, memory.Total)
-					usage = &percent
-				}
-			case domain.TerminalMetricMemoryRead:
-				label, value = "RAM read", monitorRate(snapshot.Memory.ReadRate)
-			case domain.TerminalMetricMemoryWrite:
-				label, value = "RAM write", monitorRate(snapshot.Memory.WriteRate)
-			case domain.TerminalMetricDisk:
-				label, device = "Disk", disk.Mount
-				if disk.Total > 0 {
-					percent := domain.UsagePercent(disk.Used, disk.Total)
-					usage = &percent
-				}
-			case domain.TerminalMetricDiskRead:
-				label, value, device = "Disk read", monitorRate(diskIO.ReadRate), diskIO.Name
-			case domain.TerminalMetricUpload:
-				label, value, device = "Net ↑", monitorRate(network.Upload), network.Name
-			case domain.TerminalMetricDownload:
-				label, value, device = "Net ↓", monitorRate(network.Download), network.Name
+			if showResources {
+				a.terminalTelemetryItems(c, prefs, a.monitorData[id].Telemetry)
 			}
-			if usage != nil {
-				value = a.T("%.0f%%", *usage)
-			}
-			a.terminalTelemetryChip(c.Key(entry.metric), a.T(entry.label), a.T(label), value, device, usage)
-		}
+		})
 	})
 }
 
-func (a *App) terminalTelemetryChip(c *ui.Context, name, label, value, device string, usage *float64) {
+func (a *App) terminalTelemetryItems(c *ui.Context, prefs domain.TerminalTelemetry, snapshot domain.SystemSnapshot) {
+	disk := terminalUsageDisk(snapshot.Disks)
+	diskIO := terminalReadDisk(snapshot.DiskIO)
+	network := terminalNetwork(snapshot.Network)
+	for _, entry := range terminalTelemetryMetrics {
+		if entry.metric == domain.TerminalMetricLatency || !prefs.Shows(entry.metric) {
+			continue
+		}
+		label, value, device := "", "—", ""
+		var usage *float64
+		switch entry.metric {
+		case domain.TerminalMetricCPU:
+			label, usage = "CPU", snapshot.CPU
+		case domain.TerminalMetricMemory:
+			label = "RAM"
+			if memory := snapshot.Memory; memory.Total > 0 {
+				used := memory.Total - min(memory.Total, memory.Available)
+				percent := domain.UsagePercent(used, memory.Total)
+				usage = &percent
+			}
+		case domain.TerminalMetricMemoryRead:
+			label, value = "RAM read", monitorRate(snapshot.Memory.ReadRate)
+		case domain.TerminalMetricMemoryWrite:
+			label, value = "RAM write", monitorRate(snapshot.Memory.WriteRate)
+		case domain.TerminalMetricDisk:
+			label, device = "Disk", disk.Mount
+			if disk.Total > 0 {
+				percent := domain.UsagePercent(disk.Used, disk.Total)
+				usage = &percent
+			}
+		case domain.TerminalMetricDiskRead:
+			label, value, device = "Disk read", monitorRate(diskIO.ReadRate), diskIO.Name
+		case domain.TerminalMetricUpload:
+			label, value, device = "Net ↑", monitorRate(network.Upload), network.Name
+		case domain.TerminalMetricDownload:
+			label, value, device = "Net ↓", monitorRate(network.Download), network.Name
+		}
+		if usage != nil {
+			value = a.T("%.0f%%", *usage)
+		}
+		terminalResourceItem(c.Key(entry.metric), a.T(entry.label), a.T(label), value, device, usage)
+	}
+}
+
+func terminalResourceItem(c *ui.Context, name, label, value, device string, usage *float64) {
 	description := name + " · " + value
 	if device != "" {
 		label += " " + device
 		description = name + " · " + device + " · " + value
 	}
 	t := c.Theme()
-	ui.Row(c).Role(ui.RoleGroup).Label(description).Height(24).MaxWidth(192).Gap(5).
-		AlignItems(ui.Center).PaddingX(7).Radius(12).Border(1, t.Border).
-		Background(t.Background).Children(func() {
+	terminalMetricItem(c, description, label, value, func() {
 		if usage != nil {
 			color := t.Accent
 			if *usage >= 90 {
@@ -98,9 +109,19 @@ func (a *App) terminalTelemetryChip(c *ui.Context, name, label, value, device st
 				ui.Box(c).Width(14 * float32(*usage/100)).Height(4).Radius(2).Background(color)
 			})
 		}
-		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1).AccessHidden(true)
+	}).IgnoreInput(true)
+}
+
+func terminalMetricItem(c *ui.Context, description, label, value string, indicator func()) ui.Element {
+	item := ui.Row(c).Role(ui.RoleGroup).Label(description).Height(22).MinWidth(0).MaxWidthPercent(100).
+		Gap(5).AlignItems(ui.Center).PaddingX(6)
+	item.Children(func() {
+		indicator()
+		ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).
+			SingleLine().Ellipsis("…").MinWidth(0).MaxWidth(108).Shrink(1).AccessHidden(true)
 		ui.Text(c, value).Font("monospace").FontSize(11).Bold().SingleLine().Shrink(0).AccessHidden(true)
 	})
+	return item
 }
 
 func terminalUsageDisk(disks []domain.SystemDisk) domain.SystemDisk {

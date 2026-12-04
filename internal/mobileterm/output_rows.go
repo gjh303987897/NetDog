@@ -100,7 +100,60 @@ func (s *Session) OutputRows() []terminaloutput.ScreenRow {
 	for l, r := 0, len(rows)-1; l < r; l, r = l+1, r-1 {
 		rows[l], rows[r] = rows[r], rows[l]
 	}
+	restoreOutputWraps(rows, s.output.String(), s.vt.Width())
 	return rows
+}
+
+// The mobile VT exposes cells but does not identify soft wraps. Recover the
+// wraps only where the visible rows match a complete line from the PTY stream.
+// Stop at redraws or partial history that cannot be matched exactly.
+func restoreOutputWraps(rows []terminaloutput.ScreenRow, history string, columns int) {
+	history = strings.TrimSuffix(terminaloutput.TerminalText(history), "\n")
+	for last := len(rows) - 1; last >= 0 && history != ""; {
+		prefix, line, found := strings.CutLast(history, "\n")
+		if !found {
+			return // the first stream line could have been clipped
+		}
+		history = prefix
+		tail := strings.TrimRight(rows[last].Text, " ")
+		left, ok := strings.CutSuffix(strings.TrimRight(line, " "), tail)
+		if !ok || tail == "" && left != "" {
+			return
+		}
+		first := last
+		var pads []int
+		for left != "" && first > 0 {
+			raw := rows[first-1].Text
+			room := columns - ansi.StringWidth(raw)
+			if room < 0 {
+				return
+			}
+			withoutSpaces := strings.TrimRight(left, " ")
+			padding := min(room, len(left)-len(withoutSpaces))
+			// A wide glyph can wrap one column early. In that case the
+			// empty cell on the previous row may not be a literal space.
+			for ; padding >= 0; padding-- {
+				if prefix, matched := strings.CutSuffix(left[:len(left)-padding], raw); matched {
+					left = prefix
+					break
+				}
+			}
+			if padding < 0 || room-padding > 1 {
+				return
+			}
+			first--
+			pads = append(pads, padding)
+		}
+		if left != "" {
+			return
+		}
+		for i, padding := range pads {
+			row := &rows[last-1-i]
+			row.Text += strings.Repeat(" ", padding)
+			row.Wrapped = true
+		}
+		last = first - 1
+	}
 }
 
 func (s *Session) outputCell(x, y int) *uv.Cell {

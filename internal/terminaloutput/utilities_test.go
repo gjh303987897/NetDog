@@ -29,7 +29,8 @@ func TestDirectoryLens(t *testing.T) {
 			t.Fatalf("%s: missing detailed listing: %+v", command, got)
 		}
 		rows := got.Directory.Entries
-		if rows[0].Mode != "drwxr-xr-x@" || rows[0].Owner != "admin" || rows[0].Group != "staff" ||
+		if len(got.Directory.Totals) != 1 || got.Directory.Totals[0] != 0 ||
+			rows[0].Line != 1 || rows[0].Mode != "drwxr-xr-x@" || rows[0].Links != "9" || rows[0].Owner != "admin" || rows[0].Group != "staff" ||
 			rows[1].Modified != "Oct 12  2025" || rows[1].Name != " archive link -> target with spaces" ||
 			rows[2].Name != "'.hidden file'" || rows[2].Size != "1000" {
 			t.Fatalf("%s: incorrect listing: %+v", command, rows)

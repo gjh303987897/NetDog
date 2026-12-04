@@ -348,6 +348,25 @@ func TestMobileCommandOutputStaysInSSHViewport(t *testing.T) {
 			if viewport != viewportAfter || term != a.mobile.terminals["one"] || !strings.Contains(string(term.session.History()), "95% /") {
 				t.Fatal("formatting changed viewport, session or original output")
 			}
+			name := "draft-for-publication-研究报告.pdf"
+			if _, err := io.WriteString(remote, "ls -al\r\ntotal 4\r\n-rw-r--r-- 2 root wheel 150 Dec 1 10:21 "+name+"\r\ndev$ "); err != nil {
+				t.Fatal(err)
+			}
+			tableRows := 0
+			waitTerminalExtension(t, a, func() bool {
+				tableRows = 0
+				continued := false
+				for _, item := range a.extension("one").inline.rows {
+					if item.directory != nil {
+						tableRows++
+						row := item.directory
+						continued = continued || row.part > 0 && row.entry != nil && row.entry.Name == name
+					}
+				}
+				return continued
+			})
+			tt.Frame()
+			assertInlinePainting(t, tt, viewport, func() { pressShortcut(tt, binding) }, tableRows+2)
 			if err := tt.Click("Esc"); err != nil {
 				t.Fatal(err)
 			}
