@@ -81,8 +81,6 @@ func (c *Collector) inspectResources(ctx context.Context, kind Inspection) (Inve
 		result.TmuxSessions = parseTmuxSessions(text)
 	case DockerContainers, DockerImages:
 		result.Entries, err = parseDockerEntries(text, kind)
-	default:
-		result.Context, result.Entries, err = parseKubernetesEntries(text, kind)
 	}
 	if err != nil {
 		return Inventory{}, fmt.Errorf("invalid system inventory response: %w", err)
@@ -127,26 +125,7 @@ func resourceCommand(platform string, kind Inspection) (tool, command string) {
 			return "docker", PowerShell(windowsTool("docker", "& $tool "+output+"\nexit $LASTEXITCODE"))
 		}
 		return "docker", unixTool("docker", "docker "+output)
-	case KubernetesPods, KubernetesDeployments, KubernetesServices, KubernetesNodes:
-		resource := map[Inspection]string{
-			KubernetesPods: "pods", KubernetesDeployments: "deployments",
-			KubernetesServices: "services", KubernetesNodes: "nodes",
-		}[kind]
-		// Never fetch raw resource specs. The standard table includes useful
-		// statuses such as CrashLoopBackOff that aren't in a Pod's phase alone.
-		args := "get " + resource + " --request-timeout=8s --no-headers"
-		if platform == "windows" {
-			return "kubectl", PowerShell(windowsTool("kubectl", `
-$context = & $tool config current-context
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-[Console]::WriteLine($context)
-& $tool `+args+`
-exit $LASTEXITCODE`))
-		}
-		return "kubectl", unixTool("kubectl", `
-context=$(kubectl config current-context) || exit $?
-printf '%s\n' "$context"
-kubectl `+args)
+
 	}
 	return "", ""
 }
@@ -261,39 +240,4 @@ func parseDockerEntries(out string, kind Inspection) ([]InventoryEntry, error) {
 		rows = append(rows, InventoryEntry{item.Names, item.Status, detail})
 	}
 	return rows, nil
-}
-
-func parseKubernetesEntries(out string, kind Inspection) (string, []InventoryEntry, error) {
-	contextName, body, _ := strings.Cut(out, "\n")
-	if contextName = strings.TrimSpace(contextName); contextName == "" {
-		return "", nil, errors.New("missing Kubernetes context")
-	}
-	var rows []InventoryEntry
-	for line := range strings.Lines(body) {
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		// Read only the leading columns in the standard tables for these
-		// built-in resource types.
-		switch kind {
-		case KubernetesPods:
-			if len(fields) >= 5 {
-				rows = append(rows, InventoryEntry{fields[0], fields[2], fields[1]})
-			}
-		case KubernetesDeployments:
-			if len(fields) >= 5 {
-				rows = append(rows, InventoryEntry{fields[0], "", fields[1]})
-			}
-		case KubernetesServices:
-			if len(fields) >= 6 {
-				rows = append(rows, InventoryEntry{fields[0], fields[1], fields[2] + " · " + fields[4]})
-			}
-		case KubernetesNodes:
-			if len(fields) >= 5 {
-				rows = append(rows, InventoryEntry{fields[0], fields[1], fields[2] + " · " + fields[4]})
-			}
-		}
-	}
-	return contextName, rows, nil
 }

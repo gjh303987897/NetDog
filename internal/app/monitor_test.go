@@ -202,8 +202,20 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 		if strings.Contains(command, "docker image ls") {
 			return `{"ID":"i1","Repository":"nginx","Tag":"stable","Size":"50MB"}`, 0
 		}
-		if strings.Contains(command, "kubectl get pods") {
-			return "private-context\nbackend-123 0/1 CrashLoopBackOff 4 10m\n", 0
+		if strings.Contains(command, "'config' 'view'") {
+			return "private-context\nproduction\n", 0
+		}
+		if strings.Contains(command, "'get' 'pods'") {
+			if strings.Contains(command, `{{template "status"`) {
+				return "\"item\"\t\"0\"\t\n\"pod\"\t\"production\"\t\"backend-123\"\t\"uid\"\t\"node-1\"\t\"Running\"\t\"\"\t\"\"\t\"\"\t\n\"container\"\t\"api\"\t\"250m\"\t\"32Mi\"\t\"1\"\t\"64Mi\"\t\n\"status\"\t\"api\"\t\"false\"\t\"4\"\t\"CrashLoopBackOff\"\t\"\"\t\"\"\t\"OOMKilled\"\t\"137\"\t\n", 0
+			}
+			return "\"item\"\t\"0\"\t\n\"pod\"\t\"production\"\t\"backend-123\"\t\"uid\"\t\"node-1\"\t\"Running\"\t\"\"\t\"\"\t\"\"\t\n", 0
+		}
+		if strings.Contains(command, "'get' '--raw'") {
+			return `{"items":[{"metadata":{"name":"backend-123","namespace":"production"},"timestamp":"2026-12-04T10:00:15Z","containers":[{"name":"api","usage":{"cpu":"120m","memory":"32Mi"}}]}]}`, 0
+		}
+		if strings.Contains(command, "exec k3s kubectl") {
+			return "", 0
 		}
 		if strings.Contains(command, "__NETDOG_CPU__") {
 			return "__NETDOG_HOST__\nprivate-target\n__NETDOG_CPU__\ncpu 100 0 0 900 0 0 0 0\n__NETDOG_MEM__\nMemTotal: 16384 kB\nMemAvailable: 8192 kB\n__NETDOG_END__\n", 0
@@ -279,10 +291,20 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 	waitForInventory(monitor.DockerImages, "nginx:stable")
 	click("System monitor view")
 	click("Kubernetes")
+	waitForInventory(monitor.KubernetesOverview, "Pods not ready")
+	click("Pods not ready")
 	waitForInventory(monitor.KubernetesPods, "backend-123")
 	if !tt.HasText("Kubernetes context: private-context") {
 		t.Fatal("missing Kubernetes context")
 	}
+	if !tt.HasText("CrashLoopBackOff") || !tt.HasText("Restarts: 4") {
+		t.Fatal("missing Pod status and restart count")
+	}
+	click("Container details and events")
+	if !tt.HasText("Previous exit: OOMKilled · Code 137") {
+		t.Fatal("container details were not expanded")
+	}
+	click("Hide details")
 	click("Filter entries")
 	tt.Type("not-present")
 	if tt.HasText("backend-123") || !tt.HasText("No matching entries.") {
@@ -295,6 +317,35 @@ func TestMonitorSSHThroughJumpTargetsFinalMachine(t *testing.T) {
 	buf := make([]byte, len("terminal still alive"))
 	if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "terminal still alive" {
 		t.Fatalf("monitor cancellation closed PTY: %q %v", buf, err)
+	}
+}
+
+func TestKubernetesOverviewFitsNarrowPanel(t *testing.T) {
+	a := New()
+	state := monitorState{InventoryKind: monitor.KubernetesOverview, Inventory: monitor.Inventory{
+		Context: "local-k3s", At: time.Now(),
+		Kubernetes: &monitor.KubernetesInventory{
+			Nodes: monitor.KubernetesSection[monitor.KubeNode]{Items: []monitor.KubeNode{{
+				Name: "node", Conditions: []monitor.KubeCondition{{Type: "Ready", Status: "True"}},
+			}}},
+			Pods: monitor.KubernetesSection[monitor.KubePod]{Items: []monitor.KubePod{
+				{Name: "backend", Phase: "Pending"},
+				{Name: "completed", Phase: "Succeeded"},
+			}},
+		},
+	}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Gap(8).Children(func() { a.kubernetesView(c, "narrow", state) })
+	}, 318, 680)
+	tt.Frame()
+	for _, label := range []string{"Nodes ready", "Nodes under pressure", "Pods not ready", "Workloads short of replicas", "Warning events"} {
+		rect, ok := tt.Find(label)
+		if !ok || rect.X < 0 || rect.X+rect.W > 318 || rect.Y+rect.H > 680 {
+			t.Fatalf("overview does not fit: %s %+v", label, rect)
+		}
+	}
+	if !tt.HasText("1 / 2") {
+		t.Fatal("overview did not show the count of unready Pods")
 	}
 }
 

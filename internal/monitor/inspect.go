@@ -34,13 +34,14 @@ type Listener struct {
 }
 
 type Inventory struct {
-	Processes    []Process        `json:"processes"`
-	Listeners    []Listener       `json:"listeners"`
-	Entries      []InventoryEntry `json:"entries"`
-	TmuxSessions []TmuxSession    `json:"-"`
-	Context      string           `json:"-"`
-	Limited      bool             `json:"limited"`
-	At           time.Time        `json:"-"`
+	Processes    []Process            `json:"processes"`
+	Listeners    []Listener           `json:"listeners"`
+	Entries      []InventoryEntry     `json:"entries"`
+	TmuxSessions []TmuxSession        `json:"-"`
+	Context      string               `json:"-"`
+	Limited      bool                 `json:"limited"`
+	At           time.Time            `json:"-"`
+	Kubernetes   *KubernetesInventory `json:"-"`
 }
 
 // Inspect queries only the selected inventory on the collector's own target.
@@ -49,6 +50,9 @@ func (c *Collector) Inspect(ctx context.Context, kind Inspection) (Inventory, er
 		if err := c.detect(ctx); err != nil {
 			return Inventory{}, err
 		}
+	}
+	if IsKubernetes(kind) {
+		return c.inspectKubernetes(ctx, kind)
 	}
 	if kind != Processes && kind != Listeners {
 		return c.inspectResources(ctx, kind)

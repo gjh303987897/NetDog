@@ -20,6 +20,9 @@ type monitorState struct {
 	InventorySearch string
 	InventoryError  string
 	InventoryBusy   bool
+	KubeIssuesOnly  bool
+	KubePressure    bool
+	KubeRefreshAt   time.Time
 }
 
 type monitorRun struct {

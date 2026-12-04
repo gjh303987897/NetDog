@@ -26,13 +26,19 @@ func (a *App) monitorInventory(id string, kind monitor.Inspection) {
 	state := a.monitorData[id]
 	if state.InventoryKind != kind {
 		state.Inventory, state.InventorySearch = monitor.Inventory{}, ""
+		state.KubeIssuesOnly, state.KubePressure = false, false
+		state.KubeRefreshAt = time.Time{}
 	}
 	state.InventoryKind, state.InventoryError, state.InventoryBusy = kind, "", kind != ""
 	a.monitorData[id] = state
 	if kind == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(run.ctx, 10*time.Second)
+	timeout := 10 * time.Second
+	if monitor.IsKubernetes(kind) {
+		timeout = 20 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(run.ctx, timeout)
 	run.cancelInventory = cancel
 	run.inventoryGeneration++
 	generation := run.inventoryGeneration
@@ -52,6 +58,9 @@ func (a *App) monitorInventory(id string, kind monitor.Inspection) {
 			}
 			state := a.monitorData[id]
 			state.InventoryBusy = false
+			if monitor.IsKubernetes(kind) {
+				state.KubeRefreshAt = time.Now().Add(kubernetesRefreshInterval)
+			}
 			if err != nil {
 				state.InventoryError = a.monitorInspectionError(err)
 			} else {
@@ -77,8 +86,8 @@ func (a *App) monitorInspectionError(err error) string {
 }
 
 var dockerViews = []string{string(monitor.DockerContainers), string(monitor.DockerImages)}
-var kubernetesViews = []string{string(monitor.KubernetesPods), string(monitor.KubernetesDeployments),
-	string(monitor.KubernetesServices), string(monitor.KubernetesNodes)}
+var kubernetesViews = []string{string(monitor.KubernetesOverview), string(monitor.KubernetesNodes), string(monitor.KubernetesPods),
+	string(monitor.KubernetesEvents), string(monitor.KubernetesDeployments), string(monitor.KubernetesServices), string(monitor.KubernetesStorage)}
 
 func (a *App) monitorInventoryPicker(c *ui.Context, id string, state monitorState) {
 	view := string(state.InventoryKind)
@@ -88,15 +97,15 @@ func (a *App) monitorInventoryPicker(c *ui.Context, id string, state monitorStat
 	case monitor.DockerContainers, monitor.DockerImages:
 		view, options, labels = string(monitor.DockerContainers), dockerViews, []string{"Containers", "Images"}
 		categoryLabel = "Docker resource"
-	case monitor.KubernetesPods, monitor.KubernetesDeployments, monitor.KubernetesServices, monitor.KubernetesNodes:
-		view, options, labels = string(monitor.KubernetesPods), kubernetesViews, []string{"Pods", "Deployments", "Kubernetes services", "Nodes"}
+	case monitor.KubernetesOverview, monitor.KubernetesNodes, monitor.KubernetesPods, monitor.KubernetesEvents, monitor.KubernetesDeployments, monitor.KubernetesServices, monitor.KubernetesStorage:
+		view, options, labels = string(monitor.KubernetesOverview), kubernetesViews, []string{"Cluster overview", "Nodes", "Pods", "Warning events", "Workloads", "Kubernetes services", "Persistent storage"}
 		categoryLabel = "Kubernetes resource"
 	}
 	changed := false
 	ui.Row(c).Gap(6).FillWidth().Children(func() {
 		if a.selectValue(c, &view,
 			[]string{"", string(monitor.Processes), string(monitor.Listeners), string(monitor.Services),
-				string(monitor.Tmux), string(monitor.DockerContainers), string(monitor.KubernetesPods)},
+				string(monitor.Tmux), string(monitor.DockerContainers), string(monitor.KubernetesOverview)},
 			[]string{"System metrics", "Processes", "Listening ports", "System services", "tmux sessions", "Docker", "Kubernetes"},
 			"System monitor view").Grow(1).MinWidth(0).Height(40).Changed() {
 			changed = true
@@ -116,6 +125,10 @@ func (a *App) monitorInventoryPicker(c *ui.Context, id string, state monitorStat
 }
 
 func (a *App) monitorInventoryView(c *ui.Context, id string, state monitorState) {
+	if monitor.IsKubernetes(state.InventoryKind) {
+		a.kubernetesView(c, id, state)
+		return
+	}
 	search := state.InventorySearch
 	label := "Filter entries"
 	if state.InventoryKind == monitor.Processes || state.InventoryKind == monitor.Listeners {
@@ -136,9 +149,6 @@ func (a *App) monitorInventoryView(c *ui.Context, id string, state monitorState)
 	inventory := state.Inventory
 	if inventory.At.IsZero() {
 		return
-	}
-	if inventory.Context != "" {
-		ui.Text(c, a.T("Kubernetes context: %s", inventory.Context)).FontSize(11).Selectable()
 	}
 	timeLabel := "Updated at %s"
 	if state.InventoryError != "" {
@@ -185,8 +195,6 @@ func (a *App) monitorInventoryView(c *ui.Context, id string, state monitorState)
 			if _, err := strconv.Atoi(status); err == nil {
 				status = a.T("Last exit status: %s", status)
 			}
-		case monitor.KubernetesPods, monitor.KubernetesDeployments:
-			detail = a.T("Ready: %s", detail)
 		}
 		if status != "" && detail != "" {
 			status += " · " + detail
@@ -207,7 +215,7 @@ func (a *App) rememberMonitorInventory(id string, state monitorState) {
 	if state.InventoryKind != "" {
 		a.monitorInventory(id, state.InventoryKind)
 		latest := a.monitorData[id]
-		latest.InventorySearch = state.InventorySearch
+		latest.InventorySearch, latest.KubeIssuesOnly, latest.KubePressure = state.InventorySearch, state.KubeIssuesOnly, state.KubePressure
 		a.monitorData[id] = latest
 	}
 }
