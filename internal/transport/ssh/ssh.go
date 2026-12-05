@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	"netdog/internal/domain"
+	"netdog/internal/store"
 )
 
 const connectTimeout = 15 * time.Second
@@ -286,8 +287,6 @@ func authMethods(ctx context.Context, host domain.Host, interactive bool) ([]ssh
 	return methods, release, nil
 }
 
-var knownHostsWriteMu sync.Mutex
-
 func hostKeyCallback(ctx context.Context, path string, verify bool, approve HostKeyApprover) (ssh.HostKeyCallback, error) {
 	if !verify {
 		return ssh.InsecureIgnoreHostKey(), nil
@@ -325,28 +324,6 @@ func hostKeyCallback(ctx context.Context, path string, verify bool, approve Host
 		if err := approve(ctx, HostKeyChallenge{Address: hostname, KeyType: key.Type(), Fingerprint: ssh.FingerprintSHA256(key)}); err != nil {
 			return err
 		}
-		knownHostsWriteMu.Lock()
-		defer knownHostsWriteMu.Unlock()
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		// Another connection may have recorded a key while this one was waiting.
-		err = verifyFile(hostname, remote, key)
-		if err == nil || !errors.As(err, &keyErr) || len(keyErr.Want) > 0 {
-			return err
-		}
-		line := hostname + " " + string(ssh.MarshalAuthorizedKey(key))
-		file, openErr := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if openErr != nil {
-			return err
-		}
-		if _, writeErr := file.WriteString(line); writeErr != nil {
-			_ = file.Close()
-			return err
-		}
-		if closeErr := file.Close(); closeErr != nil {
-			return err
-		}
-		return verifyFile(hostname, remote, key)
+		return store.RecordSSHHostKey(ctx, path, hostname, remote, key)
 	}, nil
 }

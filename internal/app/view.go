@@ -140,6 +140,8 @@ func (a *App) sectionPage(c *ui.Context, colors theme.Palette) {
 		a.snippetsPage(c, colors)
 	case SectionKnownHosts:
 		a.knownHostsPage(c, colors)
+	case SectionHostFingerprints:
+		a.hostFingerprintView(c, colors)
 	case SectionVNC:
 		a.vncPage(c, colors)
 	case SectionPorts:
@@ -292,6 +294,7 @@ func (a *App) knownHostsPage(c *ui.Context, colors theme.Palette) {
 			}
 			a.connectionGroupButton(c.Key("groups"), SectionKnownHosts, domain.ConnectionRef{})
 			a.sshConfigImportButton(c.Key("import"))
+			a.hostFingerprintButton(c.Key("fingerprints"), height)
 		}, func(c *ui.Context) {
 			hosts := a.visibleHosts(false)
 			if len(hosts) == 0 {
@@ -659,17 +662,21 @@ func (a *App) sidebarContents(c *ui.Context, colors theme.Palette, inTerminal bo
 
 func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 	selected := string(a.Section)
-	if a.Section == SectionHosts && len(a.Sessions) == 0 && !a.sftpOpen && !a.hostEditor {
+	inFingerprints := a.Section == SectionHostFingerprints
+	if inFingerprints || a.Section == SectionHosts && len(a.Sessions) == 0 && !a.sftpOpen && !a.hostEditor {
 		selected = string(SectionKnownHosts)
 	}
 	previous := selected
+	backToHosts := false
 	var hostButton ui.Rect
 	item := func(section Section, icon *ui.SVG, label string) ui.Element {
 		return navigationSelectionMotion(c, ui.SidebarItem(c, string(section), icon, a.T(label)))
 	}
 	navigation := ui.Sidebar(c.Key("sidebar-navigation"), &selected, func() {
 		item(SectionServices, iconPlug, "Services")
-		hostButton = item(SectionKnownHosts, iconHosts, "Hosts").Label(a.T("Hosts")).Bounds()
+		hostItem := item(SectionKnownHosts, iconHosts, "Hosts").Label(a.T("Hosts"))
+		hostButton = hostItem.Bounds()
+		backToHosts = inFingerprints && hostItem.Clicked()
 		item(SectionVNC, iconDesktop, "VNC")
 		item(SectionPersistentSSH, iconTerminal, "Persistent sessions")
 		item(SectionDatabase, iconDatabase, "Databases (Beta)")
@@ -683,7 +690,7 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 		navigation.Background(ui.Transparent)
 	}
 	navigation.Changed()
-	if selected != previous {
+	if selected != previous || backToHosts {
 		if a.hostEditor && (a.Section == SectionVNC || Section(selected) == SectionVNC) {
 			a.CancelHostEditor()
 		}
@@ -1429,6 +1436,8 @@ func sectionTitle(section Section) string {
 		return "Port Forwarding"
 	case SectionKnownHosts:
 		return "Known Hosts"
+	case SectionHostFingerprints:
+		return "SSH host fingerprints"
 	case SectionVNC:
 		return "VNC"
 	case SectionDatabase:

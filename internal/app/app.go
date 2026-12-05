@@ -30,17 +30,18 @@ import (
 type Section string
 
 const (
-	SectionServices      Section = "services"
-	SectionHosts         Section = "hosts"
-	SectionKeychain      Section = "keychain"
-	SectionSnippets      Section = "snippets"
-	SectionPorts         Section = "port-forwarding"
-	SectionKnownHosts    Section = "known-hosts"
-	SectionVNC           Section = "vnc"
-	SectionSettings      Section = "settings"
-	SectionDatabase      Section = "database"
-	SectionProxmox       Section = "proxmox"
-	SectionPersistentSSH Section = "persistent-ssh"
+	SectionServices         Section = "services"
+	SectionHosts            Section = "hosts"
+	SectionKeychain         Section = "keychain"
+	SectionSnippets         Section = "snippets"
+	SectionPorts            Section = "port-forwarding"
+	SectionKnownHosts       Section = "known-hosts"
+	SectionHostFingerprints Section = "host-fingerprints"
+	SectionVNC              Section = "vnc"
+	SectionSettings         Section = "settings"
+	SectionDatabase         Section = "database"
+	SectionProxmox          Section = "proxmox"
+	SectionPersistentSSH    Section = "persistent-ssh"
 )
 
 // App is the native shell state. It lives for the lifetime of the window.
@@ -159,6 +160,7 @@ type App struct {
 	portDraft         domain.PortForward
 	portErr           string
 	knownHostsPath    string
+	hostFingerprints  hostFingerprintPage
 
 	privateKeyView                          *privateKeyView
 	privateKeyInactive, privateKeySuspended bool
@@ -1750,8 +1752,12 @@ func (a *App) persist() error {
 			tabs = append(tabs, session)
 		}
 	}
+	section := a.Section
+	if section == SectionHostFingerprints {
+		section = SectionKnownHosts
+	}
 	err := a.store.Save(store.State{
-		Section:       string(a.Section),
+		Section:       string(section),
 		Selected:      a.Selected,
 		Hosts:         a.Hosts,
 		Settings:      a.Settings,

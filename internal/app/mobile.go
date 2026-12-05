@@ -192,6 +192,10 @@ func (a *App) mobileView(c *ui.Context) (bottomNavigationHeight float32) {
 				ui.Column(c.Key("detail")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).FillHeight().Children(func() {
 					page := a.mobileDetailPage(wide)
 					ui.Box(c.Key(page)).Grow(1).Basis(0).FillWidth().MinHeight(0).Children(func() {
+						if a.Section == SectionHostFingerprints {
+							showPage(SectionHostFingerprints, func() { a.hostFingerprintView(c, colors) })
+							return
+						}
 						switch page {
 						case mobileServices:
 							showPage(SectionServices, func() { a.servicesPage(c, colors) })
@@ -269,6 +273,7 @@ func (a *App) mobileHostsSidebar(c *ui.Context, background ui.Color) {
 		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 			a.connectionGroupButton(c.Key("groups"), SectionKnownHosts, domain.ConnectionRef{})
 			a.sshConfigImportButton(c.Key("import"))
+			a.hostFingerprintButton(c.Key("fingerprints"), a.connectionToolbarHeight())
 		})
 		ui.Scroll(c).Fill().Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
