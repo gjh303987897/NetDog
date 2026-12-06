@@ -74,6 +74,9 @@ func (a *App) openExternalSession(id string, host domain.Host, protocol domain.P
 func (a *App) createLocalTerminal(id string) {
 	options := a.terminalOptions(id)
 	session, _ := a.session(id)
+	if a.canChangeTerminalEncoding(session) {
+		options.WrapIO = a.terminalEncodingSelection(id).Wrap
+	}
 	highlight := a.newTerminalHighlight(id, session.HostID, a.terminalLogRules(session.HostID), true)
 	options.OnNotify = func(title, body string) {
 		if title == terminalhints.Notification {
@@ -125,6 +128,11 @@ func (a *App) terminalOptions(id string) terminal.Options {
 func (a *App) attachDesktopTerminal(id string, conn io.ReadWriteCloser) bool {
 	options := a.terminalOptions(id)
 	options.Conn = conn
+	// SSH handles encoding at each connection so a reconnect starts with
+	// fresh decoders and the output observer sees the same text as the VT.
+	if _, ssh := conn.(*sshPTY); !ssh {
+		options.WrapIO = a.terminalEncodingSelection(id).Wrap
+	}
 	options.OnTitle = func(title string) {
 		a.update(func() { a.renameSession(id, title) })
 	}

@@ -5,7 +5,7 @@ go 1.27.4
 // Keep the native FreeRDP Shadow compatibility fixes with the protocol source.
 replace github.com/hq0101/rdp-go => ./third_party/rdp-go
 
-// MyGo v0.10.0's desktop terminal with a read-only row drawing hook.
+// MyGo v0.10.0's desktop terminal with row drawing and PTY encoding hooks.
 replace github.com/egoist/mygo/netdogterm => ./third_party/mygo-terminal
 
 require (

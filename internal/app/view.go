@@ -1100,6 +1100,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 						a.splitMenu(m, target)
 						a.terminalHighlightMenu(m, owner)
 						a.terminalOutputMenu(m, owner)
+						a.terminalEncodingMenu(m, owner)
 						m.Separator()
 					}
 					if m.Item(a.T("Rename tab…")).ID("rename-tab").Chosen() {

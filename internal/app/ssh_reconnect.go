@@ -210,7 +210,7 @@ func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.C
 	reconnect := s.pty != nil
 	if !reconnect {
 		highlight := a.newTerminalHighlight(id, s.route[len(s.route)-1].ID, s.route[len(s.route)-1].TerminalLogRules, false)
-		s.pty = newSSHPTY(func(data []byte) {
+		s.pty = newSSHPTY(a.terminalEncodingSelection(id), func(data []byte) {
 			if highlight.output.Feed(data) {
 				a.refresh()
 			}

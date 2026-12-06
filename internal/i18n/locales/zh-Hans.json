@@ -1,4 +1,6 @@
 {
+  "Character encoding": "字符编码",
+  "Could not save the terminal encoding.": "无法保存终端字符编码。",
   "Terminal metrics": "终端指标",
   "Show metrics in SSH terminals": "在 SSH 终端显示指标",
   "Refresh interval": "刷新间隔",

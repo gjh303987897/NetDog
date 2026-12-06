@@ -103,6 +103,9 @@ type Options struct {
 	// shows, for the other end to answer a program's questions about them
 	// (Terminal.UseTheme).
 	Conn io.ReadWriteCloser
+	// WrapIO optionally converts bytes at the PTY boundary. The original
+	// source still owns resize, theme and close. Feed uses UTF-8 directly.
+	WrapIO func(io.Reader, io.Writer) (io.Reader, io.Writer)
 	// ResizeByConn leaves the size of the screen to whoever reads Conn:
 	// the view tells Conn the size it fits, with its Resize, and the
 	// screen takes a size only as Terminal.Resize sets it. A client of a
@@ -732,8 +735,13 @@ func New(opts Options) (*Terminal, error) {
 
 // run reads the output and writes the input of the program, or Conn.
 func (t *Terminal) run() {
-	go t.read()
-	go t.in.run(t.src)
+	var reader io.Reader = t.src
+	var writer io.Writer = t.src
+	if t.opts.WrapIO != nil {
+		reader, writer = t.opts.WrapIO(reader, writer)
+	}
+	go t.read(reader)
+	go t.in.run(writer)
 }
 
 // start starts the program of launch, which the caller took, in a
@@ -834,10 +842,10 @@ func environment(extra []string) []string {
 }
 
 // read processes the program's output until it ends.
-func (t *Terminal) read() {
+func (t *Terminal) read(reader io.Reader) {
 	buf := make([]byte, 64<<10)
 	for {
-		n, err := t.src.Read(buf)
+		n, err := reader.Read(buf)
 		if n > 0 {
 			t.write(buf[:n])
 		}

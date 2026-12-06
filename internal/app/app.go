@@ -18,6 +18,7 @@ import (
 	"netdog/internal/filemanager"
 	"netdog/internal/i18n"
 	"netdog/internal/store"
+	"netdog/internal/terminalencoding"
 	"netdog/internal/theme"
 	externalTransport "netdog/internal/transport/external"
 	serialTransport "netdog/internal/transport/serial"
@@ -203,6 +204,7 @@ type App struct {
 
 	terminalExtensions      map[string]*terminalExtension
 	terminalHighlights      map[string]*terminalHighlight
+	terminalEncodings       map[string]*terminalencoding.Selection
 	fileManagers            map[string]*fileManagerPane
 	terminalMarkdownOptions markdown.Options
 }
@@ -230,6 +232,7 @@ func New() *App {
 		monitorRuns:        make(map[string]*monitorRun),
 		terminalExtensions: make(map[string]*terminalExtension),
 		terminalHighlights: make(map[string]*terminalHighlight),
+		terminalEncodings:  make(map[string]*terminalencoding.Selection),
 		fileManagers:       make(map[string]*fileManagerPane),
 	}
 }
@@ -409,6 +412,7 @@ func (a *App) SplitSessionToward(id string, direction domain.PaneDirection) {
 	child := domain.NormalizeSession(domain.Session{
 		ID: newID, HostID: host.ID, Title: host.Label, RootID: rootID,
 		Status: domain.SessionConnecting, Local: host.Protocol == domain.ProtocolLocal,
+		Encoding: session.Encoding,
 	})
 	a.Sessions = append(a.Sessions, child)
 	a.focusNewPane(newID)
@@ -605,6 +609,7 @@ func (a *App) releaseSession(id string) {
 	delete(a.recent.pending, id)
 	delete(a.openingPanes, id)
 	delete(a.terminalHighlights, id)
+	delete(a.terminalEncodings, id)
 	a.disconnectDatabase(id)
 	a.disconnectProxmox(id)
 	a.disconnectProxmoxConsole(id)
@@ -709,6 +714,7 @@ func (a *App) CloseAll() {
 		a.closeTerminalExtensions(id)
 	}
 	clear(a.terminalHighlights)
+	clear(a.terminalEncodings)
 	if a.mobile != nil {
 		if a.mobile.glass != nil {
 			a.mobile.glass.close()
@@ -1640,6 +1646,7 @@ func (a *App) AttachStore(s *store.Store) error {
 		if a.mobile == nil && state.Settings.RestoreSessions && len(state.OpenTabs) > 0 {
 			for _, session := range state.OpenTabs {
 				if session.Restorable() {
+					session.Encoding = session.Encoding.Normalized()
 					a.Sessions = append(a.Sessions, session)
 				}
 			}

@@ -2,6 +2,15 @@ package domain
 
 import "testing"
 
+func TestTerminalEncodingDefaultsForOldOrUnsupportedTabs(t *testing.T) {
+	for _, value := range []TerminalEncoding{"", "UTF-8", "unknown"} {
+		session := NormalizeSession(Session{Encoding: value})
+		if session.Encoding != TerminalUTF8 || session.Encoding.Label() != "UTF-8" {
+			t.Fatalf("encoding %q normalized to %+v", value, session)
+		}
+	}
+}
+
 func TestSessionDefaultsAndStatus(t *testing.T) {
 	session := NormalizeSession(Session{})
 	if session.Title != "Terminal" || session.Status != SessionConnecting {

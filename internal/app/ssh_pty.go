@@ -4,6 +4,7 @@ import (
 	"io"
 	"sync"
 
+	"netdog/internal/terminalencoding"
 	sshTransport "netdog/internal/transport/ssh"
 )
 
@@ -12,6 +13,9 @@ import (
 type sshPTY struct {
 	mu      sync.Mutex
 	conn    *sshTransport.Conn
+	reader  io.Reader
+	writer  io.Writer
+	charset *terminalencoding.Selection
 	ending  *sshTransport.Conn
 	changed chan struct{}
 	resize  chan struct{}
@@ -24,9 +28,9 @@ type sshPTY struct {
 	observe func([]byte)
 }
 
-func newSSHPTY(observe func([]byte), ended func(*sshTransport.Conn, int, bool, bool)) *sshPTY {
+func newSSHPTY(charset *terminalencoding.Selection, observe func([]byte), ended func(*sshTransport.Conn, int, bool, bool)) *sshPTY {
 	p := &sshPTY{changed: make(chan struct{}), resize: make(chan struct{}, 1),
-		done: make(chan struct{}), ended: ended, observe: observe, cols: 80, rows: 24}
+		done: make(chan struct{}), charset: charset, ended: ended, observe: observe, cols: 80, rows: 24}
 	go p.sendSizes()
 	return p
 }
@@ -38,6 +42,7 @@ func (p *sshPTY) attach(conn *sshTransport.Conn, reconnect bool) bool {
 		return false
 	}
 	p.conn = conn
+	p.reader, p.writer = p.charset.Wrap(conn, conn)
 	if reconnect {
 		// End any unfinished escape string, leave the alternate screen, then
 		// reset the emulator's modes while retaining its scrollback.
@@ -62,7 +67,7 @@ func (p *sshPTY) size() (int, int) {
 func (p *sshPTY) Read(b []byte) (int, error) {
 	for {
 		p.mu.Lock()
-		conn, changed, closed := p.conn, p.changed, p.closed
+		conn, reader, changed, closed := p.conn, p.reader, p.changed, p.closed
 		if len(p.reset) != 0 && !closed {
 			n := copy(b, p.reset)
 			p.reset = p.reset[n:]
@@ -77,7 +82,7 @@ func (p *sshPTY) Read(b []byte) (int, error) {
 			<-changed
 			continue
 		}
-		n, err := conn.Read(b)
+		n, err := reader.Read(b)
 		if n > 0 || err == nil {
 			if n > 0 && p.observe != nil {
 				p.observe(b[:n])
@@ -88,6 +93,7 @@ func (p *sshPTY) Read(b []byte) (int, error) {
 		p.mu.Lock()
 		if p.conn == conn {
 			p.conn = nil
+			p.reader, p.writer = nil, nil
 			p.ending = conn
 		}
 		p.mu.Unlock()
@@ -106,10 +112,10 @@ func (p *sshPTY) Read(b []byte) (int, error) {
 
 func (p *sshPTY) Write(b []byte) (int, error) {
 	p.mu.Lock()
-	conn := p.conn
+	writer := p.writer
 	p.mu.Unlock()
-	if conn != nil {
-		_, _ = conn.Write(b)
+	if writer != nil {
+		_, _ = writer.Write(b)
 	}
 	// Do not retain input here or stop the renderer's input worker when a
 	// socket dies. Read owns the disconnect transition.
@@ -161,6 +167,7 @@ func (p *sshPTY) Close() error {
 		conn = p.ending
 	}
 	p.conn, p.closed = nil, true
+	p.reader, p.writer = nil, nil
 	close(p.done)
 	p.signal()
 	p.mu.Unlock()

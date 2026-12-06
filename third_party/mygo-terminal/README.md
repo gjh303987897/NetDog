@@ -10,3 +10,7 @@ paint individual output rows without changing the terminal's input or buffer.
 The changes are in `output_rows.go`, `view.go`, `paint.go`, `terminal.go` and
 `mirror.go`. When updating MyGo, refresh this source copy against the pinned
 version and check whether upstream offers an equivalent row drawing API.
+
+`Options.WrapIO` lets NetDog convert PTY bytes while the original connection
+still handles resize and close. It applies only to live I/O, so `Feed` and
+the terminal buffer continue to use UTF-8.

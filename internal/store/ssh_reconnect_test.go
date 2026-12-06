@@ -27,14 +27,18 @@ func TestSSHReconnectSettingsAndSessionRoundTrip(t *testing.T) {
 	state.Settings.SSHReconnectAttempts, state.Settings.SSHReconnectSeconds = 3, 16
 	state.Hosts[0].SSHUseTmux = true
 	const name = "netdog-a1b2c3d4"
-	state.OpenTabs = []domain.Session{{ID: "tab", HostID: "edge", SSHSessionName: name}}
+	state.OpenTabs = []domain.Session{
+		{ID: "tab", HostID: "edge", SSHSessionName: name, Encoding: domain.TerminalGB18030},
+		{ID: "older-tab", HostID: "edge"},
+	}
 	if err := s.Save(state); err != nil {
 		t.Fatal(err)
 	}
 	got, found, err := s.Load()
 	if err != nil || !found || !got.Settings.SSHAutoReconnect || !got.Settings.SSHUseTmux ||
 		got.Settings.SSHReconnectAttempts != 3 || got.Settings.SSHReconnectSeconds != 16 ||
-		!got.Hosts[0].SSHUseTmux || got.OpenTabs[0].SSHSessionName != name {
+		!got.Hosts[0].SSHUseTmux || len(got.OpenTabs) != 2 || got.OpenTabs[0].SSHSessionName != name ||
+		got.OpenTabs[0].Encoding != domain.TerminalGB18030 || got.OpenTabs[1].Encoding != domain.TerminalUTF8 {
 		t.Fatalf("SSH settings were not persisted: %+v %v", got, err)
 	}
 }

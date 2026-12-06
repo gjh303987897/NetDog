@@ -348,6 +348,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 					}
 				}
 				m.Separator()
+				a.terminalEncodingMenu(m, session.ID)
 				if m.Item(a.T("Rename tab…")).ID("rename-tab").Chosen() {
 					a.tabRename = &tabRenameDialog{id: session.ID, name: title}
 				}

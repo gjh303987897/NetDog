@@ -1,4 +1,6 @@
 {
+  "Character encoding": "Character encoding",
+  "Could not save the terminal encoding.": "Could not save the terminal encoding.",
   "Terminal metrics": "Terminal metrics",
   "Show metrics in SSH terminals": "Show metrics in SSH terminals",
   "Refresh interval": "Refresh interval",
