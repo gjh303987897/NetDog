@@ -20,7 +20,7 @@ func TestConnectionGroupsPersistWithoutChangingVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	groups, err := s.LoadConnectionGroups()
-	if err != nil || len(groups.ConnectionGroups) != 0 || len(groups.Collapsed) != 0 {
+	if err != nil || len(groups.ConnectionGroups) != 0 || len(groups.Collapsed) != 0 || len(groups.CollapsedServiceSections) != 0 {
 		t.Fatalf("old vault returned groups %v, %v", groups, err)
 	}
 	memberships := domain.ConnectionGroups{"host:server": "", "database:server": "Data center"}
@@ -28,10 +28,10 @@ func TestConnectionGroupsPersistWithoutChangingVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacy, err := s.LoadConnectionGroups()
-	if err != nil || !maps.Equal(legacy.ConnectionGroups, memberships) || len(legacy.Collapsed) != 0 {
+	if err != nil || !maps.Equal(legacy.ConnectionGroups, memberships) || len(legacy.Collapsed) != 0 || len(legacy.CollapsedServiceSections) != 0 {
 		t.Fatalf("previous group format loaded as %v, %v", legacy, err)
 	}
-	want := legacy.WithCollapsed("data center", true)
+	want := legacy.WithCollapsed("data center", true).WithServiceSectionCollapsed("recent-connections", true)
 	if err := s.SaveConnectionGroups(want); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,8 @@ func TestConnectionGroupsPersistWithoutChangingVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := reopened.LoadConnectionGroups()
-	if err != nil || !maps.Equal(got.ConnectionGroups, want.ConnectionGroups) || !maps.Equal(got.Collapsed, want.Collapsed) {
+	if err != nil || !maps.Equal(got.ConnectionGroups, want.ConnectionGroups) || !maps.Equal(got.Collapsed, want.Collapsed) ||
+		!maps.Equal(got.CollapsedServiceSections, want.CollapsedServiceSections) {
 		t.Fatalf("reopened groups = %v, %v", got, err)
 	}
 	state, found, err := reopened.Load()

@@ -70,29 +70,24 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 	for _, conn := range catalog {
 		references[conn.Ref] = conn
 	}
-	section := c.Key("recent-connections")
-	ui.Column(section).FillWidth().MinWidth(0).Gap(8).Children(func() {
-		ui.Row(section).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(section, iconClock).FontSize(16).TextColor(c.Theme().TextMuted).Role(ui.RoleNone)
-			ui.Text(section, a.T("Recent connections")).FontSize(15).FontWeight(600).TextColor(c.Theme().TextMuted)
-		})
-		var visible []savedConnection
-		hasRecent := false
-		for _, ref := range a.recent.history {
-			conn, found := references[ref]
-			if !found {
-				if ref.Kind != domain.SQLiteFileConnection || !filepath.IsAbs(ref.ID) {
-					continue
-				}
-				config := domain.DatabaseConnection{Engine: domain.SQLite, File: ref.ID, AllowEdits: a.database.editFiles}
-				conn = savedDatabaseConnection(&config)
-				conn.Ref = ref
+	var visible []savedConnection
+	hasRecent := false
+	for _, ref := range a.recent.history {
+		conn, found := references[ref]
+		if !found {
+			if ref.Kind != domain.SQLiteFileConnection || !filepath.IsAbs(ref.ID) {
+				continue
 			}
-			hasRecent = true
-			if a.matchesConnection(conn, query) {
-				visible = append(visible, conn)
-			}
+			config := domain.DatabaseConnection{Engine: domain.SQLite, File: ref.ID, AllowEdits: a.database.editFiles}
+			conn = savedDatabaseConnection(&config)
+			conn.Ref = ref
 		}
+		hasRecent = true
+		if a.matchesConnection(conn, query) {
+			visible = append(visible, conn)
+		}
+	}
+	a.serviceGroup(c, "recent-connections", "Recent connections", query != "" && len(visible) != 0, nil, func(section *ui.Context) {
 		connectionCards(section, visible, func(c *ui.Context, conn savedConnection) {
 			a.overviewConnectionCard(c, colors, conn)
 		})

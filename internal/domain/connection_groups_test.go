@@ -34,6 +34,12 @@ func TestReassignConnectionGroupPreservesLayoutAndImportedMembership(t *testing.
 		ConnectionGroups: ConnectionGroups{db.Key(): "LAB"},
 		Collapsed:        map[string]bool{"lab": true, "other": true},
 	}
+	withSection := original.WithServiceSectionCollapsed("lab", true)
+	if !withSection.WithCollapsed("lab", false).CollapsedServiceSections["lab"] ||
+		!withSection.WithServiceSectionCollapsed("lab", false).Collapsed["lab"] ||
+		len(original.CollapsedServiceSections) != 0 {
+		t.Fatal("service section and custom group layouts are not independent")
+	}
 	renamed := original.ReassignGroup(members, "lab", "Office", false)
 	if renamed.Name(host, "Lab") != "Office" || renamed.Name(db, "") != "Office" ||
 		!maps.Equal(renamed.Collapsed, map[string]bool{"office": true, "other": true}) {

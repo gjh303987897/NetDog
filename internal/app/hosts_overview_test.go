@@ -15,6 +15,94 @@ import (
 	"netdog/internal/testutil/sshtest"
 )
 
+func TestServiceSectionsCollapseAndReopenForSearch(t *testing.T) {
+	for _, platform := range []string{"desktop", "android"} {
+		t.Run(platform, func(t *testing.T) {
+			dir := t.TempDir()
+			vault, err := store.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			host := domain.Host{ID: "edge", Label: "Edge gateway", Hostname: "edge.example", Protocol: domain.ProtocolSSH}
+			vnc := domain.Host{ID: "screen", Label: "Lab display", Hostname: "screen.example", Protocol: domain.ProtocolVNC}
+			settings := domain.DefaultSettings()
+			settings.Language = domain.LanguageEnglish
+			if err := vault.Save(store.State{Settings: settings, Hosts: []domain.Host{host, vnc}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := vault.SaveRecentConnections(domain.RecentConnections{hostConnectionRef(host)}); err != nil {
+				t.Fatal(err)
+			}
+			open := func() *ui.Tester {
+				t.Helper()
+				vault, err := store.Open(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				app := New()
+				t.Cleanup(app.CloseAll)
+				width := 1280
+				if platform == "android" {
+					width = 390
+					app.MobileWindowOptions(platform)
+				}
+				if err := app.AttachStore(vault); err != nil {
+					t.Fatal(err)
+				}
+				return ui.NewTester(app.View, width, 900)
+			}
+			tt := open()
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(label string, expanded bool) {
+				t.Helper()
+				node, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok || node.Expanded != expanded {
+					t.Fatalf("%s expanded = %v, found = %v, want expanded = %v", label, node.Expanded, ok, expanded)
+				}
+			}
+			sections := []string{"Recent connections", "Saved hosts", "Saved VNC connections", "Saved Proxmox VE connections", "Saved database connections"}
+			for _, section := range sections {
+				check(section, true)
+				click(section)
+				check(section, false)
+			}
+			if tt.HasText(host.Label) || tt.HasText(vnc.Label) || tt.HasText("No database connections saved.") {
+				t.Fatal("collapsed service sections still show their contents")
+			}
+			tt = open()
+			for _, section := range sections {
+				check(section, false)
+			}
+			click("Search services")
+			tt.Type("edge")
+			check("Recent connections", true)
+			check("Saved hosts", true)
+			check("Saved VNC connections", false)
+			if !tt.HasText(host.Label) || tt.HasText(vnc.Label) {
+				t.Fatal("search did not reveal matching connections")
+			}
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Key(0, ui.KeyBackspace)
+			check("Recent connections", false)
+			check("Saved hosts", false)
+			click("Saved VNC connections")
+			check("Saved VNC connections", true)
+			if !tt.HasText(vnc.Label) || tt.HasText(host.Label) {
+				t.Fatal("opening VNC did not remain independent")
+			}
+			click("Manage hosts")
+			if !tt.HasText("Known Hosts") {
+				t.Fatal("Manage hosts did not work while Saved hosts was collapsed")
+			}
+		})
+	}
+}
+
 func TestServicesOpensSavedProxmoxAndDatabase(t *testing.T) {
 	proxmox := startProxmoxTestAPI(t)
 	path := filepath.Join(t.TempDir(), "overview.db")

@@ -59,12 +59,14 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 		{SectionProxmox, "Saved Proxmox connections", "Manage Proxmox VE", "No Proxmox connections saved.", "Could not load saved Proxmox connections.", a.proxmox.loadError},
 		{SectionDatabase, "Saved database connections", "Manage databases", "No database connections saved.", "Could not load saved database connections.", a.database.loadError},
 	} {
-		a.serviceGroup(c, service.section, service.title, service.action, func() {
+		connections := ungrouped[service.section]
+		a.serviceGroup(c, string(service.section), service.title, query != "" && len(connections) != 0, func(c *ui.Context, height float32) {
+			a.manageServiceButton(c, service.section, service.action, height)
+		}, func(c *ui.Context) {
 			if service.err != nil {
 				ui.Text(c, a.T(service.failed)).TextColor(c.Theme().Danger)
 				return
 			}
-			connections := ungrouped[service.section]
 			if len(connections) == 0 {
 				label := service.empty
 				if query != "" {
@@ -99,24 +101,61 @@ func (a *App) overviewConnectionCard(c *ui.Context, colors theme.Palette, conn s
 	}
 }
 
-func (a *App) serviceGroup(c *ui.Context, section Section, title, action string, content func()) {
+func (a *App) serviceGroup(c *ui.Context, key, title string, showMatch bool, manage func(*ui.Context, float32), content func(*ui.Context)) {
 	t := c.Theme()
-	c = c.Key(section)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-		ui.Divider(c).Background(t.Border)
-		ui.Row(c.Key("heading")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.T(title)).Grow(1).MinWidth(0).FontSize(15).FontWeight(600)
-			a.manageServiceButton(c.Key("manage"), section, action)
-		})
-		content()
-	})
-}
-
-func (a *App) manageServiceButton(c *ui.Context, section Section, action string) {
+	c = c.Key(key)
+	expanded := showMatch || !a.connectionGroups.CollapsedServiceSections[key]
 	height := float32(27)
 	if a.mobile != nil {
 		height = 44
 	}
+	label := a.T(title)
+	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+		if manage != nil {
+			ui.Divider(c).Background(t.Border)
+		}
+		ui.Row(c.Key("heading")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+			disclosure := "▸"
+			if expanded {
+				disclosure = "▾"
+			}
+			toggle := ui.ButtonBase(c.Key("toggle")).Label(label).Expanded(expanded).Disabled(showMatch).
+				Grow(1).MinWidth(0).Height(height).Radius(7).Padding(0, 4).FocusRingOffset(-2).
+				Gap(6).Justify(ui.Start)
+			if !showMatch && (toggle.Hovered() || toggle.Pressed()) {
+				toggle.Background(t.SurfaceHover)
+			}
+			toggle.Children(func() {
+				ui.Text(c, disclosure).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleNone)
+				if manage == nil {
+					ui.Icon(c, iconClock).FontSize(16).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleNone)
+				}
+				heading := ui.Text(c, label).MinWidth(0).SingleLine().Ellipsis("…").FontSize(15).FontWeight(600)
+				if manage == nil {
+					heading.TextColor(t.TextMuted)
+				}
+			})
+			if toggle.Clicked() {
+				next := a.connectionGroups.WithServiceSectionCollapsed(key, expanded)
+				if a.store == nil {
+					a.connectionGroups = next
+				} else {
+					a.groupNotice = a.persistConnectionGroups(next)
+				}
+				expanded = !a.connectionGroups.CollapsedServiceSections[key]
+				c.Invalidate()
+			}
+			if manage != nil {
+				manage(c.Key("manage"), height)
+			}
+		})
+		if expanded {
+			content(c.Key("contents"))
+		}
+	})
+}
+
+func (a *App) manageServiceButton(c *ui.Context, section Section, action string, height float32) {
 	if connectionToolbarButton(c, iconSettings, a.T("Manage"), a.T(action), height).Clicked() {
 		if section == SectionKnownHosts && a.mobile != nil {
 			a.showMobilePage(mobileHosts)

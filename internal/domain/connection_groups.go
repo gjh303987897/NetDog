@@ -28,20 +28,30 @@ type ConnectionGroups map[string]string
 
 // ConnectionGroupState is the device-local directory layout and memberships.
 type ConnectionGroupState struct {
-	ConnectionGroups `json:"memberships,omitempty"`
-	Collapsed        map[string]bool `json:"collapsed,omitempty"`
+	ConnectionGroups         `json:"memberships,omitempty"`
+	Collapsed                map[string]bool `json:"collapsed,omitempty"`
+	CollapsedServiceSections map[string]bool `json:"collapsedServiceSections,omitempty"`
 }
 
 func (s ConnectionGroupState) WithCollapsed(key string, collapsed bool) ConnectionGroupState {
-	next := make(map[string]bool, len(s.Collapsed)+1)
-	maps.Copy(next, s.Collapsed)
+	s.Collapsed = withCollapsed(s.Collapsed, key, collapsed)
+	return s
+}
+
+func (s ConnectionGroupState) WithServiceSectionCollapsed(key string, collapsed bool) ConnectionGroupState {
+	s.CollapsedServiceSections = withCollapsed(s.CollapsedServiceSections, key, collapsed)
+	return s
+}
+
+func withCollapsed(current map[string]bool, key string, collapsed bool) map[string]bool {
+	next := make(map[string]bool, len(current)+1)
+	maps.Copy(next, current)
 	if collapsed {
 		next[key] = true
 	} else {
 		delete(next, key)
 	}
-	s.Collapsed = next
-	return s
+	return next
 }
 
 // ReassignGroup moves all supplied members of source to target. Renaming
