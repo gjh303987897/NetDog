@@ -1292,6 +1292,7 @@
   "Show pressured nodes only": "Show pressured nodes only",
   "CPU and memory samples unavailable": "CPU and memory samples unavailable",
   "All workload types": "All workload types",
+  "No information available": "No information available",
   "Workload type": "Workload type",
   "Endpoint counts unavailable": "Endpoint counts unavailable",
   "Volume usage unavailable on some nodes": "Volume usage unavailable on some nodes",

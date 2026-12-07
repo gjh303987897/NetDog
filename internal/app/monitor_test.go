@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -346,6 +347,52 @@ func TestKubernetesOverviewFitsNarrowPanel(t *testing.T) {
 	}
 	if !tt.HasText("1 / 2") {
 		t.Fatal("overview did not show the count of unready Pods")
+	}
+}
+
+func TestKubernetesWorkloadGroupsShowEmptyState(t *testing.T) {
+	a := New()
+	a.Settings.Language = domain.LanguageChinese
+	a.ApplyLanguage()
+	const id = "workloads"
+	a.monitorData[id] = monitorState{
+		InventoryKind: monitor.KubernetesDeployments, KubeIssuesOnly: true,
+		Inventory: monitor.Inventory{Context: "test", At: time.Now(), Kubernetes: &monitor.KubernetesInventory{
+			Workloads: []monitor.KubeWorkloadGroup{
+				{Kind: "Deployment", KubernetesSection: monitor.KubernetesSection[monitor.KubeWorkload]{Items: []monitor.KubeWorkload{
+					{Name: "healthy-api", Ready: 2, Desired: 2},
+				}}},
+				{Kind: "StatefulSet"},
+				{Kind: "DaemonSet", KubernetesSection: monitor.KubernetesSection[monitor.KubeWorkload]{Items: []monitor.KubeWorkload{
+					{Name: "network-agent", Ready: 1, Desired: 3},
+				}}},
+				{Kind: "HPA", KubernetesSection: monitor.KubernetesSection[monitor.KubeWorkload]{Error: "workload data unavailable"}},
+			},
+		}},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() { a.kubernetesView(c, id, a.monitorData[id]) })
+	}, 380, 720)
+
+	emptyGroups := func() []string {
+		texts := tt.Texts()
+		var groups []string
+		for i, text := range texts {
+			if i > 0 && text == "暂无信息" {
+				groups = append(groups, texts[i-1])
+			}
+		}
+		return groups
+	}
+	if groups := emptyGroups(); !slices.Equal(groups, []string{"Deployment", "StatefulSet"}) ||
+		!tt.HasText("network-agent") || tt.HasText("healthy-api") || !tt.HasText("workload data unavailable") {
+		t.Fatalf("unexpected workload view with issues filter: empty groups %v, texts %v", groups, tt.Texts())
+	}
+	if err := tt.Click(a.T("Show issues only")); err != nil {
+		t.Fatal(err)
+	}
+	if groups := emptyGroups(); !slices.Equal(groups, []string{"StatefulSet"}) || !tt.HasText("healthy-api") {
+		t.Fatalf("unexpected workload view after clearing the filter: empty groups %v, texts %v", groups, tt.Texts())
 	}
 }
 

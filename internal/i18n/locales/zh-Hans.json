@@ -1292,6 +1292,7 @@
   "Show pressured nodes only": "仅显示有压力的节点",
   "CPU and memory samples unavailable": "无法获取 CPU 和内存采样",
   "All workload types": "全部工作负载类型",
+  "No information available": "暂无信息",
   "Workload type": "工作负载类型",
   "Endpoint counts unavailable": "无法获取后端数量",
   "Volume usage unavailable on some nodes": "部分节点无法提供卷用量",

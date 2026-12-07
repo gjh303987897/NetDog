@@ -127,20 +127,29 @@ func (a *App) kubernetesView(c *ui.Context, id string, state monitorState) {
 					*limit = 20
 				}
 			})
+			if len(data.Workloads) == 0 {
+				a.kubeCaption(c, a.T("No information available"))
+			}
 			for _, group := range data.Workloads {
 				if *kind != "" && *kind != group.Kind {
 					continue
 				}
-				available = available || group.Error == ""
-				ui.Text(c.Key(group.Kind), a.T(group.Kind)).FontSize(13).Bold()
-				a.kubeSectionInfo(c, group.Kind, group.Namespace, group.Error, group.Limited)
-				for _, workload := range group.Items {
-					visit(kubeWorkloadIssue(group.Kind, workload),
-						func() {
-							a.kubeWorkloadCard(c.Key([3]string{group.Kind, workload.Namespace, workload.Name}), group.Kind, workload)
-						},
-						group.Kind, workload.Namespace, workload.Name, workload.Condition)
-				}
+				section := c.Key(group.Kind)
+				ui.Column(section).FillWidth().MinWidth(0).Gap(6).Children(func() {
+					ui.Text(section, a.T(group.Kind)).FontSize(13).Bold()
+					a.kubeSectionInfo(section, group.Kind, group.Namespace, group.Error, group.Limited)
+					before := shown
+					for _, workload := range group.Items {
+						visit(kubeWorkloadIssue(group.Kind, workload),
+							func() {
+								a.kubeWorkloadCard(section.Key([2]string{workload.Namespace, workload.Name}), group.Kind, workload)
+							},
+							group.Kind, workload.Namespace, workload.Name, workload.Condition)
+					}
+					if shown == before && group.Error == "" {
+						a.kubeCaption(section, a.T("No information available"))
+					}
+				})
 			}
 		case monitor.KubernetesServices:
 			available = data.Services.Error == ""
