@@ -215,6 +215,68 @@ func TestIntegratedTitleBarOverflow(t *testing.T) {
 	}
 }
 
+func TestTitleBarSelectionSlidesBetweenTabs(t *testing.T) {
+	a := New()
+	a.WindowOptions("linux")
+	a.Settings.UIStyle = domain.UIStyleClassic
+	a.Settings.ThemeMode = domain.ThemeLight
+	a.Sessions = []domain.Session{
+		{ID: "a", Title: "First", Status: domain.SessionConnecting},
+		{ID: "b", Title: "A wider second tab", Status: domain.SessionConnecting},
+	}
+	a.Active = "a"
+	tt := ui.NewTester(a.View, 960, 600)
+	first, foundFirst := tt.Find("First")
+	second, foundSecond := tt.Find("A wider second tab")
+	if !foundFirst || !foundSecond {
+		t.Fatal("session tabs are missing")
+	}
+	marker := func() (left, right int) {
+		img, fill := tt.Image(), a.theme.Surface
+		left, right = -1, -1
+		for x := int(first.X); x < int(second.X+second.W); x++ {
+			p := img.RGBAAt(x, int(first.Y+4))
+			if p.R == fill.R && p.G == fill.G && p.B == fill.B && p.A == fill.A {
+				if left < 0 {
+					left = x
+				}
+				right = x
+			}
+		}
+		return left, right
+	}
+	startLeft, startRight := marker()
+	if startLeft < 0 || startRight > int(second.X) {
+		t.Fatalf("selection did not start on the first tab: %d to %d", startLeft, startRight)
+	}
+	if err := tt.Click("A wider second tab"); err != nil {
+		t.Fatal(err)
+	}
+	if a.Active != "b" {
+		t.Fatal("the tab did not activate immediately")
+	}
+	if got, _ := marker(); got != startLeft {
+		t.Fatalf("the selection jumped to its destination: x=%d, want %d", got, startLeft)
+	}
+	tt.Advance(sessionTabSlide / 2)
+	midLeft, midRight := marker()
+	if midLeft <= startLeft || midLeft >= int(second.X) || midRight-midLeft <= startRight-startLeft {
+		t.Fatalf("the selection did not move and widen: start=%d to %d, mid=%d to %d", startLeft, startRight, midLeft, midRight)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if endLeft, _ := marker(); math.Abs(float64(endLeft)-float64(second.X+1)) > 2 {
+		t.Fatalf("Reduce Motion did not settle the selection on the second tab: x=%d, tab=%+v", endLeft, second)
+	}
+	if got, _ := tt.Find("First"); got != first {
+		t.Fatalf("the switch moved the tab button: before=%+v after=%+v", first, got)
+	}
+	a.SelectSession("a")
+	tt.Frame()
+	if got, _ := marker(); got != startLeft {
+		t.Fatalf("Reduce Motion animated the return to the first tab: x=%d, want %d", got, startLeft)
+	}
+}
+
 func TestTitleBarSessionStatusFollowsConnection(t *testing.T) {
 	for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
 		t.Run(string(style), func(t *testing.T) {

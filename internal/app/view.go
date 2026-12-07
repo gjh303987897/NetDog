@@ -1009,22 +1009,27 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 func (a *App) sessionTabs(c *ui.Context) {
 	tabs := ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Session tabs")).Grow(1).
 		TrackScroll(&a.sessionTabScroll).HandleInput(a.scrollSessionTabs)
-	if a.glassAppearance() {
+	glass := a.glassAppearance()
+	if glass {
 		tabs.Height(32).Radius(16)
 		a.navigationSurface(c, tabs, c.Theme().Surface)
 	} else {
 		tabs.FillHeight()
 	}
 	tabs.Children(func() {
-		row := ui.Row(c).Gap(2).Padding(6).AlignItems(ui.Center)
-		if a.glassAppearance() {
+		row := ui.Row(c).Role(ui.RoleTabList).Gap(2).Padding(6).AlignItems(ui.Center)
+		if glass {
 			row.Padding(3)
 		}
 		row.Children(func() {
+			motion := ui.Local(row, "session-tab-selection", func() sessionTabSelection { return sessionTabSelection{} })
 			activeRoot := a.Active
 			if active, ok := a.session(activeRoot); ok && active.RootID != "" {
 				activeRoot = active.RootID
 			}
+			var previousBox ui.Rect
+			var selectedTab ui.Element
+			var selectedID string
 			for _, session := range a.Sessions {
 				if session.RootID != "" {
 					continue
@@ -1035,18 +1040,24 @@ func (a *App) sessionTabs(c *ui.Context) {
 				if a.isPersistentSSHSession(session.ID) {
 					status += " · " + a.T("Persistent")
 				}
-				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Label(title).Description(status).
+				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Role(ui.RoleTab).AccessSelected(selected).Label(title).Description(status).
 					Tooltip(title+"\n"+status).
-					Shrink(0).Padding(6, 9).Radius(6).FocusRingOffset(-2)
-				if a.glassAppearance() {
+					Shrink(0).Padding(7, 10).Radius(6).FocusRingOffset(-2)
+				if glass {
 					tab.Padding(3, 8).Radius(13)
+					if c.Preferences().HighContrast {
+						tab.Padding(4, 9)
+					}
 				}
 				if activeRoot == session.ID && a.revealedTab != activeRoot {
 					tab.ScrollIntoView()
 				}
+				if session.ID == motion.id {
+					previousBox = tab.LayoutBounds()
+				}
 				if selected {
-					a.selectedSessionTab(c, tab)
-				} else if a.glassAppearance() {
+					selectedTab, selectedID = tab, session.ID
+				} else if glass {
 					a.navigationFeedback(c, tab, false)
 				} else if tab.Hovered() {
 					tab.Background(c.Theme().SurfaceHover)
@@ -1107,6 +1118,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 					a.SelectSession(session.ID)
 				}
 			}
+			motion.draw(c, row, selectedTab, selectedID, previousBox, tabs.LayoutBounds(), glass)
 			a.revealedTab = activeRoot
 		})
 	})

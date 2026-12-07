@@ -138,12 +138,3 @@ func (a *App) navigationFeedback(c *ui.Context, e ui.Element, selected bool) {
 		e.Border(1, c.Theme().Border)
 	}
 }
-
-func (a *App) selectedSessionTab(c *ui.Context, e ui.Element) {
-	if a.glassAppearance() {
-		e.Radius(13)
-		a.navigationFeedback(c, e, true)
-	} else {
-		e.Background(c.Theme().Surface).Border(1, c.Theme().Border)
-	}
-}
