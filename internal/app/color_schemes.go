@@ -48,7 +48,7 @@ var schemePreviews = func() map[schemePreviewKey]schemePreview {
 	return previews
 }()
 
-func (a *App) colorSchemeSetting(c *ui.Context) {
+func (a *App) colorSchemeSetting(c *ui.Context, panelRaised ui.Color) {
 	t, prefs := c.Theme(), c.Preferences()
 	scale := max(1, prefs.TextScale)
 	cardWidth := float32(96)
@@ -70,7 +70,7 @@ func (a *App) colorSchemeSetting(c *ui.Context) {
 					Column().AlignItems(ui.Stretch).Justify(ui.Start).
 					Basis(cardWidth).Grow(1).Shrink(1).MinWidth(0).MaxWidth(max(164, cardWidth)).
 					Gap(6).Padding(7).Radius(t.Radius + 2)
-				fill, border := a.colors.PanelRaised, t.Border
+				fill, border := panelRaised, t.Border
 				switch {
 				case card.Pressed():
 					fill = t.SurfacePressed

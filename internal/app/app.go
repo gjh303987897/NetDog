@@ -1826,13 +1826,14 @@ func (a *App) View(c *ui.Context) {
 	language := domain.NormalizeLanguage(a.Settings.Language)
 	a.language.Store(&language)
 	a.releaseInactiveDesktopInput()
+	colors := a.viewAppearance(c)
 	var bottomNavigationHeight float32
 	if a.mobile != nil {
-		bottomNavigationHeight = a.mobileView(c)
+		bottomNavigationHeight = a.mobileView(c, colors)
 	} else {
 		a.windowShortcuts(c)
 		a.reconcileMonitor()
-		a.shell(c)
+		a.shell(c, colors)
 	}
 	a.notificationView(c, bottomNavigationHeight)
 	a.tabRenameView(c)

@@ -130,9 +130,82 @@ func TestColorSchemeSwitchOnMobile(t *testing.T) {
 			if !a.theme.Dark || a.theme.Accent == light.Accent || a.Settings.ColorScheme != domain.ColorSchemeRose {
 				t.Fatal("system appearance change did not choose the dark variant")
 			}
+			tt.Advance(appearanceDuration)
 			tt.Scroll(float32(tc.width-45), 380, 0, 10000)
-			if err := tt.Click("Add key"); err != nil {
+			if err := tt.Click("Keychain"); err != nil {
 				t.Fatalf("settings below the palette cards are unreachable: %v", err)
+			}
+			if a.Section != SectionKeychain {
+				t.Fatal("the settings screen did not open Keychain")
+			}
+		})
+	}
+}
+
+func TestAppearanceTransitionsInSettings(t *testing.T) {
+	for _, platform := range []string{"linux", "android", "ios"} {
+		t.Run(platform, func(t *testing.T) {
+			a := New()
+			a.Settings.Language = domain.LanguageEnglish
+			width := 960
+			if platform == "linux" {
+				a.WindowOptions(platform)
+				a.Section = SectionSettings
+			} else {
+				a.MobileWindowOptions(platform)
+				a.mobile.page = mobileSettings
+				width = 390
+			}
+			var shown *ui.Theme
+			tt := ui.NewTester(func(c *ui.Context) {
+				a.View(c)
+				shown = c.Theme()
+			}, width, 840)
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			light := shown
+			click("Graphite")
+			graphite := a.theme
+			tt.Advance(appearanceDuration / 2)
+			if a.Settings.ColorScheme != domain.ColorSchemeGraphite ||
+				shown.Accent == light.Accent || shown.Accent == graphite.Accent {
+				t.Fatal("the color scheme did not pass through an intermediate accent")
+			}
+			tt.Frame()
+			interruptedAccent := shown.Accent
+			click("Forest")
+			if shown.Accent != interruptedAccent {
+				t.Fatal("a second color scheme switch jumped to a different accent")
+			}
+			tt.Advance(appearanceDuration + 20*time.Millisecond)
+			if a.Settings.ColorScheme != domain.ColorSchemeForest || shown != a.theme || shown == graphite {
+				t.Fatalf("the transition did not settle on the cached Forest theme: scheme=%q shown=%p cached=%p",
+					a.Settings.ColorScheme, shown, a.theme)
+			}
+
+			light = shown
+			click("Theme")
+			click("Dark")
+			dark := a.theme
+			tt.Advance(appearanceDuration / 3)
+			if a.Settings.ThemeMode != domain.ThemeDark || !dark.Dark ||
+				shown.Background == light.Background || shown.Background == dark.Background ||
+				shown.Background.A != 255 {
+				t.Fatal("the appearance did not pass through an opaque intermediate background")
+			}
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			if shown != a.theme || !shown.Dark {
+				t.Fatal("Reduce Motion did not settle the transition")
+			}
+			click("Theme")
+			click("Light")
+			if shown != a.theme || shown.Dark {
+				t.Fatal("the explicit light mode did not take effect immediately under Reduce Motion")
 			}
 		})
 	}

@@ -17,23 +17,7 @@ import (
 
 const sidebarWidth float32 = 268
 
-func (a *App) shell(c *ui.Context) {
-	a.ApplyAppearance()
-	dark := c.Theme().Dark
-	switch a.Settings.ThemeMode {
-	case domain.ThemeLight:
-		dark = false
-	case domain.ThemeDark:
-		dark = true
-	}
-	a.Dark = dark
-	appTheme, colors := a.appearanceWithPreferences(dark, c.Preferences())
-	c.SetTheme(appTheme)
-	// Paint the canvas around floating navigation. AppKit glass is below
-	// this surface and gets its backing from WindowOptions.
-	c.Root().Background(appTheme.Background)
-	a.syncWindowButtonsTheme(dark)
-
+func (a *App) shell(c *ui.Context, colors theme.Palette) {
 	ui.Column(c).Fill().Children(func() {
 		if a.desktopImmersive() {
 			if session, ok := a.session(a.Active); ok {
@@ -450,14 +434,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			ui.Column(c).FillWidth().Gap(10).Children(func() {
 				ui.Row(c).FillWidth().Gap(16).AlignItems(ui.End).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-						ui.Text(c, a.T("Appearance")).FontSize(13).Bold()
-						themeMode := string(a.Settings.ThemeMode)
-						if a.selectValue(c, &themeMode, []string{"system", "light", "dark"},
-							[]string{"System", "Light", "Dark"}, "Theme").FillWidth().MinWidth(0).Changed() {
-							a.Settings.ThemeMode = domain.ThemeMode(themeMode)
-							a.ApplyAppearance()
-							_ = a.persist()
-						}
+						a.appearanceModeSetting(c)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 						ui.Text(c, a.T("Interface style")).FontSize(13).Bold()
@@ -472,7 +449,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 				ui.Text(c, a.T("Automatic uses Liquid Glass on supported macOS versions and Classic elsewhere.")).
 					FontSize(11).TextColor(c.Theme().TextMuted)
 			})
-			a.colorSchemeSetting(c.Key("color-scheme"))
+			a.colorSchemeSetting(c.Key("color-scheme"), colors.PanelRaised)
 
 			ui.Text(c, a.T("Connection")).FontSize(13).Bold()
 			a.settingSwitch(c, "Verify SSH host keys", &a.Settings.VerifyHostKeys)

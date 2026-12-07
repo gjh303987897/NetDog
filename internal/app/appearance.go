@@ -35,10 +35,22 @@ func (a *App) nativeThemeSource() mygo.ThemeSource {
 // same appearance as the native UI. Call after loading settings and before
 // creating the window, and when settings change.
 func (a *App) ApplyAppearance() {
-	if a.macAppearance() && mygo.App.IsReady() {
+	if (a.macAppearance() || a.mobile != nil) && mygo.App.IsReady() {
 		if source := a.nativeThemeSource(); source != mygo.Theme.Source() {
 			mygo.Theme.SetSource(source)
 		}
+	}
+}
+
+func (a *App) appearanceModeSetting(c *ui.Context) {
+	ui.Text(c, a.T("Appearance")).FontSize(13).Bold()
+	mode := string(a.Settings.ThemeMode)
+	if a.selectValue(c, &mode, []string{"system", "light", "dark"},
+		[]string{"System", "Light", "Dark"}, "Theme").FillWidth().MinWidth(0).Changed() {
+		a.Settings.ThemeMode = domain.ThemeMode(mode)
+		a.ApplyAppearance()
+		_ = a.persist()
+		c.Invalidate()
 	}
 }
 

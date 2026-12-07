@@ -119,12 +119,7 @@ func (a *App) attachMobileStream(id string, conn mobileterm.Connection, ended fu
 	}
 }
 
-func (a *App) mobileView(c *ui.Context) (bottomNavigationHeight float32) {
-	a.ApplyAppearance()
-	a.Dark = c.Theme().Dark
-	appTheme, colors := a.appearanceWithPreferences(a.Dark, c.Preferences())
-	c.SetTheme(appTheme)
-	c.Root().Background(appTheme.Background)
+func (a *App) mobileView(c *ui.Context, colors theme.Palette) (bottomNavigationHeight float32) {
 	width, _ := c.Size()
 	_, right, _, left := c.SafeArea()
 	wide := a.mobile.apple && width-left-right >= 740
@@ -204,7 +199,7 @@ func (a *App) mobileView(c *ui.Context) (bottomNavigationHeight float32) {
 						case mobileSessions:
 							showPage("", func() { a.mobileSessionsView(c, colors, wide) })
 						case mobileSettings:
-							showPage(SectionSettings, func() { a.mobileSettingsView(c) })
+							showPage(SectionSettings, func() { a.mobileSettingsView(c, colors) })
 						}
 					})
 				})
@@ -212,7 +207,7 @@ func (a *App) mobileView(c *ui.Context) (bottomNavigationHeight float32) {
 			if !wide {
 				if a.mobileGlassEnabled() {
 					bottomNavigationHeight = 66
-					a.mobileGlassNavigation(c, false, appTheme.Background)
+					a.mobileGlassNavigation(c, false, c.Theme().Background)
 				} else {
 					bottomNavigationHeight = 57
 					a.mobileNavigation(c, false)
@@ -407,7 +402,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 	})
 }
 
-func (a *App) mobileSettingsView(c *ui.Context) {
+func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 	if a.settingsTelemetry {
 		a.terminalTelemetrySettingsPage(c, c.Theme().Background)
 		return
@@ -443,7 +438,10 @@ func (a *App) mobileSettingsView(c *ui.Context) {
 					_ = a.SetLanguage(language)
 				}
 			})
-			a.colorSchemeSetting(c.Key("color-scheme"))
+			ui.Column(c.Key("mobile-appearance")).FillWidth().Gap(6).Children(func() {
+				a.appearanceModeSetting(c)
+			})
+			a.colorSchemeSetting(c.Key("color-scheme"), colors.PanelRaised)
 			a.fileManagerModeSetting(c)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				enabled := !a.Settings.FilePreviewDisabled
