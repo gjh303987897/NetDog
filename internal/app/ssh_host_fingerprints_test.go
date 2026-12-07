@@ -55,24 +55,38 @@ func TestHostFingerprintsPage(t *testing.T) {
 			}
 			previousSection := a.Section
 			click(hostFingerprintsTitle)
-			if a.Section != SectionHostFingerprints || !tester.HasText(server.Host.Label) || !tester.HasText(fingerprint) {
+			if a.Section != SectionHostFingerprints || !tester.HasText(server.Host.Label) {
 				t.Fatal("fingerprint page missing the trusted record")
+			}
+			if tester.HasText(fingerprint) {
+				t.Fatal("fingerprint is visible before opening the dialog")
+			}
+			if _, ok := tester.AccessByRole(ui.RoleButton, a.T("Copy fingerprint")); ok {
+				t.Fatal("copy action is visible on the card")
 			}
 			click("Search fingerprints")
 			tester.Type("no such server")
-			if tester.HasText(fingerprint) || !tester.HasText(a.T("No matching fingerprints.")) {
+			if _, ok := tester.AccessByRole(ui.RoleButton, a.T("View fingerprint")); ok || !tester.HasText(a.T("No matching fingerprints.")) {
 				t.Fatal("search did not filter the fingerprint")
 			}
 			a.hostFingerprints.query = "office ed25519"
 			tester.Frame()
-			if !tester.HasText(fingerprint) {
+			if _, ok := tester.AccessByRole(ui.RoleButton, a.T("View fingerprint")); !ok {
 				t.Fatal("search did not match the host label and key algorithm")
+			}
+			click("View fingerprint")
+			if _, ok := tester.AccessByRole(ui.RoleDialog, a.T("View fingerprint")); !ok || !tester.HasText(fingerprint) {
+				t.Fatal("view action did not show the fingerprint dialog")
 			}
 			click("Copy fingerprint")
 			if tester.Clipboard() != fingerprint {
 				t.Fatalf("clipboard = %q", tester.Clipboard())
 			}
-			click("Forget fingerprint")
+			click("Close")
+			if tester.HasText(fingerprint) {
+				t.Fatal("fingerprint is still visible after closing the dialog")
+			}
+			click("Remove fingerprint")
 			if _, ok := tester.AccessByRole(ui.RoleDialog, a.T("Remove trust for this SSH key?")); !ok {
 				t.Fatal("forget did not request confirmation")
 			}
@@ -80,7 +94,7 @@ func TestHostFingerprintsPage(t *testing.T) {
 			if entries, err := store.ListSSHHostKeys(path); err != nil || len(entries) != 1 {
 				t.Fatalf("cancel changed trust records: %v, %v", entries, err)
 			}
-			click("Forget fingerprint")
+			click("Remove fingerprint")
 			click("Remove trust")
 			if !tester.HasText(a.T("No SSH host fingerprints saved.")) {
 				t.Fatal("fingerprint still visible after removal")

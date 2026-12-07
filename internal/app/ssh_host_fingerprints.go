@@ -22,6 +22,7 @@ type hostFingerprintPage struct {
 	query         string
 	entries       []store.SSHHostKey
 	err           error
+	view          *fingerprintCard
 	remove        *fingerprintCard
 }
 
@@ -121,7 +122,12 @@ func (a *App) hostFingerprintView(c *ui.Context, colors theme.Palette) {
 			}
 			connectionCards(c, cards, func(c *ui.Context, card fingerprintCard) { a.hostFingerprintCard(c, colors, card) })
 		})
-	if a.Section == SectionHostFingerprints && page.remove != nil {
+	if a.Section != SectionHostFingerprints {
+		return
+	}
+	if page.view != nil {
+		a.viewHostFingerprint(c, *page.view)
+	} else if page.remove != nil {
 		a.confirmForgetHostFingerprint(c, *page.remove)
 	}
 }
@@ -161,27 +167,62 @@ func (a *App) hostFingerprintCard(c *ui.Context, colors theme.Palette, card fing
 				if card.addresses != "" {
 					ui.Text(c, card.addresses).FontSize(11).MinWidth(0).TextColor(t.TextMuted)
 				}
+				ui.Text(c, card.KeyType).FontSize(11).MinWidth(0).TextColor(t.TextMuted)
 			})
 		})
-		hostFingerprintValue(c, card.SSHHostKey)
 		ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
 			height := a.connectionToolbarHeight()
-			copyLabel := a.T("Copy fingerprint")
-			removeLabel := a.T("Forget fingerprint")
-			copyText, removeText := copyLabel, removeLabel
-			if a.mobile != nil {
-				copyText, removeText = a.T("Copy"), a.T("Forget")
+			viewLabel := a.T("View fingerprint")
+			removeLabel := a.T("Remove fingerprint")
+			if connectionToolbarButton(c.Key("view"), iconFile, viewLabel, viewLabel, height).Clicked() {
+				a.hostFingerprints.view = &card
+				c.Invalidate()
 			}
-			if connectionToolbarButton(c.Key("copy"), iconFile, copyText, copyLabel, height).Clicked() {
-				c.WriteClipboard(card.Fingerprint)
-				a.setNotice(notificationSuccess, i18n.M("Fingerprint copied"))
-			}
-			if connectionToolbarButton(c.Key("forget"), iconMinus, removeText, removeLabel, height).Clicked() {
+			if connectionToolbarButton(c.Key("forget"), iconMinus, removeLabel, removeLabel, height).Clicked() {
 				a.hostFingerprints.remove = &card
 				c.Invalidate()
 			}
 		})
 	})
+}
+
+func (a *App) viewHostFingerprint(c *ui.Context, card fingerprintCard) {
+	open := true
+	width, height := c.Size()
+	top, right, bottom, left := c.SafeArea()
+	title := a.T("View fingerprint")
+	ui.Modal(c.Key("view-host-fingerprint"), &open, func() {
+		ui.Column(c).Width(460).MaxWidth(max(0, width-left-right-42)).Gap(12).Children(func() {
+			ui.Text(c, title).FontSize(16).Bold()
+			ui.Scroll(c).FillWidth().MinHeight(0).Shrink(1).MaxHeight(max(56, min(300, height-top-bottom-186))).Children(func() {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+					ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Center).Children(func() {
+						hostFingerprintIcon(c, iconKnownHosts, c.Theme().Accent)
+						ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+							ui.Text(c, card.title).Bold().MinWidth(0)
+							if card.addresses != "" {
+								ui.Text(c, card.addresses).FontSize(12).MinWidth(0).TextColor(c.Theme().TextMuted)
+							}
+						})
+					})
+					hostFingerprintValue(c, card.SSHHostKey)
+				})
+			})
+			ui.Row(c).FillWidth().Wrap().Gap(8).Justify(ui.End).Children(func() {
+				if ui.Button(c, a.T("Close")).MinHeight(44).Clicked() {
+					open = false
+				}
+				if ui.PrimaryButton(c, a.T("Copy fingerprint")).MinHeight(44).Clicked() && open {
+					c.WriteClipboard(card.Fingerprint)
+					a.setNotice(notificationSuccess, i18n.M("Fingerprint copied"))
+				}
+			})
+		})
+	}).Label(title)
+	if !open {
+		a.hostFingerprints.view = nil
+		c.Invalidate()
+	}
 }
 
 func hostFingerprintValue(c *ui.Context, entry store.SSHHostKey) {
