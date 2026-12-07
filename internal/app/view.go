@@ -449,6 +449,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 				ui.Text(c, a.T("Automatic uses Liquid Glass on supported macOS versions and Classic elsewhere.")).
 					FontSize(11).TextColor(c.Theme().TextMuted)
 			})
+			a.interfaceFontSetting(c.Key("interface-font"))
 			a.colorSchemeSetting(c.Key("color-scheme"), colors.PanelRaised)
 
 			ui.Text(c, a.T("Connection")).FontSize(13).Bold()
@@ -518,6 +519,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			}
 
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
+			a.terminalFontSetting(c.Key("terminal-font"))
 			size := float64(a.Settings.TerminalFontSize)
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Textf(c, a.T("Font size: %.0f"), size)

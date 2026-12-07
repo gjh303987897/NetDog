@@ -1000,6 +1000,17 @@ func (t *Terminal) SetFont(f Font) {
 	t.redraw()
 }
 
+// SetFontFamily changes the typeface while keeping the font size and zoom.
+func (t *Terminal) SetFontFamily(family string) {
+	t.mu.Lock()
+	changed := t.opts.Font.Family != family
+	t.opts.Font.Family = family
+	t.mu.Unlock()
+	if changed {
+		t.redraw()
+	}
+}
+
 // font returns the font, at the size zooms set; t.mu is held.
 func (t *Terminal) font() Font {
 	f := t.opts.Font

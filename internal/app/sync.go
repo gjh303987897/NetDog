@@ -212,6 +212,7 @@ func (a *App) portableStateLocked() store.State {
 	settings.SyncToken = ""
 	settings.Language = domain.LanguageSystem
 	settings.ColorScheme = ""
+	settings.InterfaceFont, settings.TerminalFont = domain.InterfaceFontSystem, domain.TerminalFontSystem
 	settings.SidebarHidden = false
 	settings.FileManagerMode = ""
 	settings.FilePreviewDisabled = false
@@ -265,6 +266,7 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 		settings.SyncUpdatedAt = updated.Unix()
 		settings.Language = a.Settings.Language
 		settings.ColorScheme = a.Settings.ColorScheme
+		settings.InterfaceFont, settings.TerminalFont = a.Settings.InterfaceFont, a.Settings.TerminalFont
 		settings.SidebarHidden = a.Settings.SidebarHidden
 		settings.FileManagerMode = a.Settings.FileManagerMode
 		settings.FilePreviewDisabled = a.Settings.FilePreviewDisabled

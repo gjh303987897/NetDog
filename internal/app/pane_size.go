@@ -47,6 +47,7 @@ type paneViewport struct {
 
 type paneFontSize struct {
 	size, scale float32
+	family      string
 	grid        paneSize
 }
 
@@ -58,12 +59,13 @@ func (a *App) terminalGridMinimum() paneSize {
 	if scale <= 0 {
 		scale = 1
 	}
-	if cached := a.paneFontSize; cached.size == size && cached.scale == scale {
+	family := terminalFontFamily(a.Settings.TerminalFont)
+	if cached := a.paneFontSize; cached.size == size && cached.scale == scale && cached.family == family {
 		return cached.grid
 	}
-	// Match MyGo's default terminal font and measure physical cells before
+	// Match the terminal's typeface and measure physical cells before
 	// converting back to DIPs. Include its grid padding and the pane border.
-	font := ui.Font{Family: "monospace", Size: size, Weight: 400}
+	font := ui.Font{Family: family, Size: size, Weight: 400}
 	metrics := font.Metrics()
 	advance := float32(0)
 	for _, glyph := range ui.Shape(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", font) {
@@ -76,7 +78,7 @@ func (a *App) terminalGridMinimum() paneSize {
 		width:  (40*pixels(advance)+2*pixels(6)+1)/scale + 2,
 		height: (8*pixels(metrics.Ascent+metrics.Descent+metrics.LineGap)+2*pixels(4)+1)/scale + 2,
 	}
-	a.paneFontSize = paneFontSize{size: size, scale: scale, grid: grid}
+	a.paneFontSize = paneFontSize{size: size, scale: scale, family: family, grid: grid}
 	return grid
 }
 

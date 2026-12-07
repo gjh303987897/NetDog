@@ -118,7 +118,7 @@ func (a *App) terminalOptions(id string) terminal.Options {
 	return terminal.Options{
 		Theme:      theme,
 		DarkTheme:  terminal.DarkTheme(),
-		Font:       terminal.Font{Size: a.Settings.TerminalFontSize},
+		Font:       terminal.Font{Family: terminalFontFamily(a.Settings.TerminalFont), Size: a.Settings.TerminalFontSize},
 		Scrollback: a.Settings.ScrollbackLines * 200,
 		Env:        []string{"NETDOG_SESSION=" + id},
 		OnNotify:   func(title, body string) { a.terminalOutputNotification(id, title, body) },

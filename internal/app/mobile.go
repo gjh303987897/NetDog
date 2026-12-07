@@ -441,6 +441,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 			ui.Column(c.Key("mobile-appearance")).FillWidth().Gap(6).Children(func() {
 				a.appearanceModeSetting(c)
 			})
+			a.interfaceFontSetting(c.Key("interface-font"))
 			a.colorSchemeSetting(c.Key("color-scheme"), colors.PanelRaised)
 			a.fileManagerModeSetting(c)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -452,6 +453,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 			})
 			a.sshReconnectSettings(c)
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
+			a.terminalFontSetting(c.Key("terminal-font"))
 			a.terminalHighlightSettings(c)
 			a.terminalOutputSetting(c)
 			a.terminalTelemetrySetting(c)
@@ -465,8 +467,8 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal, connected bool) {
-	font := float32(max(10, min(24, a.Settings.TerminalFontSize)))
-	lh := font * 1.26
+	font := a.mobileTerminalFont(24)
+	lh := font.Size * 1.26
 	label := a.T("SSH terminal")
 	_, console := a.proxmox.consoles[id]
 	if console {
@@ -506,11 +508,15 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	a.mobileTerminalKeyboard(c, id, term)
 }
 
-func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font float32, connected bool,
+func (a *App) mobileTerminalFont(maxSize float32) ui.Font {
+	return ui.Font{Family: terminalFontFamily(a.Settings.TerminalFont), Size: min(maxSize, max(10, a.Settings.TerminalFontSize)), Weight: 400}
+}
+
+func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font ui.Font, connected bool,
 	offset func() int, update func(mobileterm.Frame), lookup func(any) (inlineOutputRow, bool)) {
-	lh := font * 1.26
+	lh := font.Size * 1.26
 	surface.Draw(func(p *ui.Painter, r ui.Rect) {
-		span := ui.Span{Text: "M", Font: "monospace", Size: font}
+		span := ui.Span{Text: "M", Font: font.Family, Size: font.Size, Weight: font.Weight}
 		cw, _ := p.MeasureText(0, span)
 		if cw <= 0 || r.W < cw || r.H < lh {
 			return
@@ -540,7 +546,7 @@ func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font f
 						col = run.Col + run.Width
 					}
 					box := ui.Rect{X: r.X, Y: r.Y + float32(y)*lh, W: r.W, H: lh}
-					if drawInlineOutput(p, box, font, ui.Font{Family: "monospace", Size: font, Weight: 400}, fg, bg, raw.String(), format) {
+					if drawInlineOutput(p, box, font.Size, font, fg, bg, raw.String(), format) {
 						continue
 					}
 				}
@@ -572,7 +578,7 @@ func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font f
 				if run.Bold {
 					weight = 700
 				}
-				p.RichText(x, lineY, 0, ui.Span{Text: text.String(), Font: span.Font, Size: font, Weight: weight,
+				p.RichText(x, lineY, 0, ui.Span{Text: text.String(), Font: span.Font, Size: font.Size, Weight: weight,
 					Color: mobileColor(run.FG, fg), Italic: run.Italic, Underline: run.Underline, Features: "-liga,-calt"})
 			}
 		}

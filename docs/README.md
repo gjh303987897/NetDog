@@ -27,6 +27,7 @@ application metadata; there is no Node/npm build step or Electron runtime.
 - [Native system monitoring across local and SSH targets](features/system-monitor.md)
 - [Custom title bar and platform differences](features/title-bar.md)
 - [Automatic, Classic and Liquid Glass appearance](features/macos-liquid-glass.md)
+- [Interface and terminal fonts](features/fonts.md)
 - [English and Simplified Chinese localization](features/i18n.md)
 - [Formatted terminal output](features/terminal-output.md)
 - [Visual design proposals for formatted terminal output](features/terminal-output-visual-design.md)

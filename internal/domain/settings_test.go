@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestNormalizeFontSettings(t *testing.T) {
+	for _, test := range []struct {
+		settings      Settings
+		interfaceFont InterfaceFont
+		terminalFont  TerminalFont
+	}{
+		{Settings{}, InterfaceFontSystem, TerminalFontSystem},
+		{Settings{InterfaceFont: InterfaceFontInter, TerminalFont: TerminalFontJetBrainsMonoNL}, InterfaceFontInter, TerminalFontJetBrainsMonoNL},
+		{Settings{InterfaceFont: "jetbrains-mono-nl", TerminalFont: "inter"}, InterfaceFontSystem, TerminalFontSystem},
+	} {
+		got := NormalizeSettings(test.settings)
+		if got.InterfaceFont != test.interfaceFont || got.TerminalFont != test.terminalFont {
+			t.Fatalf("wanted (%q, %q), got (%q, %q)", test.interfaceFont, test.terminalFont, got.InterfaceFont, got.TerminalFont)
+		}
+	}
+}
+
 func TestSSHReconnectSettingsLimits(t *testing.T) {
 	legacy := NormalizeSettings(Settings{})
 	if legacy.SSHReconnectAttempts != 5 || legacy.SSHReconnectSeconds != 60 || legacy.SSHAutoReconnect {

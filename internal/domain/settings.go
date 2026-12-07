@@ -40,6 +40,30 @@ func NormalizeColorScheme(scheme ColorScheme) ColorScheme {
 	}
 }
 
+type InterfaceFont string
+type TerminalFont string
+
+const (
+	InterfaceFontSystem         InterfaceFont = ""
+	InterfaceFontInter          InterfaceFont = "inter"
+	TerminalFontSystem          TerminalFont  = ""
+	TerminalFontJetBrainsMonoNL TerminalFont  = "jetbrains-mono-nl"
+)
+
+func NormalizeInterfaceFont(font InterfaceFont) InterfaceFont {
+	if font == InterfaceFontInter {
+		return font
+	}
+	return InterfaceFontSystem
+}
+
+func NormalizeTerminalFont(font TerminalFont) TerminalFont {
+	if font == TerminalFontJetBrainsMonoNL {
+		return font
+	}
+	return TerminalFontSystem
+}
+
 // UIStyle selects control styling independently from light/dark appearance.
 type UIStyle string
 
@@ -102,6 +126,8 @@ type Settings struct {
 	Language             string                      `json:"language,omitempty"`
 	ThemeMode            ThemeMode                   `json:"themeMode,omitempty"`
 	ColorScheme          ColorScheme                 `json:"colorScheme,omitempty"`
+	InterfaceFont        InterfaceFont               `json:"interfaceFont,omitempty"`
+	TerminalFont         TerminalFont                `json:"terminalFont,omitempty"`
 	UIStyle              UIStyle                     `json:"uiStyle,omitempty"`
 	SidebarHidden        bool                        `json:"sidebarHidden,omitempty"`
 	FileManagerMode      FileManagerMode             `json:"fileManagerMode,omitempty"`
@@ -182,6 +208,8 @@ func NormalizeSettings(settings Settings) Settings {
 	settings.Shortcuts = NormalizeShortcutOverrides(settings.Shortcuts)
 	settings.Language = NormalizeLanguage(settings.Language)
 	settings.ColorScheme = NormalizeColorScheme(settings.ColorScheme)
+	settings.InterfaceFont = NormalizeInterfaceFont(settings.InterfaceFont)
+	settings.TerminalFont = NormalizeTerminalFont(settings.TerminalFont)
 	settings.UIStyle = NormalizeUIStyle(settings.UIStyle)
 	settings.FileManagerMode = NormalizeFileManagerMode(settings.FileManagerMode)
 	switch settings.ThemeMode {

@@ -8,6 +8,7 @@ type desktopTerminal interface {
 	Done() <-chan struct{}
 	History() []byte
 	Send([]byte)
+	SetFontFamily(string)
 	Size() (int, int)
 	Text() string
 }
