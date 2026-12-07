@@ -306,7 +306,7 @@ func TestPortForwardEditor(t *testing.T) {
 		t.Fatalf("portEditor=%v ports=%d", app.portEditor, len(app.Ports))
 	}
 	tt := ui.NewTester(app.View, 1000, 680)
-	if !tt.HasText("127.0.0.1:18080 -> 127.0.0.1:80") ||
+	if !tt.HasText("Local listener: 127.0.0.1:18080") || !tt.HasText("Remote target: 127.0.0.1:80") ||
 		!tt.HasText("SSH host: Edge Gateway · ops@edge-01.example.net") {
 		t.Fatal("the loopback forward does not show the SSH host and port mapping")
 	}
@@ -314,6 +314,13 @@ func TestPortForwardEditor(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Saved SSH host unavailable") || tt.HasText("SSH host: Edge Gateway") {
 		t.Fatal("the forward with a missing host still shows an SSH destination")
+	}
+	app.Ports[1].RemoteHost = "::1"
+	app.Settings.Language = domain.LanguageChinese
+	app.ApplyLanguage()
+	tt.Frame()
+	if !tt.HasText("本机监听：127.0.0.1:18080") || !tt.HasText("远端目标：[::1]:80") {
+		t.Fatal("the translated card does not distinguish the local listener from the IPv6 target")
 	}
 	app.DeletePortForward(app.Ports[1].ID)
 	if len(app.Ports) != 1 {

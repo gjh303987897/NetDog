@@ -2,6 +2,8 @@ package domain
 
 import (
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 )
 
@@ -62,7 +64,19 @@ func (k KnownHost) Address() string {
 }
 
 func (p PortForward) Address() string {
-	return fmt.Sprintf("127.0.0.1:%d -> %s:%d", p.LocalPort, strings.TrimSpace(p.RemoteHost), p.RemotePort)
+	return p.ListenAddress() + " -> " + p.DestinationAddress()
+}
+
+func (p PortForward) ListenAddress() string {
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(p.LocalPort))
+}
+
+func (p PortForward) DestinationAddress() string {
+	host := strings.TrimSpace(p.RemoteHost)
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	}
+	return net.JoinHostPort(host, strconv.Itoa(p.RemotePort))
 }
 
 // Matches reports whether any display text matches a query.

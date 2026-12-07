@@ -15,6 +15,7 @@ import (
 	"netdog/internal/store"
 	"netdog/internal/testutil/keytest"
 	"netdog/internal/testutil/sshtest"
+	sshTransport "netdog/internal/transport/ssh"
 )
 
 func TestJumpHostEditorSelectionAndPersistence(t *testing.T) {
@@ -173,14 +174,17 @@ func TestPortForwardThroughJumpHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
+	const greeting = "hello\n"
 	go func() {
 		conn, err := service.Accept()
 		if err == nil {
 			defer conn.Close()
+			_, _ = io.WriteString(conn, greeting)
 			_, _ = io.Copy(conn, conn)
 		}
 	}()
 	target := sshtest.Start(t, "target", map[string]string{"service.internal:1234": service.Addr().String()})
+	target.KeepAliveDelay.Store(int64(20 * time.Millisecond))
 	jump := sshtest.Start(t, "jump", map[string]string{"device.internal:22": net.JoinHostPort(target.Host.Hostname, fmt.Sprint(target.Host.Port))})
 	host := target.Host
 	host.Hostname, host.Port, host.JumpHostID = "device.internal", 22, jump.Host.ID
@@ -209,15 +213,53 @@ func TestPortForwardThroughJumpHost(t *testing.T) {
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
-	if _, err := io.WriteString(conn, "through two SSH hops"); err != nil {
+	const payload = "through two SSH hops"
+	if _, err := io.WriteString(conn, payload); err != nil {
 		t.Fatal(err)
 	}
-	data := make([]byte, len("through two SSH hops"))
-	if _, err := io.ReadFull(conn, data); err != nil || string(data) != "through two SSH hops" {
+	data := make([]byte, len(greeting+payload))
+	if _, err := io.ReadFull(conn, data); err != nil || string(data) != greeting+payload {
 		t.Fatalf("forward output=%q err=%v", data, err)
 	}
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		stats := app.portStats("forward")
+		if stats.latency.State == sshTransport.LatencyMeasured &&
+			stats.sent == int64(len(payload)) && stats.received == int64(len(data)) {
+			if stats.latency.RTT < 20*time.Millisecond || jump.KeepAlives.Load() != 0 {
+				t.Fatalf("latency did not measure the final SSH host: %+v", stats.latency)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("forward did not report latency and live byte counts: %+v", stats)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	app.Section = SectionPorts
+	tt := ui.NewTester(app.View, 1000, 680)
+	if !tt.HasText("SSH latency:") || !tt.HasText("Forwarded traffic") ||
+		!tt.HasText(app.T("Received %s · Sent %s", formatBytes(int64(len(data))), formatBytes(int64(len(payload))))) {
+		t.Fatal("the running card did not show latency and traffic")
+	}
 	app.StopPortForward("forward")
-	if app.PortRunning("forward") {
-		t.Fatal("forward did not stop")
+	if stats := app.portStats("forward"); stats.running || !stats.hasTraffic ||
+		stats.sent != int64(len(payload)) || stats.received != int64(len(data)) {
+		t.Fatalf("stopping the forward did not preserve its final totals: %+v", stats)
+	}
+	tt.Frame()
+	if tt.HasText("SSH latency:") || !tt.HasText("Last run traffic") {
+		t.Fatal("the stopped card did not retain the traffic or hid the wrong metric")
+	}
+	app.StartPortForward("forward")
+	deadline = time.Now().Add(3 * time.Second)
+	for !app.PortRunning("forward") {
+		if app.PortFailed("forward") || time.Now().After(deadline) {
+			t.Fatalf("forward failed to restart: %s", app.PortStatus("forward"))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if stats := app.portStats("forward"); stats.sent != 0 || stats.received != 0 {
+		t.Fatalf("restarting a rule did not reset its counters: %+v", stats)
 	}
 }

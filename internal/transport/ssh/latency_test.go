@@ -61,6 +61,65 @@ func TestPausedLatencyDisplayStillKeepsSSHAlive(t *testing.T) {
 	}
 }
 
+func TestClientLatencyTimeoutKeepsForwardingAndRecovers(t *testing.T) {
+	service, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	go func() {
+		conn, err := service.Accept()
+		if err == nil {
+			defer conn.Close()
+			_, _ = io.WriteString(conn, "ready")
+		}
+	}()
+	target := sshtest.Start(t, "target", map[string]string{"service.internal:80": service.Addr().String()})
+	target.KeepAliveDelay.Store(int64(200 * time.Millisecond))
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	client, err := DialClientRouteWithApproval(ctx, []domain.Host{target.Host}, "", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	samples := make(chan LatencySample, 8)
+	go MonitorClientLatency(ctx, client, 20*time.Millisecond, 80*time.Millisecond, func(sample LatencySample) {
+		select {
+		case samples <- sample:
+		case <-ctx.Done():
+		}
+	})
+	next := func() LatencySample {
+		t.Helper()
+		select {
+		case sample := <-samples:
+			return sample
+		case <-ctx.Done():
+			t.Fatal("missing latency measurement")
+			return LatencySample{}
+		}
+	}
+	if sample := next(); sample.State != LatencyUnavailable {
+		t.Fatalf("latency should be unavailable after a stalled reply: %+v", sample)
+	}
+	target.KeepAliveDelay.Store(0)
+	conn, err := client.DialContext(ctx, "tcp", "service.internal:80")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	data, err := io.ReadAll(conn)
+	if err != nil || string(data) != "ready" {
+		t.Fatalf("forwarding while the probe was stalled: %q, %v", data, err)
+	}
+	if sample := next(); sample.State != LatencyMeasured {
+		t.Fatalf("probe did not recover after a late reply: %+v", sample)
+	}
+}
+
 func TestTerminalLatencyMeasuresEachHopAndKeepsForwardingOnJumpTimeout(t *testing.T) {
 	targetServer := sshtest.Start(t, "target", nil)
 	target := targetServer.Host

@@ -1,6 +1,7 @@
 package ssh
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -142,4 +143,52 @@ func latencyProbe(client *ssh.Client) (time.Duration, error) {
 	// Both a success and a failure reply prove a complete round trip.
 	_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
 	return time.Since(started), err
+}
+
+// MonitorClientLatency samples an existing SSH client until ctx is cancelled
+// or the transport fails. A probe timeout only affects the reported latency.
+func MonitorClientLatency(ctx context.Context, client *ssh.Client, interval, timeout time.Duration, report func(LatencySample)) {
+	type result struct {
+		rtt time.Duration
+		err error
+	}
+	for ctx.Err() == nil {
+		reply := make(chan result, 1)
+		go func() {
+			rtt, err := latencyProbe(client)
+			reply <- result{rtt, err}
+		}()
+		timer := time.NewTimer(timeout)
+		var received result
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case received = <-reply:
+			timer.Stop()
+			if received.err == nil {
+				report(LatencySample{State: LatencyMeasured, RTT: received.rtt})
+			} else {
+				report(LatencySample{State: LatencyUnavailable})
+			}
+		case <-timer.C:
+			report(LatencySample{State: LatencyUnavailable})
+			// Keep at most one global request outstanding if the peer stalls.
+			select {
+			case <-ctx.Done():
+				return
+			case received = <-reply:
+			}
+		}
+		if received.err != nil {
+			return
+		}
+		timer.Reset(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
 }

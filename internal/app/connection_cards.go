@@ -40,6 +40,7 @@ type connectionCardContent struct {
 	showProtocol            bool
 	wrapAddress             bool
 	badge                   func()
+	footer                  func()
 }
 
 func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connectionCardContent, enabled, selected bool,
@@ -147,6 +148,9 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 							color = t.TextMuted
 						}
 						ui.Text(c, content.status).FontSize(11).TextColor(color)
+					}
+					if content.footer != nil {
+						content.footer()
 					}
 				})
 			})

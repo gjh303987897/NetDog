@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -15,11 +17,19 @@ import (
 )
 
 type portRuntime struct {
+	cancel   context.CancelFunc
 	listener net.Listener
 	client   *ssh.Client
+	latency  sshTransport.LatencySample // guarded by App.portMu
+	traffic  *portTraffic
+}
+
+type portTraffic struct {
+	sent, received atomic.Int64
 }
 
 func (r *portRuntime) close() {
+	r.cancel()
 	if r.listener != nil {
 		_ = r.listener.Close()
 	}
@@ -32,13 +42,18 @@ func (r *portRuntime) close() {
 func (a *App) PortRunning(id string) bool {
 	a.portMu.Lock()
 	defer a.portMu.Unlock()
-	return a.portRuns[id] != nil
+	run := a.portRuns[id]
+	return run != nil && run.listener != nil
 }
 
 // PortStatus returns the latest forward state message.
 func (a *App) PortStatus(id string) string {
 	a.portMu.Lock()
 	defer a.portMu.Unlock()
+	return a.portStatusLocked(id)
+}
+
+func (a *App) portStatusLocked(id string) string {
 	if message := a.portErrors[id]; message != "" {
 		return a.T(message)
 	}
@@ -50,6 +65,30 @@ func (a *App) PortFailed(id string) bool {
 	a.portMu.Lock()
 	defer a.portMu.Unlock()
 	return a.portErrors[id] != ""
+}
+
+type portStats struct {
+	running, connecting, failed, hasTraffic bool
+	status                                  string
+	sent, received                          int64
+	latency                                 sshTransport.LatencySample
+}
+
+func (a *App) portStats(id string) portStats {
+	a.portMu.Lock()
+	defer a.portMu.Unlock()
+	stats := portStats{status: a.portStatusLocked(id), failed: a.portErrors[id] != ""}
+	if run := a.portRuns[id]; run != nil {
+		stats.running = run.listener != nil
+		stats.connecting = !stats.running
+		stats.latency = run.latency
+	}
+	if traffic := a.portTraffic[id]; traffic != nil {
+		stats.hasTraffic = true
+		stats.sent = traffic.sent.Load()
+		stats.received = traffic.received.Load()
+	}
+	return stats
 }
 
 func (a *App) portForwardHostLabel(id string) string {
@@ -108,60 +147,89 @@ func (a *App) StartPortForward(id string) {
 		return
 	}
 
+	runCtx, cancel := context.WithCancel(context.Background())
+	run := &portRuntime{cancel: cancel, traffic: &portTraffic{}}
 	a.portMu.Lock()
+	if a.portRuns[id] != nil {
+		a.portMu.Unlock()
+		cancel()
+		return
+	}
+	a.portRuns[id] = run
 	a.portStatus[id] = i18n.M("Connecting...")
 	delete(a.portErrors, id)
 	a.portMu.Unlock()
 	a.refresh()
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
+		ctx, cancel := context.WithTimeout(runCtx, 20*time.Second)
 		a.stateMu.Lock()
 		knownHosts := a.knownHostsPath
 		verify := a.Settings.VerifyHostKeys
 		a.stateMu.Unlock()
 		client, err := sshTransport.DialClientRouteWithApproval(ctx, route, knownHosts, verify, a.approveHostKey)
+		cancel()
 		if err != nil {
-			a.setPortError(id, err)
+			a.finishPortForward(id, run, err)
 			return
 		}
-		listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", fmt.Sprint(forward.LocalPort)))
+		listener, err := (&net.ListenConfig{}).Listen(runCtx, "tcp", forward.ListenAddress())
 		if err != nil {
 			_ = client.Close()
-			a.setPortError(id, err)
+			a.finishPortForward(id, run, err)
 			return
 		}
-		runtime := &portRuntime{listener: listener, client: client}
 		a.portMu.Lock()
-		a.portRuns[id] = runtime
-		a.portStatus[id] = i18n.M("Listening on 127.0.0.1:%d", forward.LocalPort)
+		if a.portRuns[id] != run {
+			a.portMu.Unlock()
+			_ = listener.Close()
+			_ = client.Close()
+			return
+		}
+		run.listener, run.client = listener, client
+		a.portTraffic[id] = run.traffic
+		a.portStatus[id] = i18n.M("Running")
 		a.portMu.Unlock()
 		a.refresh()
 
+		go sshTransport.MonitorClientLatency(runCtx, client, 5*time.Second, 2*time.Second, func(sample sshTransport.LatencySample) {
+			a.portMu.Lock()
+			run.latency = sample
+			a.portMu.Unlock()
+		})
 		go func() {
 			_ = client.Wait()
-			a.portMu.Lock()
-			stillCurrent := a.portRuns[id] == runtime
-			if stillCurrent {
-				delete(a.portRuns, id)
-				a.portStatus[id] = i18n.M("Disconnected")
-			}
-			a.portMu.Unlock()
-			_ = listener.Close()
-			if stillCurrent {
-				a.refresh()
-			}
+			a.finishPortForward(id, run, nil)
 		}()
 
+		destination := forward.DestinationAddress()
 		for {
 			conn, err := listener.Accept()
 			if err != nil {
+				a.finishPortForward(id, run, nil)
 				return
 			}
-			go tunnel(conn, client, forward)
+			go run.tunnel(runCtx, conn, destination)
 		}
 	}()
+}
+
+func (a *App) finishPortForward(id string, run *portRuntime, err error) {
+	a.portMu.Lock()
+	if a.portRuns[id] != run {
+		a.portMu.Unlock()
+		return
+	}
+	delete(a.portRuns, id)
+	if err != nil {
+		a.portErrors[id] = err.Error()
+		delete(a.portStatus, id)
+	} else {
+		a.portStatus[id] = i18n.M("Disconnected")
+	}
+	a.portMu.Unlock()
+	run.close()
+	a.refresh()
 }
 
 // StopPortForward closes a listener and its SSH client.
@@ -221,21 +289,40 @@ func validateForward(forward domain.PortForward) error {
 	return nil
 }
 
-func tunnel(local net.Conn, client *ssh.Client, forward domain.PortForward) {
+func (r *portRuntime) tunnel(ctx context.Context, local net.Conn, destination string) {
 	defer local.Close()
-	remote, err := client.Dial("tcp", net.JoinHostPort(forward.RemoteHost, fmt.Sprint(forward.RemotePort)))
+	stop := context.AfterFunc(ctx, func() { _ = local.Close() })
+	defer stop()
+	remote, err := r.client.DialContext(ctx, "tcp", destination)
 	if err != nil {
 		return
 	}
 	defer remote.Close()
-	done := make(chan struct{}, 2)
-	go func() {
-		_, _ = io.Copy(remote, local)
-		done <- struct{}{}
-	}()
-	go func() {
-		_, _ = io.Copy(local, remote)
-		done <- struct{}{}
-	}()
-	<-done
+	// Forward EOF to the peer while allowing it to finish sending a reply.
+	var copyUpstream sync.WaitGroup
+	copyUpstream.Go(func() {
+		copyPortTraffic(remote, local, &r.traffic.sent)
+	})
+	copyPortTraffic(local, remote, &r.traffic.received)
+	copyUpstream.Wait()
+}
+
+func copyPortTraffic(dst net.Conn, src net.Conn, bytes *atomic.Int64) {
+	_, err := io.Copy(portTrafficWriter{dst, bytes}, src)
+	if half, ok := dst.(interface{ CloseWrite() error }); ok && err == nil && half.CloseWrite() == nil {
+		return
+	}
+	_ = dst.Close()
+	_ = src.Close()
+}
+
+type portTrafficWriter struct {
+	io.Writer
+	bytes *atomic.Int64
+}
+
+func (w portTrafficWriter) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	w.bytes.Add(int64(n))
+	return n, err
 }

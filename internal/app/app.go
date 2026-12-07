@@ -104,10 +104,11 @@ type App struct {
 
 	terminalFullNavigation bool
 
-	portMu     sync.Mutex
-	portRuns   map[string]*portRuntime
-	portStatus map[string]i18n.Message
-	portErrors map[string]string
+	portMu      sync.Mutex
+	portRuns    map[string]*portRuntime
+	portTraffic map[string]*portTraffic
+	portStatus  map[string]i18n.Message
+	portErrors  map[string]string
 
 	confirmCloseID    string
 	stateMu           sync.Mutex
@@ -226,6 +227,7 @@ func New() *App {
 		splitTrees:         make(map[string]*domain.Pane),
 		openingPanes:       make(map[string]time.Time),
 		portRuns:           make(map[string]*portRuntime),
+		portTraffic:        make(map[string]*portTraffic),
 		portStatus:         make(map[string]i18n.Message),
 		portErrors:         make(map[string]string),
 		toolPanes:          make(map[string]workspaceTool),
@@ -1232,6 +1234,10 @@ func (a *App) AddPortForward() {
 
 func (a *App) DeletePortForward(id string) {
 	a.StopPortForward(id)
+	a.portMu.Lock()
+	delete(a.portTraffic, id)
+	delete(a.portStatus, id)
+	a.portMu.Unlock()
 	for i := range a.Ports {
 		if a.Ports[i].ID == id {
 			a.Ports = append(a.Ports[:i], a.Ports[i+1:]...)
@@ -1245,7 +1251,7 @@ func (a *App) DeletePortForward(id string) {
 func (a *App) BeginNewPortForward() {
 	a.portDraft = domain.PortForward{Label: a.T("New forward"), LocalPort: 8080, RemoteHost: "127.0.0.1", RemotePort: 80}
 	for _, host := range a.Hosts {
-		if host.Protocol != domain.ProtocolLocal {
+		if hasSSHService(host) {
 			a.portDraft.HostID = host.ID
 			break
 		}
@@ -1299,6 +1305,13 @@ func (a *App) SavePortEditor() error {
 		found := false
 		for i := range a.Ports {
 			if a.Ports[i].ID == a.editingPort {
+				old := a.Ports[i]
+				if old.HostID != forward.HostID || old.ListenAddress() != forward.ListenAddress() || old.DestinationAddress() != forward.DestinationAddress() {
+					a.StopPortForward(old.ID)
+					a.portMu.Lock()
+					delete(a.portTraffic, old.ID)
+					a.portMu.Unlock()
+				}
 				a.Ports[i] = forward
 				found = true
 				break

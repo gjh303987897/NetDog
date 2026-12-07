@@ -16,3 +16,12 @@ func TestVaultDisplayAndMatches(t *testing.T) {
 		t.Fatalf("address = %q", known.Address())
 	}
 }
+
+func TestPortForwardIPv6Destination(t *testing.T) {
+	for _, host := range []string{"::1", "[::1]", " ::1 "} {
+		port := PortForward{LocalPort: 8080, RemoteHost: host, RemotePort: 3430}
+		if got := port.DestinationAddress(); got != "[::1]:3430" {
+			t.Fatalf("destination for %q = %q", host, got)
+		}
+	}
+}

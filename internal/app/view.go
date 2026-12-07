@@ -386,6 +386,8 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 						}
 					}
 				})
+				ui.Text(c, a.T("The local port listens on this device. The SSH host connects to the remote target.")).FontSize(12).
+					TextColor(c.Theme().TextMuted)
 				if a.portErr != "" {
 					ui.Text(c, a.T(a.portErr)).TextColor(c.Theme().Danger)
 				}
