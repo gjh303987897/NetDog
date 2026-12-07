@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -70,13 +71,28 @@ func (a *App) transferList(c *ui.Context, route string, height float32, paneID s
 }
 
 func (a *App) transferRow(c *ui.Context, task domain.Transfer) {
-	ui.Column(c.Key(task.ID)).FillWidth().Gap(3).PaddingY(2).Children(func() {
+	row := ui.Column(c.Key(task.ID)).FillWidth().Gap(3).PaddingY(2)
+	lastStatus := ui.Local(row, "transfer-status", func() domain.TransferStatus { return task.Status })
+	completed := ui.Local(row, "transfer-completed", func() bool { return false })
+	if *lastStatus != task.Status {
+		*completed = task.Status == domain.TransferDone
+		*lastStatus = task.Status
+	}
+	row.Children(func() {
 		ui.Text(c, task.Label()).Tooltip(task.RemotePath).Bold().SingleLine().MinWidth(0)
 		if task.Total > 0 {
-			ui.Progress(c, task.Fraction()).Label(task.Label()).FillWidth()
+			workspaceProgress(c, task.Label(), task.Fraction(), 130*time.Millisecond, task.Status == domain.TransferRunning)
 		}
-		ui.Text(c, fmt.Sprintf("%s · %s", a.T(string(task.Direction)), a.T(string(task.Status)))).FontSize(11).
-			TextColor(transferColor(c, task.Status))
+		ui.Row(c.Key("transfer-status")).Gap(5).AlignItems(ui.Center).Children(func() {
+			if task.Status == domain.TransferDone {
+				check := ui.Icon(c, iconCheck).Size(12, 12).Shrink(0).TextColor(c.Theme().Success).AccessHidden(true)
+				if *completed {
+					introPose(c, check, ui.Pose{Scale: 0.75, Fade: 0.45}, 180*time.Millisecond)
+				}
+			}
+			ui.Text(c, fmt.Sprintf("%s · %s", a.T(string(task.Direction)), a.T(string(task.Status)))).FontSize(11).
+				TextColor(transferColor(c, task.Status))
+		})
 		if task.Error != "" {
 			ui.Text(c, a.T(task.Error)).FontSize(11).Selectable()
 		}

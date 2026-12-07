@@ -375,25 +375,28 @@ func (a *App) fileManagerView(c *ui.Context, id string, colors theme.Palette) {
 			}
 		})
 		ui.Divider(c).Background(c.Theme().Border)
-		if pane.previewOpen {
-			content := ui.Box(c.Key("file-manager-preview-body-" + id)).Grow(1).FillWidth().MinWidth(0).MinHeight(0).
-				Focusable().FocusRing(false).Label(a.T("File preview surface"))
-			a.toolPaneFocus(content, paneID)
-			hide := func() { a.setFileManagerPreview(id, pane, false) }
-			content.Children(func() { a.fileManagerPreviewView(c, pane, hide) })
-			if content.Shortcut(0, ui.KeyEscape) {
-				hide()
+		graphical := a.Settings.ResolvedFileManagerMode(false) == domain.FileManagerGraphical
+		fileManagerBody(c, pane, graphical, func() {
+			if pane.previewOpen {
+				content := ui.Box(c.Key("file-manager-preview-body-" + id)).Grow(1).FillWidth().MinWidth(0).MinHeight(0).
+					Focusable().FocusRing(false).Label(a.T("File preview surface"))
+				a.toolPaneFocus(content, paneID)
+				hide := func() { a.setFileManagerPreview(id, pane, false) }
+				content.Children(func() { a.fileManagerPreviewView(c, pane, hide) })
+				if content.Shortcut(0, ui.KeyEscape) {
+					hide()
+				}
+			} else if pane.transfersOpen {
+				a.transferList(c, pane.transferRoute, 0, paneID)
+			} else if graphical {
+				a.graphicalFilesView(c, id, pane, false)
+			} else if pane.terminal != nil {
+				view := desktopTerminalView(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
+				a.toolPaneFocus(view, paneID)
+			} else if pane.terminalError != nil {
+				ui.Text(c, a.T("Could not start file manager terminal: %s", pane.terminalError)).Padding(10)
 			}
-		} else if pane.transfersOpen {
-			a.transferList(c, pane.transferRoute, 0, paneID)
-		} else if a.Settings.ResolvedFileManagerMode(false) == domain.FileManagerGraphical {
-			a.graphicalFilesView(c, id, pane, false)
-		} else if pane.terminal != nil {
-			view := desktopTerminalView(c.Key("file-manager-"+id), pane.terminal).Label(a.T("File manager")).Fill()
-			a.toolPaneFocus(view, paneID)
-		} else if pane.terminalError != nil {
-			ui.Text(c, a.T("Could not start file manager terminal: %s", pane.terminalError)).Padding(10)
-		}
+		})
 	})
 	a.trackToolFocus(surface, paneID)
 	surface.ContextMenu(func(m *ui.Menu) {

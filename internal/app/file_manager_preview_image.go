@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -11,14 +12,47 @@ import (
 const (
 	filePreviewImageZoomStep = 1.25
 	filePreviewImageMaxZoom  = 8
+	filePreviewZoomDuration  = 160 * time.Millisecond
 )
 
 type filePreviewImageState struct {
-	zoom     float32
-	pan      ui.Point // Offset from the center as a fraction of the image size.
-	last     ui.Point
-	pressed  bool
-	dragging bool
+	zoom      float32
+	pan       ui.Point // Offset from the center as a fraction of the image size.
+	last      ui.Point
+	pressed   bool
+	dragging  bool
+	animation previewZoom
+}
+
+type previewZoom struct {
+	started         time.Time
+	fromZoom        float32
+	fromPan, anchor ui.Point
+}
+
+func (s filePreviewImageState) display(now time.Time, width, height float32, bitmap *ui.Bitmap) filePreviewImageState {
+	motion := s.animation
+	if motion.started.IsZero() || now.Sub(motion.started) >= filePreviewZoomDuration {
+		return s
+	}
+	p := ui.EaseOut(max(0, float32(now.Sub(motion.started))/float32(filePreviewZoomDuration)))
+	zoom := motion.fromZoom + (s.zoom-motion.fromZoom)*p
+	from := s
+	from.zoom, from.pan = motion.fromZoom, motion.fromPan
+	from.zoomAt(width, height, bitmap, zoom, motion.anchor)
+	return from
+}
+
+func (s *filePreviewImageState) animateZoom(c *ui.Context, width, height float32, bitmap *ui.Bitmap, zoom float32, anchor ui.Point) {
+	from := s.display(c.Now(), width, height, bitmap)
+	if motionEnabled(c) {
+		s.zoom, s.pan = from.zoom, from.pan
+	}
+	s.zoomAt(width, height, bitmap, zoom, anchor)
+	s.animation = previewZoom{}
+	if motionEnabled(c) && s.zoom != from.zoom {
+		s.animation = previewZoom{started: c.Now(), fromZoom: from.zoom, fromPan: from.pan, anchor: anchor}
+	}
 }
 
 func (a *App) filePreviewImageControls(c *ui.Context, pane *filePreviewPanel) {
@@ -44,12 +78,15 @@ func (a *App) filePreviewImageControls(c *ui.Context, pane *filePreviewPanel) {
 		}
 		if zoom != state.zoom {
 			viewport := pane.imageViewport.Bounds(c)
-			state.zoomAt(viewport.W, viewport.H, pane.previewBitmap, zoom, ui.Point{X: viewport.W / 2, Y: viewport.H / 2})
+			state.animateZoom(c, viewport.W, viewport.H, pane.previewBitmap, zoom, ui.Point{X: viewport.W / 2, Y: viewport.H / 2})
 		}
 	})
 }
 
 func (a *App) filePreviewImageView(c *ui.Context, pane *filePreviewPanel, preview *filemanager.Preview) {
+	if !motionEnabled(c) || c.Now().Sub(pane.imageState.animation.started) >= filePreviewZoomDuration {
+		pane.imageState.animation = previewZoom{}
+	}
 	// Painting uses a snapshot of the interaction state and the current layout.
 	state, bitmap := pane.imageState, pane.previewBitmap
 	ui.Box(c).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Padding(12).Children(func() {
@@ -63,7 +100,10 @@ func (a *App) filePreviewImageView(c *ui.Context, pane *filePreviewPanel, previe
 			view.Cursor(cursor)
 		}
 		view.Draw(func(p *ui.Painter, viewport ui.Rect) {
-			image := state.imageBounds(viewport, bitmap)
+			if !state.animation.started.IsZero() && p.Now().Sub(state.animation.started) < filePreviewZoomDuration {
+				p.AnimationFrame()
+			}
+			image := state.display(p.Now(), viewport.W, viewport.H, bitmap).imageBounds(viewport, bitmap)
 			p.Clip(viewport, 0, func() { p.Image(bitmap, image, ui.FillBox) })
 		}).HandleInput(func(event ui.InputEvent) bool {
 			unlock := a.lockStateIfNeeded()
@@ -72,7 +112,7 @@ func (a *App) filePreviewImageView(c *ui.Context, pane *filePreviewPanel, previe
 				return false
 			}
 			viewport := pane.imageViewport.Bounds(c)
-			return pane.imageState.handleInput(viewport.W, viewport.H, bitmap, event)
+			return pane.imageState.handleInput(c, viewport.W, viewport.H, bitmap, event)
 		})
 	})
 }
@@ -118,14 +158,21 @@ func (s *filePreviewImageState) zoomAt(width, height float32, bitmap *ui.Bitmap,
 	s.place(width, height, image)
 }
 
-func (s *filePreviewImageState) handleInput(width, height float32, bitmap *ui.Bitmap, event ui.InputEvent) bool {
+func (s *filePreviewImageState) handleInput(c *ui.Context, width, height float32, bitmap *ui.Bitmap, event ui.InputEvent) bool {
 	point := ui.Point{X: event.X, Y: event.Y}
+	takeControl := func() {
+		if motionEnabled(c) {
+			*s = s.display(c.Now(), width, height, bitmap)
+		}
+		s.animation = previewZoom{}
+	}
 	switch event.Kind {
 	case ui.InputScroll:
 		if event.DY == 0 || math.Abs(float64(event.DX)) > math.Abs(float64(event.DY)) {
 			return false
 		}
 		if !event.Momentum {
+			takeControl()
 			steps := float64(-event.DY) / 48
 			if !event.Precise {
 				steps = math.Copysign(1, steps)
@@ -134,6 +181,7 @@ func (s *filePreviewImageState) handleInput(width, height float32, bitmap *ui.Bi
 			s.zoomAt(width, height, bitmap, s.zoom*factor, point)
 		}
 	case ui.InputZoom:
+		takeControl()
 		s.zoomAt(width, height, bitmap, s.zoom*event.Scale, point)
 	case ui.InputPointerDown:
 		if event.Button != 0 {
@@ -148,6 +196,7 @@ func (s *filePreviewImageState) handleInput(width, height float32, bitmap *ui.Bi
 		if !s.dragging && dx*dx+dy*dy < 16 {
 			return true
 		}
+		takeControl()
 		s.last, s.dragging = point, true
 		if s.zoom > 1 && width > 0 && height > 0 {
 			image := s.imageBounds(ui.Rect{W: width, H: height}, bitmap)
@@ -165,7 +214,7 @@ func (s *filePreviewImageState) handleInput(width, height float32, bitmap *ui.Bi
 			if s.zoom > 1 {
 				zoom = 1
 			}
-			s.zoomAt(width, height, bitmap, zoom, point)
+			s.animateZoom(c, width, height, bitmap, zoom, point)
 		}
 		s.pressed, s.dragging = false, false
 	default:

@@ -37,6 +37,10 @@ func (a *App) connectionListPage(c *ui.Context, colors theme.Palette, title, lis
 			})
 		ui.Divider(c).Background(divider)
 		list := ui.Scroll(c.Key("list")).Grow(1).MinHeight(0).FillWidth()
+		switch title {
+		case "All services", "Known Hosts", "VNC", "Port Forwarding":
+			list.TrackScroll(a.connectionListScroll(title))
+		}
 		if listLabel != "" {
 			list.Label(a.T(listLabel))
 		}

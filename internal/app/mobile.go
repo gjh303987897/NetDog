@@ -270,7 +270,7 @@ func (a *App) mobileHostsSidebar(c *ui.Context, background ui.Color) {
 			a.sshConfigImportButton(c.Key("import"))
 			a.hostFingerprintButton(c.Key("fingerprints"), a.connectionToolbarHeight())
 		})
-		ui.Scroll(c).Fill().Children(func() {
+		ui.Scroll(c).Fill().TrackScroll(a.connectionListScroll("Hosts sidebar")).Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
 				hosts := a.visibleHosts(false)
 				if len(hosts) == 0 {
@@ -288,6 +288,7 @@ func (a *App) mobileHostRow(c *ui.Context, host domain.Host) {
 	ui.Row(c.Key(host.ID)).Gap(8).FillWidth().Children(func() {
 		icon := savedHostIcon(host)
 		button := ui.ButtonBase(c).Label(host.Label).Grow(1).MinWidth(0).MinHeight(52).Padding(8)
+		a.highlightEditedConnection(c, button, host.ID)
 		if icon.path != nil {
 			button.Description(a.T(icon.label))
 		}

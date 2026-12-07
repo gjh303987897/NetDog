@@ -39,21 +39,24 @@ func (a *App) mobileFilesView(c *ui.Context, id string) bool {
 					Gap(6).Shrink(0).Children(func() { a.fileManagerToolbar(c, id, pane, 44, true) })
 			}
 		})
-		if pane.previewOpen {
-			ui.Box(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
-				a.fileManagerPreviewView(c, pane, func() { a.setFileManagerPreview(id, pane, false) })
-			})
-			return
-		}
-		if pane.transfersOpen {
-			a.transferList(c, pane.transferRoute, 0, "")
-			return
-		}
-		if a.Settings.ResolvedFileManagerMode(true) == domain.FileManagerTerminal {
-			a.mobileFileManagerTerminal(c, pane)
-		} else {
-			a.graphicalFilesView(c, id, pane, true)
-		}
+		graphical := a.Settings.ResolvedFileManagerMode(true) == domain.FileManagerGraphical
+		fileManagerBody(c, pane, graphical, func() {
+			if pane.previewOpen {
+				ui.Box(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
+					a.fileManagerPreviewView(c, pane, func() { a.setFileManagerPreview(id, pane, false) })
+				})
+				return
+			}
+			if pane.transfersOpen {
+				a.transferList(c, pane.transferRoute, 0, "")
+				return
+			}
+			if !graphical {
+				a.mobileFileManagerTerminal(c, pane)
+			} else {
+				a.graphicalFilesView(c, id, pane, true)
+			}
+		})
 	})
 	return true
 }

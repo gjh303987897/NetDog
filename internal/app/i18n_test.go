@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -122,10 +123,15 @@ func TestChineseViewsPreserveUserText(t *testing.T) {
 	}
 	app.Snippets = []domain.Snippet{{ID: "user-snippet", Label: "Save", Command: "echo Settings"}}
 	tt.Frame()
-	if !tt.HasText("Save") || !tt.HasText("echo Settings") || !tt.HasText("运行") {
-		t.Fatal("snippet user data was translated or UI was not translated")
+	if !tt.HasText("Save") || !tt.HasText("echo Settings") {
+		t.Fatal("snippet user data was translated")
 	}
-
+	if err := tt.Click("Save 的操作选项"); err != nil {
+		t.Fatal(err)
+	}
+	if menu := tt.Menu(); !slices.Contains(menu, "运行") {
+		t.Fatalf("snippet menu was not translated: %v", menu)
+	}
 }
 
 func TestStoredStatusesFollowLanguageAndConcurrentReads(t *testing.T) {

@@ -103,56 +103,70 @@ func (a *App) filePreviewView(c *ui.Context, surface ui.Element, pane *filePrevi
 		if preview != nil && preview.Warning != "" {
 			ui.Text(c, a.T(preview.Warning)).FillWidth().Padding(10).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
-		switch {
-		case preview == nil:
-			ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
-				ui.Text(c, a.T("Select a file to preview it here.")).TextColor(c.Theme().TextMuted)
-			})
-		case preview.Kind == filemanager.PreviewLoading || (preview.Kind == filemanager.PreviewPDF && pane.previewPDF == nil && pane.previewBitmap == nil && preview.Message == ""):
-			ui.Column(c).Grow(1).FillWidth().Padding(16).Center().Gap(12).Children(func() {
-				a.filePreviewLoading(c, preview)
-				if actions.cancel != nil && ui.Button(c, a.T("Cancel")).MinHeight(44).Clicked() {
-					actions.cancel()
-				}
-			})
-		case preview.Kind == filemanager.PreviewImage && pane.previewBitmap != nil:
-			a.filePreviewImageView(c, pane, preview)
-		case preview.Kind == filemanager.PreviewPDF && pane.previewBitmap != nil:
-			ui.Box(c.Key("file-preview-pdf-page")).Grow(1).FillWidth().MinHeight(0).Padding(12).
-				HandleInput(func(event ui.InputEvent) bool {
-					return a.handleFilePreviewPDFScroll(pane, preview, actions.showPage, event)
-				}).Children(func() {
-				ui.Image(c, pane.previewBitmap).Fill().MinWidth(0).MinHeight(0).Fit(ui.Contain).
-					Label(a.T("Page %d of %d", preview.PDFPage+1, preview.PDFPageCount))
-			})
-		case preview.Kind == filemanager.PreviewPDF && pane.previewPDF != nil:
-			ui.NativeView(c, pane.previewPDF).Grow(1).FillWidth().MinHeight(0).MinWidth(0)
-		case preview.Kind == filemanager.PreviewUnavailable || preview.Kind == filemanager.PreviewPDF:
-			ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
-				ui.Text(c, a.T(preview.Message)).FillWidth().TextAlign(ui.Center).FontSize(12).TextColor(c.Theme().TextMuted)
-			})
-		case preview.Kind == filemanager.PreviewJSON || preview.Kind == filemanager.PreviewJSONLines:
-			a.filePreviewJSON(c, preview, &pane.previewUI)
-		case preview.Kind == filemanager.PreviewTable:
-			a.filePreviewTable(c, preview, &pane.previewUI)
-		case preview.Kind == filemanager.PreviewArchive:
-			a.filePreviewArchive(c, preview, &pane.previewUI)
-		case preview.Kind == filemanager.PreviewLog ||
-			(preview.Kind == filemanager.PreviewText && pane.previewUI.code != nil && pane.previewUI.code.Buffer.Language() != nil):
-			a.filePreviewEditor(c, preview, &pane.previewUI, false)
-		default:
-			ui.Scroll(c.Key("file-preview-scroll-" + preview.Path)).Grow(1).FillWidth().MinHeight(0).Children(func() {
-				ui.Column(c).FillWidth().Padding(16).Children(func() {
-					if preview.Kind == filemanager.PreviewMarkdown {
-						markdown.View(c, preview.Text, &pane.markdown).FillWidth()
-					} else if preview.Text == "" {
-						ui.Text(c, a.T("Nothing to preview.")).TextColor(c.Theme().TextMuted)
-					} else {
-						ui.Text(c, preview.Text).FillWidth().FontSize(13).Selectable()
+		type previewIdentity struct {
+			path  string
+			ready bool
+		}
+		identity := previewIdentity{}
+		if preview != nil {
+			identity.path = preview.Path
+			identity.ready = preview.Kind != filemanager.PreviewLoading && preview.Kind != filemanager.PreviewUnavailable &&
+				(preview.Kind != filemanager.PreviewPDF || pane.previewBitmap != nil || pane.previewPDF != nil)
+		}
+		body := ui.Column(c.Key("preview-content")).Grow(1).FillWidth().MinWidth(0).MinHeight(0).Clip()
+		contentMotion(c, body, identity, identity.ready && pane.previewPDF == nil, ui.Pose{Fade: 0.28})
+		body.Children(func() {
+			switch {
+			case preview == nil:
+				ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
+					ui.Text(c, a.T("Select a file to preview it here.")).TextColor(c.Theme().TextMuted)
+				})
+			case preview.Kind == filemanager.PreviewLoading || (preview.Kind == filemanager.PreviewPDF && pane.previewPDF == nil && pane.previewBitmap == nil && preview.Message == ""):
+				ui.Column(c).Grow(1).FillWidth().Padding(16).Center().Gap(12).Children(func() {
+					a.filePreviewLoading(c, preview)
+					if actions.cancel != nil && ui.Button(c, a.T("Cancel")).MinHeight(44).Clicked() {
+						actions.cancel()
 					}
 				})
-			})
-		}
+			case preview.Kind == filemanager.PreviewImage && pane.previewBitmap != nil:
+				a.filePreviewImageView(c, pane, preview)
+			case preview.Kind == filemanager.PreviewPDF && pane.previewBitmap != nil:
+				ui.Box(c.Key("file-preview-pdf-page")).Grow(1).FillWidth().MinHeight(0).Padding(12).
+					HandleInput(func(event ui.InputEvent) bool {
+						return a.handleFilePreviewPDFScroll(pane, preview, actions.showPage, event)
+					}).Children(func() {
+					ui.Image(c, pane.previewBitmap).Fill().MinWidth(0).MinHeight(0).Fit(ui.Contain).
+						Label(a.T("Page %d of %d", preview.PDFPage+1, preview.PDFPageCount))
+				})
+			case preview.Kind == filemanager.PreviewPDF && pane.previewPDF != nil:
+				ui.NativeView(c, pane.previewPDF).Grow(1).FillWidth().MinHeight(0).MinWidth(0)
+			case preview.Kind == filemanager.PreviewUnavailable || preview.Kind == filemanager.PreviewPDF:
+				ui.Box(c).Grow(1).FillWidth().Padding(16).Center().Children(func() {
+					ui.Text(c, a.T(preview.Message)).FillWidth().TextAlign(ui.Center).FontSize(12).TextColor(c.Theme().TextMuted)
+				})
+			case preview.Kind == filemanager.PreviewJSON || preview.Kind == filemanager.PreviewJSONLines:
+				a.filePreviewJSON(c, preview, &pane.previewUI)
+			case preview.Kind == filemanager.PreviewTable:
+				a.filePreviewTable(c, preview, &pane.previewUI)
+			case preview.Kind == filemanager.PreviewArchive:
+				a.filePreviewArchive(c, preview, &pane.previewUI)
+			case preview.Kind == filemanager.PreviewLog ||
+				(preview.Kind == filemanager.PreviewText && pane.previewUI.code != nil && pane.previewUI.code.Buffer.Language() != nil):
+				a.filePreviewEditor(c, preview, &pane.previewUI, false)
+			default:
+				ui.Scroll(c.Key("file-preview-scroll-" + preview.Path)).Grow(1).FillWidth().MinHeight(0).Children(func() {
+					ui.Column(c).FillWidth().Padding(16).Children(func() {
+						if preview.Kind == filemanager.PreviewMarkdown {
+							markdown.View(c, preview.Text, &pane.markdown).FillWidth()
+						} else if preview.Text == "" {
+							ui.Text(c, a.T("Nothing to preview.")).TextColor(c.Theme().TextMuted)
+						} else {
+							ui.Text(c, preview.Text).FillWidth().FontSize(13).Selectable()
+						}
+					})
+				})
+			}
+		})
 		if preview != nil && preview.Truncated {
 			message := "Only the first 256 KiB are shown."
 			switch preview.Kind {
@@ -181,7 +195,7 @@ func (a *App) filePreviewLoading(c *ui.Context, preview *filemanager.Preview) {
 		fraction := float64(progress.Read) / float64(progress.Total)
 		ui.Column(c).FillWidth().MaxWidth(320).Gap(8).Children(func() {
 			ui.Text(c, label).FillWidth().TextAlign(ui.Center).FontSize(12).TextColor(c.Theme().TextMuted)
-			ui.Progress(c, fraction).Label(label).FillWidth()
+			workspaceProgress(c, label, fraction, 130*time.Millisecond, progress.Read < progress.Total)
 			ui.Text(c, a.T("%s / %s · %d%%", formatBytes(progress.Read), formatBytes(progress.Total), progress.Read*100/progress.Total)).
 				FillWidth().TextAlign(ui.Center).FontSize(12).TextColor(c.Theme().TextMuted)
 		})

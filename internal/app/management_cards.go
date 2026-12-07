@@ -167,10 +167,21 @@ func (a *App) portForwardCard(c *ui.Context, colors theme.Palette, forward domai
 			name: forward.Label,
 			address: a.T("Local listener: %s", forward.ListenAddress()) + "\n" +
 				a.T("Remote target: %s", forward.DestinationAddress()),
-			metadata: a.portForwardHostLabel(forward.HostID),
-			status:   status, statusColor: color, wrapAddress: true,
-			badge:  func() { connectionIconBadge(c, iconPorts, connectionDatabaseTint) },
-			footer: func() { a.portForwardMetrics(c.Key("metrics"), stats) },
+			metadata:    a.portForwardHostLabel(forward.HostID),
+			wrapAddress: true,
+			badge:       func() { connectionIconBadge(c, iconPorts, connectionDatabaseTint) },
+			revealID:    forward.ID,
+			footer: func() {
+				ui.Row(c.Key("forward-status")).Gap(5).AlignItems(ui.Center).Children(func() {
+					dot := ui.Box(c).Size(6, 6).Radius(3).Shrink(0).AccessHidden(true)
+					if motionEnabled(c) {
+						dot.Transition(ui.ElementTransition{Colors: true, Duration: 160 * time.Millisecond})
+					}
+					dot.Background(color)
+					ui.Text(c, status).FontSize(11).TextColor(color).MinWidth(0)
+				})
+				a.portForwardMetrics(c.Key("metrics"), stats)
+			},
 		}
 		a.connectionCard(c, colors, content, true, false, a.T("Options for %s", forward.Label), func(m *ui.Menu) {
 			if stats.running || stats.connecting {
@@ -191,23 +202,38 @@ func (a *App) portForwardCard(c *ui.Context, colors theme.Palette, forward domai
 }
 
 func (a *App) portForwardMetrics(c *ui.Context, stats portStats) {
-	if !stats.running && !stats.hasTraffic {
-		return
-	}
 	t := c.Theme()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(4).Margin(3, 0, 0, 0).Children(func() {
-		ui.Divider(c).Background(t.Border)
-		if stats.running {
-			text := a.T("Measuring SSH latency")
-			switch stats.latency.State {
-			case sshTransport.LatencyMeasured:
-				text = a.T("SSH latency: %s", a.sshLatencyValue(stats.latency.RTT))
-			case sshTransport.LatencyUnavailable:
-				text = a.T("SSH latency unavailable")
-			}
-			ui.Text(c, text).FontSize(11).TextColor(t.TextMuted).MinWidth(0)
-		}
-		if stats.hasTraffic {
+	owner := ui.Column(c).FillWidth().MinWidth(0)
+	owner.Children(func() {
+		progress := disclosureProgress(c, owner, stats.hasTraffic, false, 160*time.Millisecond)
+		disclosureBody(c.Key("metrics-body"), stats.hasTraffic, progress, func() {
+			a.portForwardMetricRows(c, t, stats)
+		})
+	})
+}
+
+func (a *App) portForwardMetricRows(c *ui.Context, t *ui.Theme, stats portStats) {
+	rows := ui.Column(c).FillWidth().MinWidth(0).Padding(3, 0, 0, 0)
+	rows.Children(func() {
+		ui.Divider(c).Background(t.Border).Margin(0, 0, 4, 0)
+		latency := ui.Column(c.Key("latency")).FillWidth().MinWidth(0)
+		latency.Children(func() {
+			progress := disclosureProgress(c, latency, stats.running, false, 160*time.Millisecond)
+			disclosureBody(c.Key("latency-body"), stats.running, progress, func() {
+				text := a.T("Measuring SSH latency")
+				switch stats.latency.State {
+				case sshTransport.LatencyMeasured:
+					text = a.T("SSH latency: %s", a.sshLatencyValue(stats.latency.RTT))
+				case sshTransport.LatencyUnavailable:
+					text = a.T("SSH latency unavailable")
+				}
+				if !stats.running {
+					text = a.T("SSH latency unavailable")
+				}
+				ui.Text(c, text).FontSize(11).TextColor(t.TextMuted).MinWidth(0).Margin(0, 0, 4, 0)
+			})
+		})
+		ui.Column(c).Gap(4).Children(func() {
 			label := "Forwarded traffic"
 			if !stats.running {
 				label = "Last run traffic"
@@ -215,6 +241,6 @@ func (a *App) portForwardMetrics(c *ui.Context, stats portStats) {
 			ui.Text(c, a.T(label)).FontSize(11).FontWeight(600)
 			ui.Text(c, a.T("Received %s · Sent %s", formatBytes(stats.received), formatBytes(stats.sent))).
 				FontSize(11).TextColor(t.TextMuted).MinWidth(0)
-		}
+		})
 	})
 }

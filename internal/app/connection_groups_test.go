@@ -200,6 +200,7 @@ func TestConnectionGroupManagementAcrossViews(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt := ui.NewTester(a.View, width, height)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			click := func(label string) {
 				t.Helper()
 				if err := tt.Click(label); err != nil {

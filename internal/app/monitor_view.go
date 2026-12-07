@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -196,7 +197,7 @@ func (a *App) monitorUsage(c *ui.Context, label string, value *float64) {
 		return
 	}
 	ui.Text(c, fmt.Sprintf("%.1f%%", *value)).FontSize(20).Bold()
-	ui.Progress(c, *value/100).Label(a.T(label)).FillWidth()
+	workspaceProgress(c, a.T(label), *value/100, 150*time.Millisecond, true)
 }
 
 func (a *App) monitorUnavailable(c *ui.Context) {

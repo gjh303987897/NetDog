@@ -49,7 +49,9 @@ func TestServiceSectionsCollapseAndReopenForSearch(t *testing.T) {
 				if err := app.AttachStore(vault); err != nil {
 					t.Fatal(err)
 				}
-				return ui.NewTester(app.View, width, 900)
+				tt := ui.NewTester(app.View, width, 900)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				return tt
 			}
 			tt := open()
 			click := func(label string) {

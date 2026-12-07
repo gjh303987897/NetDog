@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -64,6 +65,96 @@ func TestNavigationPageMotionOnDesktopAndMobile(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestServiceDisclosureMotionAndSearch(t *testing.T) {
+	a := New()
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			a.serviceGroup(c, "example", "Saved hosts", a.serviceQuery != "", nil, func(c *ui.Context) {
+				ui.Button(c, "Example host").Height(100)
+			})
+			ui.Button(c, "Next group")
+		})
+	}, 400, 400)
+	y := func() float32 {
+		t.Helper()
+		r, ok := tt.Find("Next group")
+		if !ok {
+			t.Fatal("missing next group")
+		}
+		return r.Y
+	}
+	toggle := func() {
+		t.Helper()
+		if err := tt.Click("Saved hosts"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	opened := y()
+	toggle()
+	if _, ok := tt.Access("Example host"); ok {
+		t.Fatal("closing content still appears in the accessibility tree")
+	}
+	tt.Advance(60 * time.Millisecond)
+	intermediate := y()
+	if intermediate >= opened || intermediate <= opened-100 {
+		t.Fatalf("next group did not move gradually: open %v, closing %v", opened, intermediate)
+	}
+	toggle()
+	tt.Advance(disclosureDuration)
+	if y() != opened {
+		t.Fatal("reversing a close did not return to the expanded position")
+	}
+	toggle()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	closed := y()
+	if closed >= opened || tt.HasText("Example host") {
+		t.Fatal("Reduce Motion did not finish the close immediately")
+	}
+	tt.SetPreferences(ui.Preferences{})
+	a.serviceQuery = "example"
+	tt.Frame()
+	if y() != opened {
+		t.Fatal("search should open a matching group immediately")
+	}
+	a.serviceQuery = ""
+	tt.Frame()
+	if y() != closed {
+		t.Fatal("clearing search should restore the saved closed state immediately")
+	}
+}
+
+func TestPortEditorReturnKeepsListPosition(t *testing.T) {
+	a := New()
+	a.Section = SectionPorts
+	for i := range 30 {
+		a.Ports = append(a.Ports, domain.PortForward{
+			ID: fmt.Sprint(i), Label: fmt.Sprintf("Forward %02d", i), LocalPort: 8080,
+			RemoteHost: "127.0.0.1", RemotePort: 3430,
+		})
+	}
+	tt := ui.NewTester(a.View, 700, 480)
+	scroll := a.connectionListScroll("Port Forwarding")
+	scroll.Y = scroll.MaxY
+	tt.Frame()
+	previous := scroll.Y
+	if previous == 0 {
+		t.Fatal("forward list did not scroll")
+	}
+	card := a.Ports[len(a.Ports)-1]
+	for _, label := range []string{card.Label, "Cancel"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt.Frame()
+	if a.portEditor || scroll.Y != previous || a.editorReturn.id != "" {
+		t.Fatalf("return did not restore and reveal the card: editing %v, scroll %v (was %v), pending %q",
+			a.portEditor, scroll.Y, previous, a.editorReturn.id)
+	}
+	tt.Advance(editorHighlightDuration)
 }
 
 func TestGlassPressFeedbackKeepsHitTargetAndCanReverse(t *testing.T) {

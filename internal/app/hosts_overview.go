@@ -110,15 +110,13 @@ func (a *App) serviceGroup(c *ui.Context, key, title string, showMatch bool, man
 		height = 44
 	}
 	label := a.T(title)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+	group := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
+	progress := disclosureProgress(c, group, expanded, strings.TrimSpace(a.serviceQuery) != "", disclosureDuration)
+	group.Children(func() {
 		if manage != nil {
 			ui.Divider(c).Background(t.Border)
 		}
 		ui.Row(c.Key("heading")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			disclosure := "▸"
-			if expanded {
-				disclosure = "▾"
-			}
 			toggle := ui.ButtonBase(c.Key("toggle")).Label(label).Expanded(expanded).Disabled(showMatch).
 				Grow(1).MinWidth(0).Height(height).Radius(7).Padding(0, 4).FocusRingOffset(-2).
 				Gap(6).Justify(ui.Start)
@@ -126,7 +124,7 @@ func (a *App) serviceGroup(c *ui.Context, key, title string, showMatch bool, man
 				toggle.Background(t.SurfaceHover)
 			}
 			toggle.Children(func() {
-				ui.Text(c, disclosure).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleNone)
+				disclosureArrow(c, progress)
 				if manage == nil {
 					ui.Icon(c, iconClock).FontSize(16).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleNone)
 				}
@@ -149,9 +147,8 @@ func (a *App) serviceGroup(c *ui.Context, key, title string, showMatch bool, man
 				manage(c.Key("manage"), height)
 			}
 		})
-		if expanded {
-			content(c.Key("contents"))
-		}
+		body := c.Key("contents")
+		disclosureBody(body, expanded, progress, func() { content(body) })
 	})
 }
 

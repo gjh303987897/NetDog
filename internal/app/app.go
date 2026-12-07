@@ -61,6 +61,8 @@ type App struct {
 	keyQuery             string
 	snippetQuery         string
 	portQuery            string
+	connectionScroll     map[string]*ui.ScrollState
+	editorReturn         editorReturnMotion
 	connectionGroups     domain.ConnectionGroupState
 	connectionGroupError error
 	connectionGroupEdit  *connectionGroupDialog
@@ -785,12 +787,17 @@ func (a *App) openHostEditor(draft domain.Host) {
 // CancelHostEditor discards the current draft and returns to its source page.
 func (a *App) CancelHostEditor() {
 	if a.hostEditor {
-		a.Section = a.hostEditorSection
-		if a.mobile != nil {
-			a.mobile.page = a.hostEditorPage
-		}
+		a.returnFromHostEditor(a.editingHost)
 	}
 	a.closeHostEditor()
+}
+
+func (a *App) returnFromHostEditor(id string) {
+	a.Section = a.hostEditorSection
+	if a.mobile != nil {
+		a.mobile.page = a.hostEditorPage
+	}
+	a.revealEditedConnection(id)
 }
 
 func (a *App) closeHostEditor() {
@@ -870,7 +877,9 @@ func (a *App) SaveHostEditor() error {
 		}
 	}
 	a.Hosts, a.Selected = hosts, host.ID
-	if host.Protocol == domain.ProtocolVNC {
+	if a.hostEditor {
+		a.Section = a.hostEditorSection
+	} else if host.Protocol == domain.ProtocolVNC {
 		a.Section = SectionVNC
 	}
 	if err := a.persist(); err != nil {
@@ -881,6 +890,9 @@ func (a *App) SaveHostEditor() error {
 		a.rememberKeyForRun("host:"+host.ID, host.PrivateKey, runPassphrase)
 	}
 	a.configureTerminalHighlights()
+	if a.hostEditor {
+		a.returnFromHostEditor(host.ID)
+	}
 	a.closeHostEditor()
 	return nil
 }
@@ -1276,6 +1288,9 @@ func (a *App) EditPortForward(id string) {
 
 // CancelPortEditor discards forward edits.
 func (a *App) CancelPortEditor() {
+	if a.portEditor {
+		a.revealEditedConnection(a.editingPort)
+	}
 	a.portEditor = false
 	a.editingPort = ""
 	a.portDraft = domain.PortForward{}
@@ -1322,7 +1337,11 @@ func (a *App) SavePortEditor() error {
 		}
 	}
 	a.CancelPortEditor()
-	return a.persist()
+	err := a.persist()
+	if err == nil {
+		a.revealEditedConnection(forward.ID)
+	}
+	return err
 }
 
 // OpenSFTP connects the file browser for a remote host.

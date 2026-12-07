@@ -46,9 +46,11 @@ func drawGroupedConnections[T any](a *App, c *ui.Context, values []T, searching 
 		groupContext := c.Key("group").Key(group.key)
 		ui.Column(groupContext).FillWidth().MinWidth(0).Gap(5).Children(func() {
 			if group.key != "" {
-				if !a.connectionGroupHeading(groupContext, group.key, group.name, searching) {
-					return
-				}
+				expanded, progress := a.connectionGroupHeading(groupContext, group.key, group.name, searching)
+				disclosureBody(groupContext.Key("contents"), expanded, progress, func() {
+					layout(groupContext, group.items, draw)
+				})
+				return
 			} else if len(groups) > 1 {
 				ui.Text(groupContext, a.T("Ungrouped")).FontSize(14).FontWeight(600).TextColor(c.Theme().TextMuted).Padding(4, 2)
 			}
@@ -63,21 +65,19 @@ func connectionRows[T any](c *ui.Context, items []T, draw func(*ui.Context, T)) 
 	}
 }
 
-func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching bool) bool {
+func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching bool) (bool, float32) {
 	expanded := searching || !a.connectionGroups.Collapsed[key]
 	height := float32(32)
 	if a.mobile != nil {
 		height = 44
 	}
-	ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-		disclosure := "▸"
-		if expanded {
-			disclosure = "▾"
-		}
+	header := ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center)
+	progress := disclosureProgress(c, header, expanded, searching, disclosureDuration)
+	header.Children(func() {
 		if ui.ButtonBase(c.Key("toggle")).Label(name).Expanded(expanded).Disabled(searching).
 			Grow(1).MinWidth(0).Height(height).Padding(0, 6).Radius(6).Justify(ui.Start).KeepFocus().Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, disclosure).Role(ui.RoleNone).Shrink(0).TextColor(c.Theme().TextMuted)
+				disclosureArrow(c, progress)
 				ui.Text(c, name).FontSize(14).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
 			})
 		}).Clicked() {
@@ -96,7 +96,7 @@ func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching 
 			}
 		})
 	})
-	return expanded
+	return expanded, progress
 }
 
 func connectionGroupTitle(section Section) string {

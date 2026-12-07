@@ -323,7 +323,9 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 	if a.editingPort != "" {
 		title = "Edit forward"
 	}
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+	form := ui.Column(c.Key("port-editor")).Fill().Background(colors.Panel)
+	introPose(c, form, ui.Pose{X: 8, Fade: 0.16}, editorDuration)
+	form.Children(func() {
 		ui.Row(c).Padding(14, 18).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T(title)).FontSize(20).Bold()
 			ui.Spacer(c)
@@ -826,7 +828,9 @@ func (a *App) hostEditorView(c *ui.Context, colors theme.Palette) {
 			title = "Edit VNC"
 		}
 	}
-	ui.Column(c).Fill().Background(colors.Panel).Children(func() {
+	form := ui.Column(c.Key("host-editor")).Fill().Background(colors.Panel)
+	introPose(c, form, ui.Pose{X: 8, Fade: 0.16}, editorDuration)
+	form.Children(func() {
 		ui.Row(c).Padding(14, 18).Gap(8).Children(func() {
 			ui.Text(c, a.T(title)).FontSize(20).Bold()
 			ui.Spacer(c)

@@ -41,6 +41,7 @@ type connectionCardContent struct {
 	wrapAddress             bool
 	badge                   func()
 	footer                  func()
+	revealID                string
 }
 
 func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connectionCardContent, enabled, selected bool,
@@ -112,13 +113,25 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 				border = t.Accent
 			}
 		}
+		a.highlightEditedConnection(c, card, content.revealID)
+		if motionEnabled(c) {
+			card.Transition(ui.ElementTransition{Colors: true, Shadows: true, Duration: cardDuration})
+		}
 		card.Background(surface).Border(1, border).Children(func() {
 			row := ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center)
 			if actions != nil {
 				row.Padding(0, actionSize, 0, 0)
 			}
 			row.Children(func() {
-				content.badge()
+				badge := ui.Box(c.Key("card-badge")).Shrink(0)
+				if motionEnabled(c) {
+					scale := float32(1)
+					if pressed {
+						scale = 0.94
+					}
+					badge.AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Duration: cardDuration})
+				}
+				badge.Children(content.badge)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Text(c, content.name).FontSize(15).Bold().SingleLine().Ellipsis("…")
 					if content.address != "" || content.showProtocol && content.protocol != "" {
@@ -247,6 +260,7 @@ func (a *App) hostConnectionCard(c *ui.Context, colors theme.Palette, host domai
 		content := connectionCardContent{
 			name: host.Label, protocol: strings.ToUpper(string(host.Protocol)), address: host.Address(), description: description,
 			showProtocol: host.Protocol != domain.ProtocolSSH && host.Protocol != domain.ProtocolVNC,
+			revealID:     host.ID,
 			badge: func() {
 				connectionHostBadge(c, host, preset)
 			},

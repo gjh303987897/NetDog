@@ -95,6 +95,7 @@ func TestFilePreviewImageGestures(t *testing.T) {
 		tt.ClickAt(x, y)
 	}
 	doubleClick()
+	tt.Advance(filePreviewZoomDuration)
 	pixel(top)
 	tt.Press(x, y)
 	tt.Move(x, imageArea.Y-16)
@@ -104,6 +105,7 @@ func TestFilePreviewImageGestures(t *testing.T) {
 		t.Fatal("dragging ended the zoom instead of moving the enlarged image")
 	}
 	doubleClick()
+	tt.Advance(filePreviewZoomDuration)
 	pixel(bottom)
 	if fit, ok := tt.Access(a.T("Fit to window")); !ok || !fit.Disabled {
 		t.Fatal("the second double click did not fit the image to its viewport")
@@ -114,6 +116,7 @@ func TestFilePreviewImageGestures(t *testing.T) {
 	if err := tt.Click(a.T("Fit to window")); err != nil {
 		t.Fatal(err)
 	}
+	tt.Advance(filePreviewZoomDuration)
 	pixel(bottom)
 	for _, label := range []string{"Zoom in", "Zoom out"} {
 		if err := tt.Click(a.T(label)); err != nil {
@@ -128,6 +131,7 @@ func TestFilePreviewImageGestures(t *testing.T) {
 	next.Path, next.Name = "/other.png", "other.png"
 	preview = &next
 	tt.Frame()
+	tt.Advance(fileBodyDuration)
 	if fit, ok := tt.Access(a.T("Fit to window")); !ok || !fit.Disabled {
 		t.Fatal("the next image inherited zoom from the previous file")
 	}
