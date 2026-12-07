@@ -14,41 +14,59 @@ const (
 	notificationSuccess = "success"
 	notificationWarning = "warning"
 	notificationError   = "error"
+	notificationTimeout = 3 * time.Second
+	notificationSlide   = 240 * time.Millisecond
 )
 
 // The source state can outlive its toast. Remember what was shown so that
 // dismissing or timing out a toast does not bring it back on the next frame.
 type notificationState struct {
+	content notificationContent
+	handle  ui.Handle
+	life    *notificationLife
+}
+
+type notificationContent struct {
 	title, description, kind, action string
 	revision                         any
-	visible                          bool
+}
+
+type notificationLife struct {
+	handle   *ui.Handle
+	deadline time.Time
+	closed   bool
 }
 
 func presentNotification(c *ui.Context, toast ui.Toast, revision any) {
 	state := ui.Local(c.Root(), "netdog.notification."+toast.ID, func() notificationState { return notificationState{} })
 	if toast.Title == "" {
-		if state.visible {
+		if state.life != nil && !state.life.closed {
 			c.CloseToast(toast.ID)
 		}
-		*state = notificationState{}
+		state.content = notificationContent{}
+		state.life = nil
 		return
 	}
-	next := notificationState{title: toast.Title, description: toast.Description, kind: toast.Type, action: toast.Action, revision: revision}
-	previous := *state
-	previous.visible = false
-	if previous == next {
-		return
-	}
-	if toast.Timeout == 0 {
-		toast.Timeout = 5 * time.Second
-		if toast.Type == notificationError || toast.Action != "" {
-			toast.Timeout = 9 * time.Second
+	next := notificationContent{title: toast.Title, description: toast.Description, kind: toast.Type, action: toast.Action, revision: revision}
+	if state.content == next {
+		if life := state.life; life != nil && !life.closed {
+			if left := life.deadline.Sub(c.Now()); left > 0 {
+				c.After(left)
+			} else {
+				c.CloseToast(toast.ID)
+			}
 		}
+		return
 	}
-	next.visible = true
-	*state = next
-	toast.OnClose = func() { state.visible = false }
+	life := &notificationLife{handle: &state.handle, deadline: c.Now().Add(notificationTimeout)}
+	state.content, state.life = next, life
+	// MyGo's own timeout pauses on hover and keyboard focus. Keep its
+	// accessible controls and close this toast at the window's deadline.
+	toast.Timeout = -1
+	toast.Data = life
+	toast.OnClose = func() { life.closed = true }
 	c.AddToast(toast)
+	c.After(notificationTimeout)
 }
 
 func (a *App) setNotice(kind string, message i18n.Message) {
@@ -160,23 +178,38 @@ func (a *App) paneLimitNotification(c *ui.Context) {
 }
 
 func (a *App) notificationViewport(c *ui.Context, bottomNavigationHeight float32) {
-	width, _ := c.Size()
+	width, height := c.Size()
 	top, right, bottom, left := c.SafeArea()
 	margin, controlSize := float32(18), float32(30)
 	if a.mobile != nil {
 		margin, controlSize = 12, 44
 	}
 	cardWidth := min(388, max(0, width-left-right-2*margin))
+	motion := !c.Preferences().ReduceMotion
+	var shown []ui.Toast
 	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		viewport.AlignItems(ui.End).Gap(9).
 			Padding(top+margin, right+margin, bottom+bottomNavigationHeight+margin, left+margin)
 		for _, toast := range toasts {
-			a.notificationCard(c, toast, cardWidth, controlSize)
+			parts := ui.ToastBase(c, toast)
+			card := parts.Root.Width(cardWidth).Shrink(0).Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.25))
+			if life, ok := toast.Data.(*notificationLife); ok {
+				card.Bind(life.handle)
+			}
+			if motion {
+				card.Transition(ui.ElementTransition{
+					Position: true, Duration: notificationSlide, Ease: ui.EaseOut,
+					Enter: &ui.Motion{X: cardWidth + right + margin + 24, Opacity: 1},
+				})
+			}
+			a.notificationCard(c, card, toast, controlSize, parts.CloseButton, parts.ActionButton)
 		}
+		shown = toasts
 	})
+	a.notificationExits(c, shown, width, height, controlSize, motion)
 }
 
-func (a *App) notificationCard(c *ui.Context, toast ui.Toast, width, controlSize float32) {
+func (a *App) notificationCard(c *ui.Context, card ui.Element, toast ui.Toast, controlSize float32, closeButton, actionButton func() ui.Element) {
 	theme := c.Theme()
 	accent := theme.Accent
 	var icon *ui.SVG
@@ -192,16 +225,8 @@ func (a *App) notificationCard(c *ui.Context, toast ui.Toast, width, controlSize
 	if c.Preferences().HighContrast {
 		border = theme.Border
 	}
-	parts := ui.ToastBase(c, toast)
-	card := parts.Root.Column().Width(width).Shrink(0).Padding(10, 12).Gap(7).Radius(14).
-		Background(theme.Surface.Mix(theme.Background, 0.25)).Border(1, border).
-		Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.25))
-	if !c.Preferences().ReduceMotion {
-		card.Transition(ui.ElementTransition{
-			Position: true, Duration: 220 * time.Millisecond, ExitDuration: 155 * time.Millisecond,
-			Enter: &ui.Motion{X: 22, Y: 12}, Exit: &ui.Motion{X: 18, Y: 8},
-		})
-	}
+	card.Column().Padding(10, 12).Gap(7).Radius(14).
+		Background(theme.Surface.Mix(theme.Background, 0.25)).Border(1, border)
 	card.Children(func() {
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
 			ui.Box(c).Width(30).Height(30).Shrink(0).Radius(9).Center().Background(accent.Alpha(0.14)).Children(func() {
@@ -219,16 +244,27 @@ func (a *App) notificationCard(c *ui.Context, toast ui.Toast, width, controlSize
 					ui.Text(c, toast.Description).FontSize(12).TextColor(theme.TextMuted).MaxLines(3)
 				}
 			})
-			close := parts.CloseButton().Label(a.T("Dismiss notification")).Tooltip(a.T("Dismiss notification")).
-				Width(controlSize).Height(controlSize).Shrink(0).Radius(8).Center().KeepFocus()
+			var close ui.Element
+			if closeButton == nil {
+				close = ui.Box(c)
+			} else {
+				close = closeButton().Label(a.T("Dismiss notification")).Tooltip(a.T("Dismiss notification")).KeepFocus()
+			}
+			close.Width(controlSize).Height(controlSize).Shrink(0).Radius(8).Center()
 			if close.Hovered() || close.Pressed() {
 				close.Background(theme.SurfaceHover)
 			}
 			close.Children(func() { ui.Icon(c, iconClose).FontSize(16).TextColor(theme.TextMuted).Role(ui.RoleNone) })
 		})
 		if toast.Action != "" {
-			button := parts.ActionButton().AlignSelf(ui.End).PaddingX(12).Height(controlSize).Radius(8).
-				Background(accent.Alpha(0.13)).TextColor(theme.Text).KeepFocus()
+			var button ui.Element
+			if actionButton == nil {
+				button = ui.Box(c)
+			} else {
+				button = actionButton().KeepFocus()
+			}
+			button.AlignSelf(ui.End).PaddingX(12).Height(controlSize).Radius(8).Center().
+				Background(accent.Alpha(0.13)).TextColor(theme.Text)
 			if button.Hovered() || button.Pressed() {
 				button.Background(accent.Alpha(0.23))
 			}

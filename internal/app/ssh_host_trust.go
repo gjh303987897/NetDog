@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"netdog/internal/i18n"
 	sshTransport "netdog/internal/transport/ssh"
 )
 
@@ -122,7 +123,7 @@ func (a *App) sshHostTrustPrompt(c *ui.Context, request *sshHostTrustRequest) {
 				ui.Text(c, request.Fingerprint).FillWidth().MinWidth(0).Font("monospace").FontSize(12).Selectable()
 				if a.sshConnectionButton(c.Key("copy"), a.T("Copy fingerprint"), false).AlignSelf(ui.End).Clicked() {
 					c.WriteClipboard(request.Fingerprint)
-					c.Toast(a.T("Fingerprint copied"))
+					a.setNotice(notificationSuccess, i18n.M("Fingerprint copied"))
 				}
 			})
 		})
