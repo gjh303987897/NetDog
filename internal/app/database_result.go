@@ -51,6 +51,7 @@ func (a *App) databaseChartView(c *ui.Context, session *databaseSession) {
 	result := session.result
 	if ui.Button(c, a.T("Back to results")).Height(40).Margin(4, 12).Clicked() {
 		session.chart = false
+		session.refocusGrid = true
 	}
 	// Include the column index in the selector because SQL can return duplicate headings.
 	columns := make([]string, 0, len(result.Columns))

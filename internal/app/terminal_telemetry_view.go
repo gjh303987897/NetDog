@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
@@ -27,13 +29,15 @@ func (a *App) terminalConnectionOverlay(c *ui.Context, id string) {
 	connected := a.sessionConns[id] != nil
 	showLatency := prefs.Shows(domain.TerminalMetricLatency) && session != nil && len(session.latency) > 0
 	showResources := connected && prefs.Shows(prefs.Selection()&^domain.TerminalMetricLatency)
-	if !showLatency && !showResources {
-		return
-	}
 	theme := c.Theme()
 	ui.Row(c.Key("terminal-telemetry-anchor")).Absolute().Top(4).Bottom(0).Left(8).Right(8).ZIndex(1).
 		Clip().PassThrough().Justify(ui.End).AlignItems(ui.Start).Children(func() {
-		ui.Row(c.Key("terminal-telemetry")).Role(ui.RoleGroup).Label(a.T("Terminal metrics")).
+		metrics := ui.Row(c.Key("terminal-telemetry")).PassThrough()
+		contentMotionFor(c, metrics, id, showLatency || showResources, ui.Pose{Fade: .4}, 140*time.Millisecond)
+		if !showLatency && !showResources {
+			return
+		}
+		metrics.Role(ui.RoleGroup).Label(a.T("Terminal metrics")).
 			Wrap().MinWidth(0).MaxWidthPercent(100).Shrink(1).AlignContent(ui.Start).AlignItems(ui.Center).
 			Gap(2).Padding(2, 3).Radius(10).Border(1, theme.Border).Background(theme.Background).PassThrough().Children(func() {
 			if showLatency {
@@ -105,8 +109,13 @@ func terminalResourceItem(c *ui.Context, name, label, value, device string, usag
 			} else if *usage >= 75 {
 				color = t.Warning
 			}
-			ui.Box(c).Size(14, 4).Shrink(0).Radius(2).Background(t.Border).AccessHidden(true).Children(func() {
-				ui.Box(c).Width(14 * float32(*usage/100)).Height(4).Radius(2).Background(color)
+			bar := ui.Box(c).Size(14, 4).Shrink(0).Radius(2).Background(t.Border).AccessHidden(true)
+			target := float32(min(1, max(0, *usage/100)))
+			fill := ui.Local(bar, "usage-fill", func() valueMotion { return valueMotion{target: target} })
+			width := 14 * fill.update(c, target, 150*time.Millisecond, true)
+			bar.Draw(func(p *ui.Painter, r ui.Rect) {
+				r.W = width
+				p.Fill(r, color, 2)
 			})
 		}
 	}).IgnoreInput(true)
@@ -119,7 +128,7 @@ func terminalMetricItem(c *ui.Context, description, label, value string, indicat
 		indicator()
 		ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).
 			SingleLine().Ellipsis("…").MinWidth(0).MaxWidth(108).Shrink(1).AccessHidden(true)
-		ui.Text(c, value).Font("monospace").FontSize(11).Bold().SingleLine().Shrink(0).AccessHidden(true)
+		ui.Text(c, value).Font("monospace").FontSize(11).Bold().SingleLine().MinWidth(52).AccessHidden(true)
 	})
 	return item
 }

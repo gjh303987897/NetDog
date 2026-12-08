@@ -63,6 +63,7 @@ type App struct {
 	portQuery            string
 	connectionScroll     map[string]*ui.ScrollState
 	editorReturn         editorReturnMotion
+	groupMove            groupMoveFeedback
 	connectionGroups     domain.ConnectionGroupState
 	connectionGroupError error
 	connectionGroupEdit  *connectionGroupDialog

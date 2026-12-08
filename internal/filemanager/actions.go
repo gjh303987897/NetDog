@@ -51,7 +51,23 @@ func (s *Session) Act(action FileAction, path string) {
 }
 
 func (s *Session) handleFileAction(m *model, action fileAction) {
-	if m.fs == nil || m.Busy {
+	if m.fs == nil {
+		return
+	}
+	if m.Busy {
+		if m.Navigating {
+			switch action.kind {
+			case ParentDirectory:
+				m.nextNavigation = &action
+			case OpenEntry:
+				for _, entry := range m.Entries {
+					if entry.Path == action.path && entry.Mode.IsDir() {
+						m.nextNavigation = &action
+						break
+					}
+				}
+			}
+		}
 		return
 	}
 	if m.Prompt != "" {

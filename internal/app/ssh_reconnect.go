@@ -31,6 +31,10 @@ type sshSession struct {
 	openFiles       bool
 	latency         []sshTransport.LatencySample
 	latencyDisplay  atomic.Pointer[sshLatencyDisplay]
+	retryAt         time.Time
+	retryAttempt    int
+	retryLimit      int
+	restoredAt      time.Time
 }
 
 type sshLatencyDisplay struct {
@@ -88,6 +92,8 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 	}
 	attempts, seconds := 1, 180
 	s.waitingForKey = false
+	s.retryAt, s.restoredAt = time.Time{}, time.Time{}
+	s.retryAttempt, s.retryLimit = 0, 0
 	if automatic {
 		attempts, seconds = a.Settings.SSHReconnectLimits()
 		approve = nil // A background reconnect may only use existing trust.
@@ -127,7 +133,16 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 		for attempt := 1; attempt <= attempts; attempt++ {
 			if automatic {
 				delay := 500 * time.Millisecond << min(attempt-1, 4)
-				backoff := time.NewTimer(delay)
+				retryAt := time.Now().Add(delay)
+				if end, ok := ctx.Deadline(); ok && end.Before(retryAt) {
+					retryAt = end
+				}
+				a.update(func() {
+					if a.sshSessions[id] == s && s.dial == dial {
+						s.retryAt, s.retryAttempt, s.retryLimit = retryAt, attempt, attempts
+					}
+				})
+				backoff := time.NewTimer(time.Until(retryAt))
 				select {
 				case <-ctx.Done():
 					backoff.Stop()
@@ -138,6 +153,7 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 				}
 				a.update(func() {
 					if a.sshSessions[id] == s && s.dial == dial {
+						s.retryAt = time.Time{}
 						s.message = i18n.M("Reconnecting SSH (%d/%d)…", attempt, attempts)
 					}
 				})
@@ -167,6 +183,7 @@ func (a *App) dialSSHSession(id string, s *sshSession, automatic bool) {
 				return
 			}
 			s.dial = nil
+			s.retryAt = time.Time{}
 			if deadline != nil && (err == nil || sshTransport.RetryableTerminalDialError(err)) {
 				err = deadline
 			}
@@ -248,6 +265,9 @@ func (a *App) attachSSHConnection(id string, s *sshSession, conn *sshTransport.C
 	a.probeSavedHostOS(conn, route)
 	a.activateTransfers(a.transferRoute(route))
 	a.setSessionStatus(id, domain.SessionConnected)
+	if reconnect {
+		s.restoredAt = time.Now()
+	}
 	if s.openFiles {
 		s.openFiles = false
 		if a.Section == SectionHosts && a.Active == id {
@@ -298,6 +318,7 @@ func (a *App) stopSSHReconnect(id string, s *sshSession) {
 		s.dial = nil
 	}
 	s.waitingForKey = false
+	s.retryAt = time.Time{}
 	a.setSessionStatus(id, domain.SessionClosed)
 	s.message = i18n.M("SSH reconnection canceled.")
 }

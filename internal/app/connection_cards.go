@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -29,7 +30,12 @@ func connectionCards[T any](c *ui.Context, items []T, draw func(*ui.Context, T))
 // Use a preferred width for wrapping and let cards grow into the remaining
 // space, up to a limit that keeps even a lone card compact.
 func connectionCardSlot(c *ui.Context) ui.Element {
-	return ui.Column(c).Basis(230).MaxWidth(380).MinWidth(0).Grow(1).Shrink(1)
+	slot := ui.Column(c).Basis(230).MaxWidth(380).MinWidth(0).Grow(1).Shrink(1)
+	duration := 150 * time.Millisecond
+	if !motionEnabled(c) {
+		duration = -1
+	}
+	return slot.Transition(ui.ElementTransition{Position: true, Duration: duration})
 }
 
 type connectionCardContent struct {
@@ -42,6 +48,7 @@ type connectionCardContent struct {
 	badge                   func()
 	footer                  func()
 	revealID                string
+	groupRef                domain.ConnectionRef
 }
 
 func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connectionCardContent, enabled, selected bool,
@@ -114,6 +121,7 @@ func (a *App) connectionCard(c *ui.Context, colors theme.Palette, content connec
 			}
 		}
 		a.highlightEditedConnection(c, card, content.revealID)
+		a.highlightGroupMove(c, card, content.groupRef)
 		if motionEnabled(c) {
 			card.Transition(ui.ElementTransition{Colors: true, Shadows: true, Duration: cardDuration})
 		}
@@ -246,11 +254,11 @@ func (a *App) groupedHostCards(c *ui.Context, colors theme.Palette, hosts []doma
 	drawGroupedConnections(a, c, hosts, searching, func(host domain.Host) string {
 		return a.connectionGroups.Name(hostConnectionRef(host), host.Group)
 	}, connectionCards[domain.Host], func(c *ui.Context, host domain.Host) {
-		a.hostConnectionCard(c.Key(host.ID), colors, host, a.Selected == host.ID)
+		a.hostConnectionCard(c.Key(host.ID), colors, host, a.Selected == host.ID, false)
 	})
 }
 
-func (a *App) hostConnectionCard(c *ui.Context, colors theme.Palette, host domain.Host, selected bool) {
+func (a *App) hostConnectionCard(c *ui.Context, colors theme.Palette, host domain.Host, selected, recent bool) {
 	preset := savedHostIcon(host)
 	var description string
 	if preset.path != nil {
@@ -264,6 +272,9 @@ func (a *App) hostConnectionCard(c *ui.Context, colors theme.Palette, host domai
 			badge: func() {
 				connectionHostBadge(c, host, preset)
 			},
+		}
+		if !recent {
+			content.groupRef = hostConnectionRef(host)
 		}
 		a.connectionCard(c, colors, content, true, selected, a.T("Connection options for %s", host.Label), func(m *ui.Menu) {
 			a.hostConnectionActions(m, host)

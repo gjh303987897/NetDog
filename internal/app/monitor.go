@@ -23,6 +23,7 @@ type monitorState struct {
 	KubeIssuesOnly  bool
 	KubePressure    bool
 	KubeRefreshAt   time.Time
+	KubeTrend       kubeTrend
 }
 
 type monitorRun struct {

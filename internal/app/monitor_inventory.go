@@ -63,8 +63,10 @@ func (a *App) monitorInventory(id string, kind monitor.Inspection) {
 			}
 			if err != nil {
 				state.InventoryError = a.monitorInspectionError(err)
+				state.KubeTrend.collect(kind, monitor.Inventory{})
 			} else {
 				state.Inventory = inventory
+				state.KubeTrend.collect(kind, inventory)
 			}
 			a.monitorData[id] = state
 		})

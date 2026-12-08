@@ -294,6 +294,8 @@ func TestConnectionGroupManagementAcrossViews(t *testing.T) {
 				!a.connectionGroups.Collapsed["production"] {
 				t.Fatalf("merging did not reassign the PVE connection and keep the target collapsed: %+v, dialog=%+v", a.connectionGroups, a.connectionGroupAdmin)
 			}
+			visible(host.Label, true)
+			tt.Advance(groupMoveRevealDuration)
 			visible(host.Label, false)
 			reopened := New()
 			t.Cleanup(reopened.CloseAll)

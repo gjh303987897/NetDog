@@ -95,10 +95,11 @@ func (a *App) hostTrustView(c *ui.Context) bool {
 	open := true
 	width, height := c.Size()
 	top, right, bottom, left := c.SafeArea()
-	ui.Modal(c.Key("ssh-host-trust").Key(request.id), &open, func() {
+	modal := ui.Modal(c.Key("ssh-host-trust").Key(request.id), &open, func() {
 		ui.Column(c).Width(460).MaxWidth(max(0, width-left-right-40)).MaxHeight(max(0, height-top-bottom-54)).
 			MinHeight(0).Gap(12).Children(func() { a.sshHostTrustPrompt(c, request) })
 	}).Label(a.T("Unknown host key"))
+	confirmationIntro(c, modal)
 	if !open {
 		a.answerHostTrust(c, request, false)
 	}

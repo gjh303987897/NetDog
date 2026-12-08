@@ -272,6 +272,24 @@ func (a *App) proxmoxHistoryView(c *ui.Context, s *proxmoxSession, resource prox
 			}
 		}
 	})
+	if s.request == nil && s.client != nil && !s.detail.historyRefresh.IsZero() {
+		if delay := time.Until(s.detail.historyRefresh); delay > 0 {
+			c.After(delay)
+		} else {
+			a.loadProxmoxHistory(s, resource, s.detail.period)
+		}
+	}
+	if s.request != nil && s.detail.historyPeriod != s.detail.period {
+		ui.Spinner(c.Key("history-loading")).Size(16, 16).Label(a.T("Working…"))
+	}
+	body := ui.Column(c.Key("history-body")).FillWidth().MinWidth(0).Gap(6)
+	contentMotionFor(c, body, s.detail.historyPeriod, true, ui.Pose{Fade: .28}, 160*time.Millisecond)
+	body.Children(func() {
+		a.proxmoxHistoryCharts(c.Key(s.detail.historyPeriod), s, resource)
+	})
+}
+
+func (a *App) proxmoxHistoryCharts(c *ui.Context, s *proxmoxSession, resource proxmox.Resource) {
 	points := s.detail.history
 	if len(points) == 0 {
 		if s.request == nil && s.notice.Empty() {
@@ -342,8 +360,10 @@ func (a *App) proxmoxChart(c *ui.Context, label string, points []proxmox.History
 			scale = 1
 		}
 		border := c.Theme().Border
-		ui.Box(c).FillWidth().Height(72).Clip().Draw(func(p *ui.Painter, bounds ui.Rect) {
-			span := float64(max(1, points[len(points)-1].Time-points[0].Time))
+		chart := ui.Box(c).FillWidth().Height(72).Clip()
+		first, last := points[0].Time, points[len(points)-1].Time
+		axis := updateTrendAxis(c, chart, first, last)
+		chart.Draw(func(p *ui.Painter, bounds ui.Rect) {
 			p.Line(bounds.X, bounds.Y+bounds.H-1, bounds.X+bounds.W, bounds.Y+bounds.H-1, 1, border)
 			for _, line := range series {
 				var prevX, prevY float32
@@ -354,12 +374,15 @@ func (a *App) proxmoxChart(c *ui.Context, label string, points []proxmox.History
 						prevValid = false
 						continue
 					}
-					x := bounds.X + 2 + float32(float64(point.Time-points[0].Time)/span)*(bounds.W-4)
+					x := axis.x(bounds, point.Time)
 					y := bounds.Y + 2 + float32(1-*value/scale)*(bounds.H-4)
 					if prevValid {
 						p.Line(prevX, prevY, x, y, 1.5, line.color)
 					} else {
 						p.Fill(ui.Rect{X: x - 1, Y: y - 1, W: 2, H: 2}, line.color, 1)
+					}
+					if point.Time == last && axis.emphasis > 0 {
+						p.Fill(ui.Rect{X: x - 2, Y: y - 2, W: 4, H: 4}, line.color.Alpha(axis.emphasis), 2)
 					}
 					prevX, prevY, prevValid = x, y, true
 				}

@@ -61,6 +61,8 @@ type databaseSession struct {
 	rowEdit                   *databaseRowDraft
 	exporting                 bool
 	grid                      ui.ListState
+	resultVersion             uint64
+	refocusGrid               bool
 	row                       int
 	details                   bool
 	console                   bool
@@ -325,6 +327,8 @@ func (a *App) runDatabaseOperation(session *databaseSession, work func(context.C
 
 func (s *databaseSession) setResult(result database.Result) {
 	s.result = result
+	s.resultVersion++
+	s.refocusGrid = false
 	s.grid = ui.ListState{Selected: &s.row}
 	s.row, s.details, s.chart, s.series = -1, false, false, 0
 }

@@ -352,3 +352,50 @@ func TestGlassPanelsCanDismissDuringIntro(t *testing.T) {
 		})
 	}
 }
+
+func TestSSHReconnectOverlayKeepsTerminalBounds(t *testing.T) {
+	a := New()
+	a.Settings.Language = domain.LanguageEnglish
+	tab := domain.Session{ID: "test", Status: domain.SessionConnected}
+	session := &sshSession{}
+	a.sshSessions[tab.ID] = session
+	tt := ui.NewTester(func(c *ui.Context) {
+		terminalViewport(c, func() {
+			ui.ButtonBase(c.Key("terminal")).Fill().Label("Test terminal")
+			a.sshReconnectStatus(c, tab)
+		})
+	}, 600, 400)
+	bounds, ok := tt.Find("Test terminal")
+	if !ok {
+		t.Fatal("terminal is missing")
+	}
+	tab.Status = domain.SessionReconnecting
+	session.dial = &sshDial{cancel: func() {}}
+	session.retryAttempt, session.retryLimit = 2, 5
+	session.retryAt = tt.Now().Add(1500 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("SSH retry 2/5 in 2 s") {
+		t.Fatal("retry timing is missing")
+	}
+	tt.Advance(600 * time.Millisecond)
+	if !tt.HasText("SSH retry 2/5 in 1 s") {
+		t.Fatal("retry countdown did not advance")
+	}
+	if err := tt.Click("Cancel reconnection"); err != nil || session.dial != nil {
+		t.Fatalf("the overlay blocked cancel: %v", err)
+	}
+	tab.Status = domain.SessionConnected
+	session.restoredAt = tt.Now()
+	tt.Frame()
+	if !tt.HasText("SSH connection restored") {
+		t.Fatal("reconnection success is missing")
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Advance(650 * time.Millisecond)
+	if tt.HasText("SSH connection restored") {
+		t.Fatal("reconnection success did not dismiss")
+	}
+	if after, _ := tt.Find("Test terminal"); after != bounds {
+		t.Fatalf("the reconnect overlay resized the terminal: %v -> %v", bounds, after)
+	}
+}

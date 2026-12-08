@@ -1,4 +1,10 @@
 {
+  "SSH retry %d/%d in %d s": "SSH 第 %d/%d 次重连 · %d 秒后重试",
+  "SSH connection restored": "SSH 连接已恢复",
+  "Running query…": "正在运行查询…",
+  "Show trends": "显示趋势",
+  "Hide trends": "隐藏趋势",
+  "Waiting for more samples": "正在等待更多采样",
   "Character encoding": "字符编码",
   "Could not save the terminal encoding.": "无法保存终端字符编码。",
   "Terminal metrics": "终端指标",

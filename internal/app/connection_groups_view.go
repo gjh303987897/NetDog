@@ -66,13 +66,17 @@ func connectionRows[T any](c *ui.Context, items []T, draw func(*ui.Context, T)) 
 }
 
 func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching bool) (bool, float32) {
-	expanded := searching || !a.connectionGroups.Collapsed[key]
+	temporarilyOpen := a.groupMove.group == key && c.Now().Sub(a.groupMove.started) < groupMoveRevealDuration
+	if temporarilyOpen {
+		c.After(groupMoveRevealDuration - c.Now().Sub(a.groupMove.started))
+	}
+	expanded := searching || temporarilyOpen || !a.connectionGroups.Collapsed[key]
 	height := float32(32)
 	if a.mobile != nil {
 		height = 44
 	}
 	header := ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center)
-	progress := disclosureProgress(c, header, expanded, searching, disclosureDuration)
+	progress := disclosureProgress(c, header, expanded, searching || temporarilyOpen, disclosureDuration)
 	header.Children(func() {
 		if ui.ButtonBase(c.Key("toggle")).Label(name).Expanded(expanded).Disabled(searching).
 			Grow(1).MinWidth(0).Height(height).Padding(0, 6).Radius(6).Justify(ui.Start).KeepFocus().Children(func() {
@@ -81,6 +85,7 @@ func (a *App) connectionGroupHeading(c *ui.Context, key, name string, searching 
 				ui.Text(c, name).FontSize(14).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
 			})
 		}).Clicked() {
+			a.groupMove.group = ""
 			a.groupNotice = a.persistConnectionGroups(a.connectionGroups.WithCollapsed(key, expanded))
 			if a.groupNotice.Empty() {
 				expanded = !expanded
@@ -130,18 +135,24 @@ func (a *App) connectionGroupDialogView(c *ui.Context) {
 	if len(dialog.pending) != 0 {
 		title = a.T("Confirm group changes")
 	}
-	ui.Modal(c.Key("connection-groups"), &open, func() {
+	modal := ui.Modal(c.Key("connection-groups"), &open, func() {
 		ui.Column(c).Width(max(160, min(width-48, 560))).MaxHeight(max(200, height-60)).Gap(8).Children(func() {
 			ui.Text(c, title).FontSize(20).Bold()
 			if a.store == nil || a.connectionGroupError != nil {
 				ui.Text(c, a.T("Connection groups are unavailable.")).TextColor(c.Theme().Danger)
-			} else if len(dialog.pending) != 0 {
-				a.connectionGroupConfirmation(c, dialog, catalog, height)
 			} else {
-				ui.Scroll(c.Key("group-form")).FillWidth().MaxHeight(max(72, min(height-190, 520))).MinHeight(0).Children(func() {
-					a.connectionGroupFields(c, dialog, catalog)
+				step := ui.Column(c.Key("group-step")).FillWidth().Gap(8)
+				contentMotionFor(c, step, len(dialog.pending) != 0, true, ui.Pose{Y: 6, Fade: .2}, confirmationDuration)
+				step.Children(func() {
+					if len(dialog.pending) != 0 {
+						a.connectionGroupConfirmation(c, dialog, catalog, height)
+						return
+					}
+					ui.Scroll(c.Key("group-form")).FillWidth().MaxHeight(max(72, min(height-190, 520))).MinHeight(0).Children(func() {
+						a.connectionGroupFields(c, dialog, catalog)
+					})
+					ui.Text(c, a.T("Selected connections: %d", len(dialog.selected))).FontSize(12).TextColor(c.Theme().TextMuted)
 				})
-				ui.Text(c, a.T("Selected connections: %d", len(dialog.selected))).FontSize(12).TextColor(c.Theme().TextMuted)
 			}
 			if !dialog.err.Empty() {
 				ui.Text(c, dialog.err.Text(a.Locale())).FontSize(12).TextColor(c.Theme().Danger)
@@ -159,12 +170,13 @@ func (a *App) connectionGroupDialogView(c *ui.Context) {
 				}
 				canApply := len(dialog.selected) != 0 && (dialog.ungroup || strings.TrimSpace(dialog.name) != "")
 				if ui.PrimaryButton(c, a.T(action)).Height(44).Disabled(!canApply).Clicked() && open {
-					a.saveConnectionGroup(dialog, catalog)
+					a.saveConnectionGroup(dialog, catalog, c.Now())
 					c.Invalidate()
 				}
 			})
 		})
 	}).Label(title)
+	confirmationIntro(c, modal)
 	if !open {
 		a.connectionGroupEdit = nil
 	}

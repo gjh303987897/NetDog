@@ -9,7 +9,7 @@ import (
 	"netdog/internal/monitor"
 )
 
-func (a *App) kubeNodeCard(c *ui.Context, node monitor.KubeNode) {
+func (a *App) kubeNodeCard(c *ui.Context, id string, node monitor.KubeNode) {
 	t := c.Theme()
 	a.kubeCard(c).Children(func() {
 		status := "Ready"
@@ -29,10 +29,11 @@ func (a *App) kubeNodeCard(c *ui.Context, node monitor.KubeNode) {
 			a.kubeMetric(c, "Memory usage", node.Sample.Usage.Memory, node.Allocatable.Memory, kubeBytes, t.Success)
 			a.kubeCaption(c, a.T("Relative to allocatable resources · Sample %s", node.Sample.At.Local().Format("15:04:05")))
 		}
+		a.kubernetesTrendControl(c, id, kubeTrendTarget{kind: monitor.KubernetesNodes, name: node.Name}, node.Sample)
 	})
 }
 
-func (a *App) kubePodCard(c *ui.Context, pod monitor.KubePod, events monitor.KubernetesSection[monitor.KubeEvent]) {
+func (a *App) kubePodCard(c *ui.Context, id string, pod monitor.KubePod, events monitor.KubernetesSection[monitor.KubeEvent]) {
 	t := c.Theme()
 	card := a.kubeCard(c)
 	expanded := ui.Local(card, "details", func() bool { return false })
@@ -65,6 +66,7 @@ func (a *App) kubePodCard(c *ui.Context, pod monitor.KubePod, events monitor.Kub
 		} else {
 			a.kubeCaption(c, a.T("No complete Pod usage sample."))
 		}
+		a.kubernetesTrendControl(c, id, kubeTrendTarget{kind: monitor.KubernetesPods, namespace: pod.Namespace, name: pod.Name, uid: pod.UID}, pod.TotalUsage())
 		for _, condition := range pod.Conditions {
 			if condition.Type == "PodScheduled" && condition.Status == "False" && condition.Message != "" {
 				ui.Text(c, condition.Message).FontSize(11).TextColor(t.Warning).Selectable()

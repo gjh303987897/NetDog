@@ -427,3 +427,31 @@ func TestWriteSystemMonitorSnapshots(t *testing.T) {
 		})
 	}
 }
+
+func TestKubernetesTrendKeepsRecentSamplesAndGaps(t *testing.T) {
+	trend := kubeTrend{target: kubeTrendTarget{kind: monitor.KubernetesNodes, name: "node", context: "cluster"}}
+	start := time.Unix(100, 0)
+	sample := func(i int) *monitor.KubeSample {
+		return &monitor.KubeSample{At: start.Add(time.Duration(i) * time.Minute), Usage: monitor.KubeResource{CPU: 1, Memory: 1024}}
+	}
+	for i := range kubeTrendLimit + 3 {
+		trend.record(sample(i))
+		trend.record(sample(i))
+	}
+	if len(trend.points) != kubeTrendLimit || trend.points[0].at != sample(3).At.Unix() {
+		t.Fatalf("history did not retain precisely the newest unique samples: %d points", len(trend.points))
+	}
+	trend.collect(monitor.KubernetesPods, monitor.Inventory{})
+	if trend.points[len(trend.points)-1].gap {
+		t.Fatal("refreshing a different resource type interrupted the trend")
+	}
+	trend.collect(monitor.KubernetesNodes, monitor.Inventory{})
+	trend.record(sample(kubeTrendLimit + 3))
+	if !trend.points[len(trend.points)-2].gap || trend.points[len(trend.points)-1].gap {
+		t.Fatal("a missing sample did not separate the surrounding observations")
+	}
+	trend.collect(monitor.KubernetesNodes, monitor.Inventory{Context: "other", Kubernetes: &monitor.KubernetesInventory{}})
+	if len(trend.points) != 0 {
+		t.Fatal("changing clusters kept the old trend")
+	}
+}

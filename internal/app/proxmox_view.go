@@ -126,7 +126,7 @@ func (a *App) proxmoxConnectionCard(c *ui.Context, colors theme.Palette, connect
 	workspace := &a.proxmox
 	connectionCardSlot(c).Gap(4).Children(func() {
 		confirming := workspace.deleteID == connection.ID
-		content := connectionCardContent{name: connection.Name, protocol: "Proxmox VE", address: connection.Endpoint,
+		content := connectionCardContent{name: connection.Name, protocol: "Proxmox VE", address: connection.Endpoint, groupRef: proxmoxConnectionRef(connection.ID),
 			badge: func() { connectionIconBadge(c, iconContainer, connectionProxmoxTint) }}
 		a.connectionCard(c, colors, content,
 			!confirming, false, a.T("Connection options for %s", connection.Name), func(m *ui.Menu) {

@@ -1,4 +1,10 @@
 {
+  "SSH retry %d/%d in %d s": "SSH retry %d/%d in %d s",
+  "SSH connection restored": "SSH connection restored",
+  "Running query…": "Running query…",
+  "Show trends": "Show trends",
+  "Hide trends": "Hide trends",
+  "Waiting for more samples": "Waiting for more samples",
   "Character encoding": "Character encoding",
   "Could not save the terminal encoding.": "Could not save the terminal encoding.",
   "Terminal metrics": "Terminal metrics",

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"netdog/internal/domain"
 	"netdog/internal/i18n"
@@ -124,7 +125,7 @@ func (a *App) openConnectionGroupDialog(section Section, selected domain.Connect
 	a.connectionGroupEdit = dialog
 }
 
-func (a *App) saveConnectionGroup(dialog *connectionGroupDialog, catalog []savedConnection) {
+func (a *App) saveConnectionGroup(dialog *connectionGroupDialog, catalog []savedConnection, now time.Time) {
 	var members []domain.ConnectionGroupMember
 	for _, conn := range catalog {
 		if dialog.selected[conn.Ref] {
@@ -155,6 +156,12 @@ func (a *App) saveConnectionGroup(dialog *connectionGroupDialog, catalog []saved
 		}
 		dialog.name = target
 	}
+	changed := make(map[domain.ConnectionRef]bool)
+	for _, member := range members {
+		if domain.ConnectionGroupKey(a.connectionGroups.Name(member.Ref, member.Imported)) != domain.ConnectionGroupKey(target) {
+			changed[member.Ref] = true
+		}
+	}
 	updated, moves := a.connectionGroups.Assign(members, target)
 	dialog.err = i18n.Message{}
 	if len(moves) != 0 && !slices.Equal(moves, dialog.pending) {
@@ -164,6 +171,7 @@ func (a *App) saveConnectionGroup(dialog *connectionGroupDialog, catalog []saved
 	next := a.connectionGroups
 	next.ConnectionGroups = updated
 	if dialog.err = a.persistConnectionGroups(next); dialog.err.Empty() {
+		a.showGroupMove(target, changed, now)
 		a.connectionGroupEdit = nil
 	}
 }

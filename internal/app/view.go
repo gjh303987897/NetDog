@@ -1220,7 +1220,6 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 	}
 	surface := ui.Column(c).Fill().Background(colors.Panel)
 	surface.Children(func() {
-		a.sshReconnectStatus(c, session)
 		a.terminalMarkdownPanel(c, id, compact)
 		term := a.terminals[id]
 		if term == nil {
@@ -1235,6 +1234,7 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 					ui.Text(c, a.T("Connecting...")).TextColor(c.Theme().TextMuted)
 				}
 			})
+			a.sshReconnectStatus(c, session)
 			// Pending connections participate in pane navigation before the PTY exists.
 			a.terminalFocus(surface.Focusable().FocusRing(false), id, autoFocus)
 			return
@@ -1242,6 +1242,7 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 		terminalViewport(c, func() {
 			view := a.desktopCommandTerminal(c.Key("command-terminal"), id, term).Fill()
 			a.terminalFocus(view, id, autoFocus)
+			a.sshReconnectStatus(c, session)
 		})
 		a.terminalHighlightView(c, id, session.Status == domain.SessionConnected, false, func(command string) {
 			term.Send([]byte(command + "\r"))

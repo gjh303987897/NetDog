@@ -45,6 +45,7 @@ type State struct {
 	Cursor                                     int
 	Selected                                   map[string]bool
 	Hidden, Busy                               bool
+	Navigating                                 bool
 	PreviewDisabled                            bool
 	LogPreviewHead                             bool
 	Sort                                       domain.FileSort
@@ -69,6 +70,7 @@ type model struct {
 	help                bool
 	noticeKey           string
 	noticeArgs          []any
+	nextNavigation      *fileAction
 }
 
 type result struct {
@@ -394,7 +396,20 @@ func (s *Session) loop() {
 				s.key(m, "escape")
 			}
 		case r := <-s.results:
+			// A click and the filesystem result can become ready together.
+			// Resolve queued navigation against the directory still on screen.
+			if m.Navigating {
+				for range len(s.actions) {
+					s.handleFileAction(m, <-s.actions)
+				}
+			}
 			m.Busy = false
+			m.Navigating = false
+			if next := m.nextNavigation; next != nil {
+				m.nextNavigation = nil
+				s.handleFileAction(m, *next)
+				break
+			}
 			if r.err != nil {
 				s.notice(m, "File operation failed: %s", r.err)
 			} else {
@@ -493,6 +508,7 @@ func (s *Session) selected(m *model) []string {
 }
 func (s *Session) navigate(m *model, directory, selected string) {
 	fs, base := m.fs, m.Path
+	m.Navigating = true
 	s.job(m, func(ctx context.Context) (func(*model), error) {
 		dir, err := fs.Resolve(base, directory)
 		if err != nil {
@@ -614,6 +630,7 @@ func (s *Session) open(m *model) {
 		return
 	}
 	fs := m.fs
+	m.Navigating = entry.Mode.IsDir()
 	s.job(m, func(ctx context.Context) (func(*model), error) {
 		info, err := fs.Stat(entry.Path)
 		if err != nil {

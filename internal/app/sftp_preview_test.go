@@ -336,3 +336,104 @@ func TestFileManagerCancelSlowRemotePreviewReturnsToFileList(t *testing.T) {
 		t.Fatalf("a new preview did not complete after canceling: %+v", p)
 	}
 }
+
+type gatedDirectoryListing struct {
+	sftp.FileLister
+	started chan<- struct{}
+	release <-chan struct{}
+}
+
+func (f gatedDirectoryListing) Filelist(req *sftp.Request) (sftp.ListerAt, error) {
+	if req.Method == "List" && req.Filepath == "/slow" {
+		select {
+		case f.started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-f.release:
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+	}
+	return f.FileLister.Filelist(req)
+}
+
+func TestFileManagerSlowDirectoryUsesLatestSelection(t *testing.T) {
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	files := sftp.InMemHandler()
+	files.FileList = gatedDirectoryListing{files.FileList, started, release}
+	server := sshtest.StartWithSFTP(t, "navigation-test", files)
+	t.Cleanup(unblock)
+	client, err := sftptransport.Dial(t.Context(), server.Host, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/slow", "/skipped", "/destination"} {
+		if err := client.Mkdir(path); err != nil {
+			client.Close()
+			t.Fatal(err)
+		}
+	}
+	client.Close()
+	changes := make(chan struct{}, 1)
+	pane := filemanager.New(filemanager.Options{
+		Directory: "/", Graphical: true, PreviewDisabled: true,
+		Connect: func(ctx context.Context) (*filemanager.FS, error) {
+			client, err := sftptransport.Dial(ctx, server.Host, "", false)
+			if err != nil {
+				return nil, err
+			}
+			return filemanager.Remote(client), nil
+		},
+		OnChange: func() {
+			select {
+			case changes <- struct{}{}:
+			default:
+			}
+		},
+	})
+	t.Cleanup(func() { unblock(); _ = pane.Close() })
+	timeout, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for pane.Snapshot().Path != "/" {
+		select {
+		case <-changes:
+		case <-timeout.Done():
+			t.Fatal("root directory did not load")
+		}
+	}
+	pane.Act(filemanager.OpenEntry, "/slow")
+	select {
+	case <-started:
+	case <-timeout.Done():
+		t.Fatal("slow directory was not requested")
+	}
+	for !pane.Snapshot().Navigating {
+		select {
+		case <-changes:
+		case <-timeout.Done():
+			t.Fatal("the loading state was not published")
+		}
+	}
+	if state := pane.Snapshot(); state.Path != "/" || len(state.Entries) != 3 {
+		t.Fatalf("loading replaced the current listing: %+v", state)
+	}
+	pane.Act(filemanager.OpenEntry, "/skipped")
+	pane.Act(filemanager.OpenEntry, "/destination")
+	unblock()
+	for {
+		state := pane.Snapshot()
+		if state.Path == "/destination" && !state.Busy {
+			return
+		}
+		if state.Path != "/" {
+			t.Fatalf("a superseded directory replaced the listing: %s", state.Path)
+		}
+		select {
+		case <-changes:
+		case <-timeout.Done():
+			t.Fatal("latest directory was not opened")
+		}
+	}
+}

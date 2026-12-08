@@ -89,7 +89,7 @@ func (a *App) recentConnectionsView(c *ui.Context, colors theme.Palette, catalog
 	}
 	a.serviceGroup(c, "recent-connections", "Recent connections", query != "" && len(visible) != 0, nil, func(section *ui.Context) {
 		connectionCards(section, visible, func(c *ui.Context, conn savedConnection) {
-			a.overviewConnectionCard(c, colors, conn)
+			a.overviewConnectionCard(c, colors, conn, true)
 		})
 		if a.recent.loadError != nil {
 			ui.Text(section, a.T("Could not load recent connections.")).TextColor(c.Theme().Danger)

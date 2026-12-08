@@ -12,16 +12,18 @@ import (
 )
 
 type proxmoxDetail struct {
-	canPower      bool
-	permissionAt  time.Time
-	permissionErr i18n.Message
-	addresses     []string
-	addressesSeen bool
-	panel         string
-	period        string
-	history       []proxmox.HistoryPoint
-	snapshots     []proxmox.Snapshot
-	backup        *proxmoxBackupDetails
+	canPower       bool
+	permissionAt   time.Time
+	permissionErr  i18n.Message
+	addresses      []string
+	addressesSeen  bool
+	panel          string
+	period         string
+	history        []proxmox.HistoryPoint
+	historyPeriod  string
+	historyRefresh time.Time
+	snapshots      []proxmox.Snapshot
+	backup         *proxmoxBackupDetails
 }
 
 type proxmoxBackupDetails struct {
@@ -103,14 +105,7 @@ func (a *App) openProxmoxDetail(s *proxmoxSession, resource proxmox.Resource, pa
 	}
 	switch panel {
 	case "history":
-		s.detail.period, s.detail.history = period, nil
-		runProxmoxRequest(a, s, func(ctx context.Context) ([]proxmox.HistoryPoint, error) {
-			current, err := resolved(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return client.History(ctx, current, period)
-		}, func(points []proxmox.HistoryPoint) { s.detail.history = points })
+		a.loadProxmoxHistory(s, resource, period)
 	case "snapshots":
 		s.detail.snapshots = nil
 		runProxmoxRequest(a, s, func(ctx context.Context) ([]proxmox.Snapshot, error) {
@@ -150,4 +145,27 @@ func (a *App) openProxmoxDetail(s *proxmoxSession, resource proxmox.Resource, pa
 			return detail, nil
 		}, func(detail *proxmoxBackupDetails) { s.detail.backup = detail })
 	}
+}
+
+const proxmoxHistoryRefreshInterval = time.Minute
+
+func (a *App) loadProxmoxHistory(s *proxmoxSession, resource proxmox.Resource, period string) {
+	client := s.client
+	if client == nil {
+		return
+	}
+	s.detail.period = period
+	s.detail.historyRefresh = time.Now().Add(proxmoxHistoryRefreshInterval)
+	runProxmoxRequest(a, s, func(ctx context.Context) ([]proxmox.HistoryPoint, error) {
+		if resource.GuestKey() != "" {
+			current, err := client.ResolveGuest(ctx, resource)
+			if err != nil {
+				return nil, err
+			}
+			resource = current
+		}
+		return client.History(ctx, resource, period)
+	}, func(points []proxmox.HistoryPoint) {
+		s.detail.historyPeriod, s.detail.history = period, points
+	})
 }

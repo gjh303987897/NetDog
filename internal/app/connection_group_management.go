@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -46,22 +47,26 @@ func (a *App) connectionGroupManagementView(c *ui.Context) {
 		title = "Merge groups"
 	}
 	width, _ := c.Size()
-	ui.Modal(c.Key("manage-connection-group"), &open, func() {
+	modal := ui.Modal(c.Key("manage-connection-group"), &open, func() {
 		ui.Column(c).Width(max(160, min(width-48, 460))).Gap(10).Children(func() {
 			ui.Text(c, a.T(title)).Bold().FontSize(20)
 			sourceName := names[dialog.source]
-			switch {
-			case unavailable:
-				ui.Text(c, a.T("Connection groups are unavailable.")).TextColor(c.Theme().Danger)
-			case len(members) == 0:
-				ui.Text(c, a.T("This group is no longer available.")).TextColor(c.Theme().Danger)
-			case dialog.disband:
-				ui.Text(c, a.T("Move all %d connections in %s to Ungrouped?", len(members), sourceName))
-			case dialog.mergeTarget != "":
-				ui.Text(c, a.T("%s already exists. Move all %d connections from %s into it?", dialog.mergeTarget, len(members), sourceName))
-			default:
-				ui.TextInput(c.Key("group-name"), &dialog.name).Label(a.T("Group name")).FillWidth().Height(44)
-			}
+			step := ui.Column(c.Key("group-step")).FillWidth()
+			contentMotionFor(c, step, title, true, ui.Pose{Y: 6, Fade: .2}, confirmationDuration)
+			step.Children(func() {
+				switch {
+				case unavailable:
+					ui.Text(c, a.T("Connection groups are unavailable.")).TextColor(c.Theme().Danger)
+				case len(members) == 0:
+					ui.Text(c, a.T("This group is no longer available.")).TextColor(c.Theme().Danger)
+				case dialog.disband:
+					ui.Text(c, a.T("Move all %d connections in %s to Ungrouped?", len(members), sourceName))
+				case dialog.mergeTarget != "":
+					ui.Text(c, a.T("%s already exists. Move all %d connections from %s into it?", dialog.mergeTarget, len(members), sourceName))
+				default:
+					ui.TextInput(c.Key("group-name"), &dialog.name).Label(a.T("Group name")).FillWidth().Height(44)
+				}
+			})
 			if !dialog.err.Empty() {
 				ui.Text(c, dialog.err.Text(a.Locale())).FontSize(12).TextColor(c.Theme().Danger)
 			}
@@ -85,18 +90,19 @@ func (a *App) connectionGroupManagementView(c *ui.Context) {
 					action = "Confirm merge"
 				}
 				if ui.PrimaryButton(c, a.T(action)).Height(44).Disabled(!dialog.disband && strings.TrimSpace(dialog.name) == "").Clicked() && open {
-					a.applyConnectionGroupManagement(dialog, names, members)
+					a.applyConnectionGroupManagement(dialog, names, members, c.Now())
 					c.Invalidate()
 				}
 			})
 		})
 	}).Label(a.T(title))
+	confirmationIntro(c, modal)
 	if !open {
 		a.connectionGroupAdmin = nil
 	}
 }
 
-func (a *App) applyConnectionGroupManagement(dialog *connectionGroupManagement, names map[string]string, members []domain.ConnectionGroupMember) {
+func (a *App) applyConnectionGroupManagement(dialog *connectionGroupManagement, names map[string]string, members []domain.ConnectionGroupMember, now time.Time) {
 	target := strings.TrimSpace(dialog.name)
 	if dialog.disband {
 		target = ""
@@ -118,6 +124,13 @@ func (a *App) applyConnectionGroupManagement(dialog *connectionGroupManagement, 
 	}
 	next := a.connectionGroups.ReassignGroup(members, dialog.source, target, merging)
 	if dialog.err = a.persistConnectionGroups(next); dialog.err.Empty() {
+		if merging || dialog.disband {
+			changed := make(map[domain.ConnectionRef]bool, len(members))
+			for _, member := range members {
+				changed[member.Ref] = true
+			}
+			a.showGroupMove(target, changed, now)
+		}
 		a.connectionGroupAdmin = nil
 	}
 }

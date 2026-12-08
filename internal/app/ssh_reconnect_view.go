@@ -2,6 +2,7 @@ package app
 
 import (
 	"netdog/internal/domain"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -61,41 +62,80 @@ func (a *App) sshReconnectStatus(c *ui.Context, tab domain.Session) {
 	if s == nil {
 		return
 	}
-	if tab.Status == domain.SessionConnected {
-		return
+	const hold = 650 * time.Millisecond
+	const fade = 140 * time.Millisecond
+	elapsed := c.Now().Sub(s.restoredAt)
+	visibleFor := hold
+	if motionEnabled(c) {
+		visibleFor += fade
 	}
+	restored := tab.Status == domain.SessionConnected && !s.restoredAt.IsZero() && elapsed < visibleFor
 	cancel := tab.Status == domain.SessionReconnecting && (s.dial != nil || s.waitingForKey)
+	dialing := tab.Status == domain.SessionConnecting && s.pty != nil && s.dial != nil
 	retry := tab.Status == domain.SessionClosed && s.dial == nil &&
 		(!s.message.Empty() || tab.Error != "" || s.tmux != "")
-	if !cancel && !retry {
+	if !restored && !cancel && !retry && !dialing {
 		return
 	}
-	ui.Column(c.Key("ssh-reconnect-status")).FillWidth().Padding(4, 10).Gap(4).Children(func() {
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-			status := a.sessionStatusLabel(tab)
-			if !s.message.Empty() {
-				status = s.message.Text(a.Locale())
+	anchor := ui.Row(c.Key("ssh-reconnect-anchor").Key(tab.ID)).Absolute().Left(8).Right(8).Bottom(8).ZIndex(2).Justify(ui.End).PassThrough()
+	anchor.Children(func() {
+		panel := ui.Column(c.Key("ssh-reconnect-status")).MaxWidth(460).MaxWidthPercent(100).MinWidth(0).
+			Padding(6, 10).Gap(4).Radius(8).Background(c.Theme().Background).Border(1, c.Theme().Border)
+		if restored {
+			panel.PassThrough().IgnoreInput(true)
+			if elapsed < hold {
+				c.After(hold - elapsed)
+			} else {
+				panel.Opacity(1 - ui.EaseOut(float32(elapsed-hold)/float32(fade)))
+				c.AnimationFrame()
 			}
-			ui.Text(c, status).Grow(1).Basis(150).MinWidth(0).FontSize(12)
-			height := float32(28)
-			if a.mobile != nil {
-				height = 44
-			}
-			if cancel {
-				if ui.Button(c, a.T("Cancel reconnection")).Height(height).Shrink(0).Clicked() {
-					a.stopSSHReconnect(tab.ID, s)
+			panel.Children(func() {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconCheck).Size(14, 14).TextColor(c.Theme().Success).AccessHidden(true)
+					ui.Text(c, a.T("SSH connection restored")).FontSize(12)
+				})
+			})
+			return
+		}
+		if !cancel && !retry {
+			panel.PassThrough()
+		}
+		introPose(c, panel, ui.Pose{Y: 4, Fade: .25}, fade)
+		panel.Children(func() {
+			ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+				status := a.sessionStatusLabel(tab)
+				if !s.message.Empty() {
+					status = s.message.Text(a.Locale())
 				}
-			}
-			if s.waitingForKey {
-				if ui.PrimaryButton(c, a.T("Unlock and reconnect")).Height(height).Shrink(0).Clicked() {
+				if s.dial != nil && !s.retryAt.IsZero() {
+					remaining := s.retryAt.Sub(c.Now())
+					if remaining > 0 {
+						seconds := 1 + int((remaining-1)/time.Second)
+						status = a.T("SSH retry %d/%d in %d s", s.retryAttempt, s.retryLimit, seconds)
+						c.After(remaining - time.Duration(seconds-1)*time.Second)
+					}
+				}
+				ui.Text(c, status).Grow(1).Basis(150).MinWidth(0).FontSize(12)
+				height := float32(28)
+				if a.mobile != nil {
+					height = 44
+				}
+				if cancel {
+					if ui.Button(c, a.T("Cancel reconnection")).Height(height).Shrink(0).KeepFocus().Clicked() {
+						a.stopSSHReconnect(tab.ID, s)
+					}
+				}
+				if s.waitingForKey {
+					if ui.PrimaryButton(c, a.T("Unlock and reconnect")).Height(height).Shrink(0).KeepFocus().Clicked() {
+						a.dialSSHSession(tab.ID, s, false)
+					}
+				} else if retry && ui.Button(c, a.T("Retry SSH")).Height(height).Shrink(0).KeepFocus().Clicked() {
 					a.dialSSHSession(tab.ID, s, false)
 				}
-			} else if retry && ui.Button(c, a.T("Retry SSH")).Height(height).Shrink(0).Clicked() {
-				a.dialSSHSession(tab.ID, s, false)
+			})
+			if tab.Error != "" {
+				ui.Text(c, a.T(tab.Error)).FontSize(12).TextColor(c.Theme().Danger).Selectable()
 			}
 		})
-		if tab.Error != "" {
-			ui.Text(c, a.T(tab.Error)).FontSize(12).TextColor(c.Theme().Danger).Selectable()
-		}
 	})
 }

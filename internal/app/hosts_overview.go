@@ -47,7 +47,7 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 		}
 	}
 	drawGroupedConnections(a, c.Key("custom-groups"), grouped, query != "", a.connectionGroupName, connectionCards[savedConnection], func(c *ui.Context, conn savedConnection) {
-		a.overviewConnectionCard(c, colors, conn)
+		a.overviewConnectionCard(c, colors, conn, false)
 	})
 	for _, service := range []struct {
 		section                      Section
@@ -77,27 +77,30 @@ func (a *App) savedConnectionGroups(c *ui.Context, colors theme.Palette) {
 				a.serviceEmptyState(c, label)
 			}
 			connectionCards(c, connections, func(c *ui.Context, conn savedConnection) {
-				a.overviewConnectionCard(c, colors, conn)
+				a.overviewConnectionCard(c, colors, conn, false)
 			})
 		})
 	}
 }
 
-func (a *App) overviewConnectionCard(c *ui.Context, colors theme.Palette, conn savedConnection) {
+func (a *App) overviewConnectionCard(c *ui.Context, colors theme.Palette, conn savedConnection, recent bool) {
 	c = c.Key(conn.Ref.Key())
 	switch {
 	case conn.host != nil:
-		a.hostConnectionCard(c, colors, *conn.host, false)
+		a.hostConnectionCard(c, colors, *conn.host, false, recent)
 	case conn.proxmox != nil:
 		connectionCardSlot(c).Children(func() {
 			content := connectionCardContent{
 				name: conn.name, address: conn.detail, protocol: conn.protocol,
 				badge: func() { connectionIconBadge(c, iconContainer, connectionProxmoxTint) },
 			}
+			if !recent {
+				content.groupRef = conn.Ref
+			}
 			a.connectionCard(c, colors, content, true, false, "", nil, func() { a.connectProxmox(*conn.proxmox) })
 		})
 	case conn.database != nil:
-		a.databaseConnectionCard(c, colors, *conn.database, false)
+		a.databaseConnectionCard(c, colors, *conn.database, false, recent)
 	}
 }
 

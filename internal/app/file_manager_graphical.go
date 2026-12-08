@@ -1,7 +1,9 @@
 package app
 
 import (
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -14,16 +16,48 @@ type fileManagerGraphicalState struct {
 	prompt     string
 	input      string
 	terminalIn string
+	directory  string
+	first      string
+	positions  map[string]string
 }
 
 func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane, mobile bool) {
 	state := pane.session.Snapshot()
 	view := &pane.graphical
+	direction := float32(8)
+	pathChanged := state.Path != view.directory
+	if pathChanged {
+		if view.directory != "" {
+			if len(view.positions) >= 32 {
+				clear(view.positions)
+			}
+			if view.positions == nil {
+				view.positions = make(map[string]string)
+			}
+			view.positions[view.directory] = view.first
+			oldPath, newPath := view.directory, state.Path
+			if terminal, ok := a.session(id); ok && terminal.Local {
+				oldPath, newPath = filepath.ToSlash(oldPath), filepath.ToSlash(newPath)
+			}
+			if newPath != "" && strings.HasPrefix(oldPath, strings.TrimRight(newPath, "/")+"/") {
+				direction = -8
+			}
+		}
+		view.list = ui.ListState{Handle: view.list.Handle}
+		view.directory, view.first = state.Path, ""
+		for i, entry := range state.Entries {
+			if entry.Path == view.positions[state.Path] {
+				view.list.ScrollTo(i, ui.Start)
+				break
+			}
+		}
+	}
 	canAct := !state.Busy && state.Path != "" && state.Prompt == ""
+	canNavigate := canAct || state.Navigating
 	surface := ui.Column(c.Key("graphical-files")).Grow(1).FillWidth().MinHeight(0).MinWidth(0).Gap(5).Padding(6, 10)
 	surface.Children(func() {
 		ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "↑").Label(a.T("Parent directory")).Height(40).Disabled(!canAct).Clicked() {
+			if ui.Button(c, "↑").Label(a.T("Parent directory")).Height(40).Disabled(!canNavigate).Clicked() {
 				pane.session.Act(filemanager.ParentDirectory, "")
 			}
 			if ui.Button(c, state.Path).Label(a.T("Go to directory")).Tooltip(state.Path).
@@ -33,11 +67,11 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 			if ui.Button(c, "↻").Label(a.T("Refresh")).Height(40).Disabled(!canAct).Clicked() {
 				pane.session.Act(filemanager.ReloadDirectory, "")
 			}
+			if state.Busy {
+				ui.Spinner(c.Key("working")).Size(16, 16).Label(a.T("Working…"))
+			}
 		})
 		a.fileManagerPrompt(c, pane, state)
-		if state.Busy {
-			ui.Spinner(c).Label(a.T("Working…"))
-		}
 		if state.Filter != "" {
 			ui.Text(c, a.T("Filter")+": "+state.Filter).SingleLine().FontSize(12)
 		}
@@ -46,70 +80,89 @@ func (a *App) graphicalFilesView(c *ui.Context, id string, pane *fileManagerPane
 		if len(state.Entries) > 0 {
 			selected = state.Cursor
 		}
+		if !pathChanged {
+			if first, last := view.list.Visible(); first <= last && first < len(state.Entries) {
+				view.first = state.Entries[first].Path
+			}
+		}
 		view.list.Selected = &selected
 		view.list.Key = func(i int) any { return state.Entries[i].Path }
 		view.list.Label = func(i int) string { return state.Entries[i].Name }
 		tapped := -1
-		list := ui.List(c.Key("file-list"), &view.list, len(state.Entries), func(i int) {
-			entry := state.Entries[i]
-			ui.Row(c).FillWidth().MinWidth(0).Gap(8).MinHeight(44).AlignItems(ui.Center).PaddingX(6).Children(func() {
-				checked := state.Selected[entry.Path]
-				if ui.Checkbox(c, &checked, "").Label(a.T("Select %s", entry.Name)).Disabled(!canAct).Changed() {
-					pane.session.Act(filemanager.ToggleEntry, entry.Path)
+		clip := ui.Box(c.Key("directory-clip")).Grow(1).FillWidth().MinHeight(0).Clip()
+		clip.Children(func() {
+			body := ui.Column(c.Key("directory-view")).Fill().MinHeight(0)
+			// Capture the direction on the frame that commits the new path.
+			offset := ui.Local(body, "directory-direction", func() float32 { return direction })
+			if pathChanged {
+				*offset = direction
+			}
+			contentMotionFor(c, body, state.Path, state.Path != "", ui.Pose{X: *offset, Fade: .22}, 160*time.Millisecond)
+			body.Children(func() {
+				list := ui.List(c.Key("file-list"), &view.list, len(state.Entries), func(i int) {
+					entry := state.Entries[i]
+					ui.Row(c).FillWidth().MinWidth(0).Gap(8).MinHeight(44).AlignItems(ui.Center).PaddingX(6).Children(func() {
+						checked := state.Selected[entry.Path]
+						if ui.Checkbox(c, &checked, "").Label(a.T("Select %s", entry.Name)).Disabled(!canAct).Changed() {
+							pane.session.Act(filemanager.ToggleEntry, entry.Path)
+						}
+						name := entry.Name
+						if entry.Mode.IsDir() {
+							name += "/"
+						}
+						row := ui.Text(c, name).SingleLine().Grow(1).MinWidth(0)
+						if mobile && row.RowClicked() {
+							tapped = i
+						}
+						if !mobile && state.Path != "" && !entry.Mode.IsDir() {
+							ui.Text(c, formatBytes(entry.Size)).SingleLine().FontSize(11).TextColor(c.Theme().TextMuted)
+						}
+					})
+				}).Grow(1).FillWidth().MinHeight(0).Label(a.T("File list")).Disabled(!canNavigate).Children(func() {
+					if canAct && len(state.Entries) == 0 {
+						ui.Text(c, a.T("This directory is empty")).TextColor(c.Theme().TextMuted).Padding(6)
+					}
+				})
+				if !mobile {
+					focus := list
+					if !canNavigate {
+						// Keep workspace shortcuts available while the list is disabled.
+						focus = surface.Focusable().FocusRing(false)
+						if list.FocusWithin() {
+							focus.Focus()
+						}
+					} else if surface.Focused() {
+						list.Focus()
+					}
+					a.toolPaneFocus(focus, a.toolPaneID(id, toolFiles))
 				}
-				name := entry.Name
-				if entry.Mode.IsDir() {
-					name += "/"
+				if canNavigate && tapped >= 0 {
+					entry := state.Entries[tapped]
+					if entry.Mode.IsDir() {
+						pane.session.Act(filemanager.OpenEntry, entry.Path)
+					} else if canAct {
+						pane.session.Act(filemanager.SelectEntry, entry.Path)
+						if !a.Settings.FilePreviewDisabled {
+							pane.setPreviewOpen(true)
+						}
+					}
+					return
 				}
-				row := ui.Text(c, name).SingleLine().Grow(1).MinWidth(0)
-				if mobile && row.RowClicked() {
-					tapped = i
-				}
-				if !mobile && state.Path != "" && !entry.Mode.IsDir() {
-					ui.Text(c, formatBytes(entry.Size)).SingleLine().FontSize(11).TextColor(c.Theme().TextMuted)
+				if canNavigate && selected >= 0 && selected < len(state.Entries) {
+					entry := state.Entries[selected]
+					switch {
+					case list.Submitted() && entry.Mode.IsDir():
+						pane.session.Act(filemanager.OpenEntry, entry.Path)
+					case list.Submitted() && canAct:
+						pane.session.Act(filemanager.ActivateEntry, entry.Path)
+					case canAct && list.Shortcut(0, ui.KeySpace):
+						pane.session.Act(filemanager.ToggleEntry, entry.Path)
+					case canAct && list.Changed():
+						pane.session.Act(filemanager.SelectEntry, entry.Path)
+					}
 				}
 			})
-		}).Grow(1).FillWidth().MinHeight(0).Label(a.T("File list")).Disabled(!canAct).Children(func() {
-			if canAct && len(state.Entries) == 0 {
-				ui.Text(c, a.T("This directory is empty")).TextColor(c.Theme().TextMuted).Padding(6)
-			}
 		})
-		if !mobile {
-			focus := list
-			if !canAct {
-				// Keep workspace shortcuts available while the list is disabled.
-				focus = surface.Focusable().FocusRing(false)
-				if list.FocusWithin() {
-					focus.Focus()
-				}
-			} else if surface.Focused() {
-				list.Focus()
-			}
-			a.toolPaneFocus(focus, a.toolPaneID(id, toolFiles))
-		}
-		if canAct && tapped >= 0 {
-			entry := state.Entries[tapped]
-			if entry.Mode.IsDir() {
-				pane.session.Act(filemanager.OpenEntry, entry.Path)
-			} else {
-				pane.session.Act(filemanager.SelectEntry, entry.Path)
-				if !a.Settings.FilePreviewDisabled {
-					pane.setPreviewOpen(true)
-				}
-			}
-			return
-		}
-		if canAct && selected >= 0 && selected < len(state.Entries) {
-			path := state.Entries[selected].Path
-			switch {
-			case list.Submitted():
-				pane.session.Act(filemanager.ActivateEntry, path)
-			case list.Shortcut(0, ui.KeySpace):
-				pane.session.Act(filemanager.ToggleEntry, path)
-			case list.Changed():
-				pane.session.Act(filemanager.SelectEntry, path)
-			}
-		}
 	})
 }
 

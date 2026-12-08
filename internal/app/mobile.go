@@ -373,7 +373,6 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 		if a.sshConnectionView(c, session, colors, false) {
 			return
 		}
-		a.sshReconnectStatus(c, session)
 		a.persistentSSHBadge(c, session.ID)
 		if a.monitorOpen {
 			a.monitorPanel(c, a.Active, colors)
@@ -382,7 +381,7 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 		if a.mobileFilesView(c, session.ID) {
 			return
 		}
-		ui.Row(c).Padding(2, 12, 6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).MinHeight(48).Padding(2, 12, 6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.sessionStatusLabel(session)).FontSize(12).Grow(1)
 			if session.Status == domain.SessionConnected {
 				if ui.Button(c, "SFTP").Height(40).Clicked() {
@@ -399,6 +398,8 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 		}
 		if term := a.mobile.terminals[session.ID]; term != nil {
 			a.mobileTerminalView(c.Key(session.ID), session.ID, term, session.Status == domain.SessionConnected)
+		} else {
+			a.sshReconnectStatus(c, session)
 		}
 	})
 }
@@ -490,6 +491,9 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 			term.history, term.offset = frame.History, frame.Offset
 		}, a.terminalInlineLookup(id))
 		a.terminalConnectionOverlay(c, id)
+		if tab, ok := a.session(id); ok {
+			a.sshReconnectStatus(c, tab)
+		}
 	})
 	if !console {
 		a.terminalMarkdownPanel(c, id, true)

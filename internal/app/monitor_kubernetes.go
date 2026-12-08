@@ -96,7 +96,7 @@ func (a *App) kubernetesView(c *ui.Context, id string, state monitorState) {
 					fields = append(fields, condition.Type, condition.Reason)
 				}
 				abnormal := node.Pressured() || (!state.KubePressure && !node.Ready())
-				visit(abnormal, func() { a.kubeNodeCard(c.Key([1]string{node.Name}), node) }, fields...)
+				visit(abnormal, func() { a.kubeNodeCard(c.Key([1]string{node.Name}), id, node) }, fields...)
 			}
 		case monitor.KubernetesPods:
 			available = data.Pods.Error == ""
@@ -104,7 +104,7 @@ func (a *App) kubernetesView(c *ui.Context, id string, state monitorState) {
 			a.kubeIssue(c, "CPU and memory samples unavailable", data.MetricsError)
 			pods := kubeSort(c, a, data.Pods.Items, monitor.KubePod.TotalUsage, monitor.KubePod.Restarts)
 			for _, pod := range pods {
-				visit(pod.Unhealthy(), func() { a.kubePodCard(c.Key([2]string{pod.Namespace, pod.Name}), pod, data.Events) },
+				visit(pod.Unhealthy(), func() { a.kubePodCard(c.Key([2]string{pod.Namespace, pod.Name}), id, pod, data.Events) },
 					pod.Namespace, pod.Name, pod.Node, pod.Status())
 			}
 		case monitor.KubernetesEvents:

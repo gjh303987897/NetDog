@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -116,12 +117,12 @@ func (a *App) databaseConnectionsView(c *ui.Context, colors theme.Palette, mobil
 			drawGroupedConnections(a, c, connections, query != "", func(conn domain.DatabaseConnection) string {
 				return a.connectionGroups.Name(databaseConnectionRef(conn.ID), "")
 			}, connectionCards[domain.DatabaseConnection], func(c *ui.Context, config domain.DatabaseConnection) {
-				a.databaseConnectionCard(c.Key(config.ID), colors, config, true)
+				a.databaseConnectionCard(c.Key(config.ID), colors, config, true, false)
 			})
 		})
 }
 
-func (a *App) databaseConnectionCard(c *ui.Context, colors theme.Palette, config domain.DatabaseConnection, manage bool) {
+func (a *App) databaseConnectionCard(c *ui.Context, colors theme.Palette, config domain.DatabaseConnection, manage, recent bool) {
 	workspace := &a.database
 	conn := savedDatabaseConnection(&config)
 	icon, tint := databaseBrandIcon(config.Engine)
@@ -146,6 +147,9 @@ func (a *App) databaseConnectionCard(c *ui.Context, colors theme.Palette, config
 	connectionCardSlot(c).Children(func() {
 		content := connectionCardContent{name: conn.name, protocol: conn.protocol, address: conn.detail, showProtocol: true,
 			badge: func() { connectionIconBadge(c, icon, tint) }}
+		if !recent {
+			content.groupRef = conn.Ref
+		}
 		if !supported {
 			content.status = a.T("This database engine is no longer supported.")
 		}
@@ -314,8 +318,14 @@ func (a *App) databaseSessionView(c *ui.Context, session *databaseSession, wide 
 			ui.Text(c, a.T(label)).Grow(1).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
 		}
 	})
-	if session.operation != nil {
+	if session.operation != nil && !session.console {
 		ui.Text(c, a.T("Waiting for database…")).Padding(4, 12).FontSize(12).TextColor(c.Theme().TextMuted)
+	} else if !session.notice.Empty() {
+		color := c.Theme().TextMuted
+		if session.failed {
+			color = c.Theme().Danger
+		}
+		ui.Text(c, session.notice.Text(a.Locale())).Padding(4, 12).FontSize(12).TextColor(color).Selectable()
 	}
 	if session.rowEdit != nil {
 		a.databaseRowEditor(c, session)
@@ -494,6 +504,9 @@ func (a *App) databaseConsole(c *ui.Context, session *databaseSession) {
 		if ui.PrimaryButton(c, a.T("Run query")).Height(40).Disabled(session.operation != nil).Clicked() {
 			a.databaseQuery(session)
 		}
+		if session.operation != nil {
+			ui.Spinner(c.Key("query-busy")).Size(16, 16).Label(a.T("Running query…"))
+		}
 		ui.Text(c, a.T("One read-only SELECT per run.")).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine()
 	})
 	editor.View(c.Key("database-sql"), &session.sql).Label(a.T("SQL query")).Height(112).MinHeight(60).FillWidth()
@@ -503,17 +516,38 @@ func (a *App) databaseConsole(c *ui.Context, session *databaseSession) {
 
 func (a *App) databaseResult(c *ui.Context, session *databaseSession) {
 	result := session.result
-	if len(result.Columns) == 0 {
-		return
-	}
+	mode := "table"
+	direction := float32(-6)
 	if session.details && session.row >= 0 && session.row < len(result.Rows) {
-		a.databaseRowDetails(c, session)
-		return
+		mode, direction = "details", 6
+	} else if session.chart {
+		mode, direction = "chart", 6
 	}
-	if session.chart {
-		a.databaseChartView(c, session)
-		return
-	}
+	ui.Box(c.Key("database-result-clip")).Grow(1).FillWidth().MinHeight(0).Clip().Children(func() {
+		body := ui.Column(c.Key("database-result-body")).Fill().MinHeight(0).MinWidth(0)
+		contentMotionFor(c, body, session.resultVersion, true, ui.Pose{Fade: .30}, 140*time.Millisecond)
+		body.Children(func() {
+			if len(result.Columns) == 0 {
+				return
+			}
+			page := ui.Column(c.Key("result-mode")).Fill().MinHeight(0).MinWidth(0)
+			contentMotionFor(c, page, mode, true, ui.Pose{X: direction, Fade: .22}, 160*time.Millisecond)
+			page.Children(func() {
+				switch mode {
+				case "details":
+					a.databaseRowDetails(c, session)
+				case "chart":
+					a.databaseChartView(c, session)
+				default:
+					a.databaseResultTable(c, session)
+				}
+			})
+		})
+	})
+}
+
+func (a *App) databaseResultTable(c *ui.Context, session *databaseSession) {
+	result := session.result
 	if len(result.Rows) > 0 {
 		a.databaseResultActions(c, session)
 	}
@@ -538,6 +572,10 @@ func (a *App) databaseResult(c *ui.Context, session *databaseSession) {
 			text.TextColor(c.Theme().TextMuted)
 		}
 	}).Label(a.T("Query results")).Grow(1).FillWidth().MinHeight(0)
+	if session.refocusGrid {
+		session.refocusGrid = false
+		grid.Focus()
+	}
 	if grid.Submitted() && session.row >= 0 && session.row < len(result.Rows) {
 		session.details = true
 	}
@@ -572,6 +610,7 @@ func (a *App) databaseResultActions(c *ui.Context, session *databaseSession) {
 func (a *App) databaseRowDetails(c *ui.Context, session *databaseSession) {
 	if ui.Button(c, a.T("Back to results")).Height(40).Margin(4, 12).Clicked() {
 		session.details = false
+		session.refocusGrid = true
 	}
 	result := session.result
 	ui.Scroll(c).Grow(1).FillWidth().MinHeight(0).Children(func() {

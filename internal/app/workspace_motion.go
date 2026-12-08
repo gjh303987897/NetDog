@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"netdog/internal/domain"
 )
 
 const (
@@ -55,21 +57,31 @@ func motionFlag(on bool) float32 {
 }
 
 func contentMotion[K comparable](c *ui.Context, element ui.Element, key K, animate bool, pose ui.Pose) {
+	contentMotionFor(c, element, key, animate, pose, fileBodyDuration)
+}
+
+func contentMotionFor[K comparable](c *ui.Context, element ui.Element, key K, animate bool, pose ui.Pose, duration time.Duration) {
 	type state struct {
 		key     K
 		started time.Time
+		pose    ui.Pose
 	}
 	motion := ui.Local(element, "content-motion", func() state { return state{key: key} })
-	if motion.key != key {
-		motion.key, motion.started = key, c.Now()
-	}
 	elapsed := c.Now().Sub(motion.started)
-	if !animate || !motionEnabled(c) || elapsed >= fileBodyDuration {
+	if motion.key != key {
+		if !motion.started.IsZero() && elapsed < duration {
+			remaining := 1 - ui.EaseOut(float32(elapsed)/float32(duration))
+			pose = ui.Pose{X: motion.pose.X * remaining, Y: motion.pose.Y * remaining, Fade: motion.pose.Fade * remaining}
+		}
+		motion.key, motion.started = key, c.Now()
+		motion.pose, elapsed = pose, 0
+	}
+	if !animate || !motionEnabled(c) || elapsed >= duration {
 		motion.started = time.Time{}
 	}
 	if !motion.started.IsZero() {
-		remaining := 1 - ui.EaseOut(float32(elapsed)/float32(fileBodyDuration))
-		element.Translate(pose.X*remaining, pose.Y*remaining).Opacity(1 - pose.Fade*remaining)
+		remaining := 1 - ui.EaseOut(float32(elapsed)/float32(duration))
+		element.Translate(motion.pose.X*remaining, motion.pose.Y*remaining).Opacity(1 - motion.pose.Fade*remaining)
 		c.AnimationFrame()
 	}
 }
@@ -198,4 +210,48 @@ func (a *App) highlightEditedConnection(c *ui.Context, card ui.Element, id strin
 			t.Accent.Alpha(opacity*0.75), 8, 2)
 	})
 	c.AnimationFrame()
+}
+
+const groupMoveRevealDuration = 1200 * time.Millisecond
+
+type groupMoveFeedback struct {
+	group    string
+	members  map[domain.ConnectionRef]bool
+	started  time.Time
+	scrolled bool
+}
+
+func (a *App) showGroupMove(target string, members map[domain.ConnectionRef]bool, now time.Time) {
+	if len(members) > 0 {
+		a.groupMove = groupMoveFeedback{group: domain.ConnectionGroupKey(target), members: members, started: now}
+	}
+}
+
+func (a *App) highlightGroupMove(c *ui.Context, card ui.Element, ref domain.ConnectionRef) {
+	move := &a.groupMove
+	if !move.members[ref] || c.Now().Sub(move.started) >= editorHighlightDuration {
+		return
+	}
+	seen := ui.Local(card, "group-move", func() time.Time { return time.Time{} })
+	if *seen != move.started {
+		*seen = move.started
+		if !move.scrolled {
+			move.scrolled = true
+			card.ScrollIntoView()
+		}
+	}
+	if !motionEnabled(c) {
+		return
+	}
+	ink := c.Theme().Accent.Alpha(0.8 * (1 - ui.EaseOut(float32(c.Now().Sub(move.started))/float32(editorHighlightDuration))))
+	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		p.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: max(0, r.W-2), H: max(0, r.H-2)}, ink, 8, 2)
+	})
+	c.AnimationFrame()
+}
+
+const confirmationDuration = 140 * time.Millisecond
+
+func confirmationIntro(c *ui.Context, panel ui.Element) {
+	introPose(c, panel, ui.Pose{Y: 6, Fade: .22}, confirmationDuration)
 }

@@ -191,7 +191,7 @@ func (a *App) viewHostFingerprint(c *ui.Context, card fingerprintCard) {
 	width, height := c.Size()
 	top, right, bottom, left := c.SafeArea()
 	title := a.T("View fingerprint")
-	ui.Modal(c.Key("view-host-fingerprint"), &open, func() {
+	modal := ui.Modal(c.Key("view-host-fingerprint"), &open, func() {
 		ui.Column(c).Width(460).MaxWidth(max(0, width-left-right-42)).Gap(12).Children(func() {
 			ui.Text(c, title).FontSize(16).Bold()
 			ui.Scroll(c).FillWidth().MinHeight(0).Shrink(1).MaxHeight(max(56, min(300, height-top-bottom-186))).Children(func() {
@@ -219,6 +219,7 @@ func (a *App) viewHostFingerprint(c *ui.Context, card fingerprintCard) {
 			})
 		})
 	}).Label(title)
+	confirmationIntro(c, modal)
 	if !open {
 		a.hostFingerprints.view = nil
 		c.Invalidate()
@@ -238,7 +239,7 @@ func (a *App) confirmForgetHostFingerprint(c *ui.Context, card fingerprintCard) 
 	width, height := c.Size()
 	top, right, bottom, left := c.SafeArea()
 	title := a.T("Remove trust for this SSH key?")
-	ui.Modal(c.Key("forget-host-fingerprint"), &open, func() {
+	modal := ui.Modal(c.Key("forget-host-fingerprint"), &open, func() {
 		ui.Column(c).Width(460).MaxWidth(max(0, width-left-right-42)).Gap(10).Children(func() {
 			ui.Text(c, title).FontSize(16).Bold()
 			ui.Scroll(c).FillWidth().MinHeight(0).Shrink(1).MaxHeight(max(56, min(300, height-top-bottom-186))).Children(func() {
@@ -274,6 +275,7 @@ func (a *App) confirmForgetHostFingerprint(c *ui.Context, card fingerprintCard) 
 			})
 		})
 	}).Label(title)
+	confirmationIntro(c, modal)
 	if !open {
 		a.hostFingerprints.remove = nil
 		c.Invalidate()
