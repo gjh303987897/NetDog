@@ -163,10 +163,11 @@ func (a *App) loadTerminalBackgrounds(s *store.Store) {
 }
 
 func (a *App) chooseTerminalBackground(dark bool) {
-	parent, title, images := a.Window, a.T("Choose background image"), a.T("PNG and JPEG images")
+	parent, title, images := a.Window, a.T("Choose background image"), a.T("Background images")
 	a.chooseTerminalBackgroundWith(dark, func() ([]string, error) {
 		return mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Filters: []mygo.FileFilter{
-			{Name: images, Extensions: []string{"png", "jpg", "jpeg"}, MIMETypes: []string{"image/png", "image/jpeg"}},
+			{Name: images, Extensions: []string{"png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"},
+				MIMETypes: []string{"image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff"}},
 		}})
 	})
 }
@@ -201,7 +202,7 @@ func (a *App) chooseTerminalBackgroundWith(dark bool, pick func() ([]string, err
 			slot.busy = false
 			switch {
 			case errors.Is(err, store.ErrTerminalBackgroundImage):
-				a.setNotice(notificationError, i18n.M("Choose a PNG or JPEG image up to 20 MB and 20 megapixels."))
+				a.setNotice(notificationError, i18n.M("Choose a PNG, JPEG, WebP, GIF, BMP or TIFF image up to 32 MB and 40 megapixels."))
 			case err != nil:
 				a.setNotice(notificationError, i18n.M("Could not import the terminal background image."))
 			case next != nil:

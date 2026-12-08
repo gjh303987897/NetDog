@@ -4,23 +4,35 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
 	"io"
 	"os"
 	"path/filepath"
 
+	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
+	_ "golang.org/x/image/tiff"
+	_ "golang.org/x/image/webp"
 )
 
 const (
-	terminalBackgroundInputLimit  = 20 << 20
-	terminalBackgroundPixelLimit  = 20_000_000
+	terminalBackgroundInputLimit  = 32 << 20
+	terminalBackgroundPixelLimit  = 40_000_000
 	terminalBackgroundMaxSide     = 1600
 	terminalBackgroundStoredLimit = 12 << 20
 )
 
-var ErrTerminalBackgroundImage = errors.New("Choose a PNG or JPEG image up to 20 MB and 20 megapixels.")
+var ErrTerminalBackgroundImage = errors.New("Choose a PNG, JPEG, WebP, GIF, BMP or TIFF image up to 32 MB and 40 megapixels.")
+
+func terminalBackgroundFormat(format string) bool {
+	switch format {
+	case "png", "jpeg", "webp", "gif", "bmp", "tiff":
+		return true
+	}
+	return false
+}
 
 // ReadTerminalBackgroundImage validates before decoding and downsizes a selected file.
 func ReadTerminalBackgroundImage(path string) (image.Image, error) {
@@ -49,7 +61,7 @@ func readTerminalBackground(path string, byteLimit, pixelLimit int) (image.Image
 		return nil, ErrTerminalBackgroundImage
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "png" && format != "jpeg") || cfg.Width <= 0 || cfg.Height <= 0 ||
+	if err != nil || !terminalBackgroundFormat(format) || cfg.Width <= 0 || cfg.Height <= 0 ||
 		cfg.Width > pixelLimit/cfg.Height {
 		return nil, ErrTerminalBackgroundImage
 	}
@@ -59,6 +71,9 @@ func readTerminalBackground(path string, byteLimit, pixelLimit int) (image.Image
 	}
 	b := img.Bounds()
 	width, height := b.Dx(), b.Dy()
+	if width <= 0 || height <= 0 || width > pixelLimit/height {
+		return nil, ErrTerminalBackgroundImage
+	}
 	if longest := max(width, height); longest > terminalBackgroundMaxSide {
 		w, h := max(1, width*terminalBackgroundMaxSide/longest), max(1, height*terminalBackgroundMaxSide/longest)
 		scaled := image.NewNRGBA(image.Rect(0, 0, w, h))

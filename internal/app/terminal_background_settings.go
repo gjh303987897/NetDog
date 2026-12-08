@@ -20,7 +20,6 @@ func (a *App) terminalBackgroundSetting(c *ui.Context) {
 func (a *App) terminalBackgroundSettingsPage(c *ui.Context, background ui.Color) {
 	ui.Scroll(c.Key("terminal-background-page")).Fill().Background(background).Children(func() {
 		page := ui.Column(c).FillWidth().MaxWidth(680).Padding(16).Gap(14)
-		introPose(c, page, ui.Pose{X: -8, Fade: 0.10}, settingsPageIntroDuration)
 		page.Children(func() {
 			if ui.Button(c, a.T("Back to settings")).MinHeight(40).Clicked() {
 				a.terminalBackground.settings = false

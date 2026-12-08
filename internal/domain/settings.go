@@ -44,21 +44,23 @@ type InterfaceFont string
 type TerminalFont string
 
 const (
-	InterfaceFontSystem         InterfaceFont = ""
-	InterfaceFontInter          InterfaceFont = "inter"
-	TerminalFontSystem          TerminalFont  = ""
-	TerminalFontJetBrainsMonoNL TerminalFont  = "jetbrains-mono-nl"
+	InterfaceFontSystem          InterfaceFont = ""
+	InterfaceFontInter           InterfaceFont = "inter"
+	InterfaceFontJetBrainsMonoNL InterfaceFont = "jetbrains-mono-nl"
+	TerminalFontSystem           TerminalFont  = ""
+	TerminalFontInter            TerminalFont  = "inter"
+	TerminalFontJetBrainsMonoNL  TerminalFont  = "jetbrains-mono-nl"
 )
 
 func NormalizeInterfaceFont(font InterfaceFont) InterfaceFont {
-	if font == InterfaceFontInter {
+	if font == InterfaceFontInter || font == InterfaceFontJetBrainsMonoNL {
 		return font
 	}
 	return InterfaceFontSystem
 }
 
 func NormalizeTerminalFont(font TerminalFont) TerminalFont {
-	if font == TerminalFontJetBrainsMonoNL {
+	if font == TerminalFontInter || font == TerminalFontJetBrainsMonoNL {
 		return font
 	}
 	return TerminalFontSystem

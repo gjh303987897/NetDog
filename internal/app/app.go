@@ -81,6 +81,7 @@ type App struct {
 	paneLimit            *paneLimitNotice
 	Dark                 bool
 	Settings             domain.Settings
+	settingsScroll       ui.ScrollState
 	settingsShortcuts    bool
 	settingsOutput       bool
 	settingsTelemetry    bool

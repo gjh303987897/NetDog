@@ -68,7 +68,7 @@ func (a *App) mobileFileManagerTerminal(c *ui.Context, pane *fileManagerPane) {
 	state := pane.session.Snapshot()
 	surface := ui.ButtonBase(c.Key("file-terminal")).Grow(1).MinHeight(0).FillWidth().
 		Padding(0).Clip().Label(a.T("File manager terminal"))
-	drawMobileTerminal(surface, pane.mobileTerm, a.mobileTerminalFont(20), true, nil, nil, nil, nil)
+	drawMobileTerminal(surface, pane.mobileTerm, a.mobileTerminalFont(20), a.Settings.TerminalFont == domain.TerminalFontInter, true, nil, nil, nil, nil)
 	if a.fileManagerPrompt(c, pane, state) {
 		return
 	}

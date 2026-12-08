@@ -430,25 +430,12 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
-	if a.terminalBackground.settings {
-		a.terminalBackgroundSettingsPage(c, colors.Panel)
-		return
-	}
-	if a.settingsTelemetry {
-		a.terminalTelemetrySettingsPage(c, colors.Panel)
-		return
-	}
-	if a.settingsOutput {
-		a.terminalOutputSettingsPage(c, colors.Panel)
-		return
-	}
-	if a.settingsShortcuts {
-		a.shortcutsPage(c, colors)
-		return
-	}
-	ui.Scroll(c.Key("settings-scroll")).Fill().Background(colors.Panel).Children(func() {
+	a.settingsNavigation(c, colors, colors.Panel, func() { a.settingsMainPage(c, colors) })
+}
+
+func (a *App) settingsMainPage(c *ui.Context, colors theme.Palette) {
+	ui.Scroll(c.Key("settings-scroll")).Fill().TrackScroll(&a.settingsScroll).Children(func() {
 		page := ui.Column(c).MaxWidth(680).FillWidth().Padding(28).Gap(18)
-		introPose(c, page, ui.Pose{X: -8, Fade: 0.10}, settingsPageIntroDuration)
 		page.Children(func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("Settings")).FontSize(24).Bold().Grow(1)
@@ -488,7 +475,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 				ui.Text(c, a.T("Automatic uses Liquid Glass on supported macOS versions and Classic elsewhere.")).
 					FontSize(11).TextColor(c.Theme().TextMuted)
 			})
-			a.interfaceFontSetting(c.Key("interface-font"))
+			a.fontSettings(c)
 			a.colorSchemeSetting(c.Key("color-scheme"), colors.PanelRaised)
 
 			ui.Text(c, a.T("Connection")).FontSize(13).Bold()
@@ -558,17 +545,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 			}
 
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
-			a.terminalFontSetting(c.Key("terminal-font"))
 			a.terminalBackgroundSetting(c)
-			size := float64(a.Settings.TerminalFontSize)
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Textf(c, a.T("Font size: %.0f"), size)
-				if ui.Stepper(c, &size, 8, 32, 1).Label(a.T("Terminal font size")).Changed() {
-					a.Settings.TerminalFontSize = float32(size)
-					_ = a.persist()
-				}
-			})
-			a.Settings.TerminalFontSize = float32(size)
 			a.terminalHighlightSettings(c)
 			a.terminalOutputSetting(c)
 			a.terminalTelemetrySetting(c)

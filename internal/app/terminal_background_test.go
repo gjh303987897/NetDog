@@ -58,6 +58,40 @@ func TestTerminalBackgroundReadabilityAndSolidFallback(t *testing.T) {
 	}
 }
 
+func TestTerminalBackgroundCoverCropsForViewport(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 12, 4))
+	red, green := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}
+	for y := range 4 {
+		for x := range 12 {
+			pixel := red
+			if x >= 4 && x < 8 {
+				pixel = green
+			}
+			img.Set(x, y, pixel)
+		}
+	}
+	backdrop := terminalBackdrop{
+		image:    newTerminalBackgroundImage(img),
+		settings: domain.TerminalBackground{Strength: 100, ProtectionDisabled: true},
+	}
+	for _, viewport := range []struct {
+		width int
+		edge  color.RGBA
+	}{{100, green}, {300, red}} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+				backdrop.paint(p, r, r, ui.RGB(0, 0, 0), ui.RGB(255, 255, 255))
+			})
+		}, viewport.width, 100)
+		pixels := tt.Image()
+		if pixels.RGBAAt(12, 50) != viewport.edge ||
+			pixels.RGBAAt(viewport.width-13, 50) != viewport.edge ||
+			pixels.RGBAAt(viewport.width/2, 50) != green {
+			t.Fatalf("the image was not centered and cropped for a %dx100 viewport", viewport.width)
+		}
+	}
+}
+
 func TestTerminalBackgroundLiveThemeSwitchAndProgramColors(t *testing.T) {
 	a := terminalOutputApp(t)
 	a.Settings.ThemeMode = domain.ThemeSystem

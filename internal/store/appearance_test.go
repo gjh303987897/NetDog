@@ -62,8 +62,8 @@ func TestFontSettingsRoundTripAndLegacyDefaults(t *testing.T) {
 	if err != nil || !found || state.Settings.InterfaceFont != domain.InterfaceFontSystem || state.Settings.TerminalFont != domain.TerminalFontSystem {
 		t.Fatalf("legacy font defaults: found=%v err=%v settings=%+v", found, err, state.Settings)
 	}
-	state.Settings.InterfaceFont = domain.InterfaceFontInter
-	state.Settings.TerminalFont = domain.TerminalFontJetBrainsMonoNL
+	state.Settings.InterfaceFont = domain.InterfaceFontJetBrainsMonoNL
+	state.Settings.TerminalFont = domain.TerminalFontInter
 	if err := vault.Save(state); err != nil {
 		t.Fatal(err)
 	}
@@ -72,8 +72,8 @@ func TestFontSettingsRoundTripAndLegacyDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded, found, err := reopened.Load()
-	if err != nil || !found || loaded.Settings.InterfaceFont != domain.InterfaceFontInter ||
-		loaded.Settings.TerminalFont != domain.TerminalFontJetBrainsMonoNL || loaded.Settings.TerminalFontSize != 17 {
+	if err != nil || !found || loaded.Settings.InterfaceFont != domain.InterfaceFontJetBrainsMonoNL ||
+		loaded.Settings.TerminalFont != domain.TerminalFontInter || loaded.Settings.TerminalFontSize != 17 {
 		t.Fatalf("font round trip: found=%v err=%v settings=%+v", found, err, loaded.Settings)
 	}
 }

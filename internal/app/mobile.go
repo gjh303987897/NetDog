@@ -163,9 +163,9 @@ func (a *App) mobileView(c *ui.Context, colors theme.Palette) (bottomNavigationH
 			a.hostEditorView(c, colors)
 		case a.Section == SectionVNC:
 			showPage(SectionVNC, func() { a.vncPage(c, colors) })
-		case a.Section == SectionKeychain:
+		case a.Section == SectionKeychain && a.mobile.page != mobileSettings:
 			showPage(SectionKeychain, func() { a.keychainPage(c, colors) })
-		case a.keyEditor:
+		case a.keyEditor && a.Section != SectionKeychain:
 			a.keyEditorView(c, colors)
 		default:
 			// Keep the detail container's identity as the window resizes so the
@@ -406,21 +406,12 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 }
 
 func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
-	if a.terminalBackground.settings {
-		a.terminalBackgroundSettingsPage(c, c.Theme().Background)
-		return
-	}
-	if a.settingsTelemetry {
-		a.terminalTelemetrySettingsPage(c, c.Theme().Background)
-		return
-	}
-	if a.settingsOutput {
-		a.terminalOutputSettingsPage(c, c.Theme().Background)
-		return
-	}
-	ui.Scroll(c).Fill().Children(func() {
+	a.settingsNavigation(c, colors, c.Theme().Background, func() { a.mobileSettingsMainPage(c, colors) })
+}
+
+func (a *App) mobileSettingsMainPage(c *ui.Context, colors theme.Palette) {
+	ui.Scroll(c.Key("settings-scroll")).Fill().TrackScroll(&a.settingsScroll).Children(func() {
 		page := ui.Column(c).FillWidth().Padding(14).Gap(12)
-		introPose(c, page, ui.Pose{X: -8, Fade: 0.10}, settingsPageIntroDuration)
 		page.Children(func() {
 			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
 			if a.mobile.glass != nil {
@@ -448,7 +439,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 			ui.Column(c.Key("mobile-appearance")).FillWidth().Gap(6).Children(func() {
 				a.appearanceModeSetting(c)
 			})
-			a.interfaceFontSetting(c.Key("interface-font"))
+			a.fontSettings(c)
 			a.colorSchemeSetting(c.Key("color-scheme"), colors.PanelRaised)
 			a.fileManagerModeSetting(c)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -460,7 +451,6 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 			})
 			a.sshReconnectSettings(c)
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
-			a.terminalFontSetting(c.Key("terminal-font"))
 			a.terminalBackgroundSetting(c)
 			a.terminalHighlightSettings(c)
 			a.terminalOutputSetting(c)
@@ -494,7 +484,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 			term.offset = max(0, min(term.history, term.offset+step))
 			term.drag -= float32(step) * lh
 		}
-		drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
+		drawMobileTerminal(surface, term.session, font, a.Settings.TerminalFont == domain.TerminalFontInter, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
 			term.history, term.offset = frame.History, frame.Offset
 		}, a.terminalInlineLookup(id), &backdrop)
 		a.terminalConnectionOverlay(c, id)
@@ -524,7 +514,7 @@ func (a *App) mobileTerminalFont(maxSize float32) ui.Font {
 	return ui.Font{Family: terminalFontFamily(a.Settings.TerminalFont), Size: min(maxSize, max(10, a.Settings.TerminalFontSize)), Weight: 400}
 }
 
-func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font ui.Font, connected bool,
+func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font ui.Font, proportional, connected bool,
 	offset func() int, update func(mobileterm.Frame), lookup func(any) (inlineOutputRow, bool), backdrop *terminalBackdrop) {
 	lh := font.Size * 1.26
 	var palette *ui.Theme
@@ -534,6 +524,11 @@ func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font u
 	surface.Draw(func(p *ui.Painter, r ui.Rect) {
 		span := ui.Span{Text: "M", Font: font.Family, Size: font.Size, Weight: font.Weight}
 		cw, _ := p.MeasureText(0, span)
+		if proportional {
+			span.Text = "W"
+			wide, _ := p.MeasureText(0, span)
+			cw = max(cw, wide)
+		}
 		if cw <= 0 || r.W < cw || r.H < lh {
 			return
 		}
@@ -585,7 +580,7 @@ func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font u
 				text.WriteString(run.Text)
 				width := run.Width
 				i++
-				for ; i < len(line); i++ {
+				for ; !proportional && i < len(line); i++ {
 					next := line[i]
 					if next.Col != run.Col+width || next.FG != run.FG || next.BG != run.BG || next.Bold != run.Bold || next.Italic != run.Italic || next.Underline != run.Underline {
 						break
@@ -605,8 +600,19 @@ func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font u
 				if run.Bold {
 					weight = 700
 				}
-				p.RichText(x, lineY, 0, ui.Span{Text: text.String(), Font: span.Font, Size: font.Size, Weight: weight,
-					Color: mobileColor(run.FG, fg), Italic: run.Italic, Underline: run.Underline, Features: "-liga,-calt"})
+				cell := ui.Span{Text: text.String(), Font: span.Font, Size: font.Size, Weight: weight,
+					Color: mobileColor(run.FG, fg), Italic: run.Italic, Underline: run.Underline, Features: "-liga,-calt"}
+				if proportional {
+					room := float32(width) * cw
+					advance, _ := p.MeasureText(0, cell)
+					if advance > room && room > 0 {
+						cell.Size *= room / advance
+						lineY += (font.Size - cell.Size) / 2
+						advance = room
+					}
+					x += max(0, room-advance) / 2
+				}
+				p.RichText(x, lineY, 0, cell)
 			}
 		}
 		if connected && frame.CursorVisible {

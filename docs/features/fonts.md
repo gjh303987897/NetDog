@@ -1,8 +1,9 @@
 # Interface and terminal fonts
 
 In **Settings**, choose **Interface font** for menus, tabs and other app
-controls. **Terminal font** sets the typeface for shell sessions and the
-terminal file manager. Each setting has a **System default** option.
+controls. The adjacent **Terminal font** setting applies to shell sessions and
+the terminal file manager. Both selectors offer **System default**, **Inter**,
+and **JetBrains Mono NL**. The grid keeps fixed column positions when using Inter.
 Changes apply immediately and are saved on the current device. On a desktop,
 changing the terminal family keeps each session's zoom level.
 

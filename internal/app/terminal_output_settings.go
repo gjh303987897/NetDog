@@ -8,8 +8,6 @@ import (
 	"netdog/internal/terminaloutput"
 )
 
-const settingsPageIntroDuration = 180 * time.Millisecond
-
 func (a *App) terminalOutputSetting(c *ui.Context) {
 	label := a.T("Show formatted command output")
 	enabled := !a.Settings.TerminalOutputDisabled
@@ -37,7 +35,6 @@ func (a *App) terminalOutputSettingsPage(c *ui.Context, background ui.Color) {
 	}
 	ui.Box(c.Key("terminal-output-settings")).Fill().MinHeight(0).Background(background).Clip().Children(func() {
 		page := ui.Column(c.Key("page")).Fill().MinHeight(0)
-		introPose(c, page, ui.Pose{X: 10, Fade: 0.12}, settingsPageIntroDuration)
 		page.Children(func() { a.terminalOutputSettingsContent(c, padding) })
 	})
 }

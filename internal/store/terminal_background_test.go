@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/base64"
 	"image"
 	"image/color"
 	"image/png"
@@ -10,6 +11,24 @@ import (
 
 	"netdog/internal/domain"
 )
+
+func TestTerminalBackgroundImportRecognizesWebPWithJPEGExtension(t *testing.T) {
+	data, err := base64.StdEncoding.DecodeString("UklGRh4AAABXRUJQVlA4TBEAAAAvDIABAAfQpXrUsv+BiOh/AAA=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "wallpaper.jpg")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	img, err := ReadTerminalBackgroundImage(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Bounds().Size() != image.Pt(13, 7) || color.NRGBAModel.Convert(img.At(0, 0)) != (color.NRGBA{R: 30, G: 75, B: 150, A: 255}) {
+		t.Fatalf("unexpected WebP result: %v, %v", img.Bounds(), img.At(0, 0))
+	}
+}
 
 func TestTerminalBackgroundsPersistAndResetIndependently(t *testing.T) {
 	dir := t.TempDir()

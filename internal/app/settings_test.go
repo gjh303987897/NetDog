@@ -101,3 +101,65 @@ func TestSettingsScrollAndSave(t *testing.T) {
 		})
 	}
 }
+
+func TestSettingsSubpageRestoresScrollAndSlidesBack(t *testing.T) {
+	for _, platform := range []string{"linux", "android", "ios"} {
+		t.Run(platform, func(t *testing.T) {
+			a := New()
+			a.Section = SectionSettings
+			w, h := 1040, 660
+			if platform == "linux" {
+				a.WindowOptions(platform)
+			} else {
+				a.MobileWindowOptions(platform)
+				a.showMobilePage(mobileSettings)
+				w, h = 410, 760
+			}
+			tt := ui.NewTester(a.View, w, h)
+			settle := func() { tt.Advance(2 * settingsPageIntroDuration) }
+			settle()
+			tt.Scroll(float32(w-50), float32(h-180), 0, 10000)
+			anchor := "Customize background"
+			original, _ := tt.Find(anchor)
+			offset := a.settingsScroll.Y
+			if offset <= 0 {
+				t.Fatal("the settings main page did not scroll")
+			}
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			click(anchor)
+			entering, ok := tt.Find("Back to settings")
+			if !ok {
+				t.Fatal("background settings did not open")
+			}
+			settle()
+			entered, _ := tt.Find("Back to settings")
+			if entering.X <= entered.X {
+				t.Fatalf("subpage did not slide in from the right: start=%v end=%v", entering.X, entered.X)
+			}
+			click("Back to settings")
+			returning, ok := tt.Find(anchor)
+			if !ok || returning.X >= original.X {
+				t.Fatalf("main page did not slide in from the left: start=%v original=%v", returning.X, original.X)
+			}
+			settle()
+			restored, _ := tt.Find(anchor)
+			if a.settingsScroll.Y != offset || restored != original {
+				t.Fatalf("the return lost scroll position: offset %v → %v, anchor %+v → %+v", offset, a.settingsScroll.Y, original, restored)
+			}
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			click(anchor)
+			if instant, _ := tt.Find("Back to settings"); instant.X != entered.X {
+				t.Fatal("the settings page moved with Reduce Motion enabled")
+			}
+			click("Back to settings")
+			if instant, _ := tt.Find(anchor); instant != original {
+				t.Fatal("Reduce Motion did not immediately reveal the original position")
+			}
+		})
+	}
+}

@@ -60,23 +60,22 @@ func TestFontSettingsSelectIndependently(t *testing.T) {
 			}
 			click("Close")
 
-			tt.Scroll(float32(width-45), 550, 0, 10000)
-			choose("Choose terminal font", "JetBrains Mono NL")
-			if a.Settings.TerminalFont != domain.TerminalFontJetBrainsMonoNL ||
-				!strings.Contains(a.mobileTerminalFont(24).Family, "JetBrains Mono NL") ||
-				!strings.Contains(a.theme.Font, "Inter") || a.terminals["live"] != shell {
-				t.Fatal("terminal font switch did not load JetBrains Mono NL independently or replaced the live terminal")
+			choose("Choose interface font", "JetBrains Mono NL")
+			choose("Choose terminal font", "Inter")
+			if a.Settings.TerminalFont != domain.TerminalFontInter ||
+				!strings.Contains(a.mobileTerminalFont(24).Family, "Inter") ||
+				!strings.Contains(a.theme.Font, "JetBrains Mono NL") || a.terminals["live"] != shell {
+				t.Fatal("font choices were not independent or replaced the live terminal")
 			}
 			saved, found, err := vault.Load()
-			if err != nil || !found || saved.Settings.InterfaceFont != domain.InterfaceFontInter ||
-				saved.Settings.TerminalFont != domain.TerminalFontJetBrainsMonoNL {
+			if err != nil || !found || saved.Settings.InterfaceFont != domain.InterfaceFontJetBrainsMonoNL ||
+				saved.Settings.TerminalFont != domain.TerminalFontInter {
 				t.Fatalf("font choices were not saved: found=%v err=%v", found, err)
 			}
 			choose("Choose terminal font", "System default")
 			if a.Settings.TerminalFont != domain.TerminalFontSystem || a.mobileTerminalFont(24).Family != "monospace" {
 				t.Fatal("could not restore the default terminal font")
 			}
-			tt.Scroll(float32(width-45), 550, 0, -10000)
 			choose("Choose interface font", "System default")
 			if a.Settings.InterfaceFont != domain.InterfaceFontSystem || a.theme.Font != "" {
 				t.Fatal("could not restore the default interface font")

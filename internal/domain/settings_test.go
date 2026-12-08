@@ -14,7 +14,8 @@ func TestNormalizeFontSettings(t *testing.T) {
 	}{
 		{Settings{}, InterfaceFontSystem, TerminalFontSystem},
 		{Settings{InterfaceFont: InterfaceFontInter, TerminalFont: TerminalFontJetBrainsMonoNL}, InterfaceFontInter, TerminalFontJetBrainsMonoNL},
-		{Settings{InterfaceFont: "jetbrains-mono-nl", TerminalFont: "inter"}, InterfaceFontSystem, TerminalFontSystem},
+		{Settings{InterfaceFont: InterfaceFontJetBrainsMonoNL, TerminalFont: TerminalFontInter}, InterfaceFontJetBrainsMonoNL, TerminalFontInter},
+		{Settings{InterfaceFont: "unknown", TerminalFont: "unknown"}, InterfaceFontSystem, TerminalFontSystem},
 	} {
 		got := NormalizeSettings(test.settings)
 		if got.InterfaceFont != test.interfaceFont || got.TerminalFont != test.terminalFont {

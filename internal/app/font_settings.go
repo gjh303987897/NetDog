@@ -8,54 +8,88 @@ import (
 	"netdog/internal/i18n"
 )
 
+func bundledFontFamily(choice string) (family, label string, err error) {
+	switch choice {
+	case string(domain.InterfaceFontInter):
+		family, err = fonts.Inter()
+		label = "Inter"
+	case string(domain.TerminalFontJetBrainsMonoNL):
+		family, err = fonts.JetBrainsMonoNL()
+		label = "JetBrains Mono NL"
+	}
+	return family, label, err
+}
+
 func interfaceFontFamily(choice domain.InterfaceFont) string {
-	if choice == domain.InterfaceFontInter {
-		if family, err := fonts.Inter(); err == nil {
-			return family + ", system-ui"
-		}
+	if family, _, err := bundledFontFamily(string(choice)); err == nil && family != "" {
+		return family + ", system-ui"
 	}
 	return ""
 }
 
 func terminalFontFamily(choice domain.TerminalFont) string {
-	if choice == domain.TerminalFontJetBrainsMonoNL {
-		if family, err := fonts.JetBrainsMonoNL(); err == nil {
-			return family + ", monospace"
-		}
+	if family, _, err := bundledFontFamily(string(choice)); err == nil && family != "" {
+		return family + ", monospace"
 	}
 	return "monospace"
 }
 
+func (a *App) fontSettings(c *ui.Context) {
+	ui.Column(c.Key("fonts")).FillWidth().Gap(10).Children(func() {
+		choices := ui.Column(c).FillWidth().Gap(10)
+		if a.mobile == nil {
+			choices.Row()
+		}
+		choices.Children(func() {
+			a.interfaceFontSetting(c.Key("interface-font"))
+			a.terminalFontSetting(c.Key("terminal-font"))
+		})
+		if a.mobile == nil {
+			size := float64(a.Settings.TerminalFontSize)
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Textf(c, a.T("Font size: %.0f"), size)
+				if ui.Stepper(c, &size, 8, 32, 1).Label(a.T("Terminal font size")).Changed() {
+					a.Settings.TerminalFontSize = float32(size)
+					_ = a.persist()
+				}
+			})
+		}
+		a.bundledFontLicenses(c.Key("font-licenses"))
+	})
+}
+
+func (a *App) selectFont(c *ui.Context, choice *string, label string) bool {
+	return a.selectValue(c, choice, []string{"", string(domain.InterfaceFontInter), string(domain.TerminalFontJetBrainsMonoNL)},
+		[]string{"System default", "Inter", "JetBrains Mono NL"}, label).FillWidth().Changed()
+}
+
 func (a *App) interfaceFontSetting(c *ui.Context) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 		ui.Text(c, a.T("Interface font")).FontSize(13).Bold()
 		choice := string(domain.NormalizeInterfaceFont(a.Settings.InterfaceFont))
-		if a.selectValue(c.Key("interface-font-choice"), &choice, []string{"", string(domain.InterfaceFontInter)},
-			[]string{"System default", "Inter"}, "Choose interface font").FillWidth().Changed() {
+		if a.selectFont(c.Key("interface-font-choice"), &choice, "Choose interface font") {
 			font := domain.NormalizeInterfaceFont(domain.InterfaceFont(choice))
-			if font == domain.InterfaceFontInter && interfaceFontFamily(font) == "" {
-				a.setNotice(notificationError, i18n.M("Could not load the font %s.", "Inter"))
+			if _, label, err := bundledFontFamily(string(font)); err != nil {
+				a.setNotice(notificationError, i18n.M("Could not load the font %s.", label))
 			} else {
 				a.Settings.InterfaceFont = font
 				_ = a.persist()
 			}
 			c.Invalidate()
 		}
-		a.bundledFontLicenses(c.Key("font-licenses"))
 	})
 }
 
 func (a *App) terminalFontSetting(c *ui.Context) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 		ui.Text(c, a.T("Terminal font")).FontSize(13).Bold()
 		choice := string(domain.NormalizeTerminalFont(a.Settings.TerminalFont))
-		if a.selectValue(c.Key("terminal-font-choice"), &choice, []string{"", string(domain.TerminalFontJetBrainsMonoNL)},
-			[]string{"System default", "JetBrains Mono NL"}, "Choose terminal font").FillWidth().Changed() {
+		if a.selectFont(c.Key("terminal-font-choice"), &choice, "Choose terminal font") {
 			font := domain.NormalizeTerminalFont(domain.TerminalFont(choice))
-			family := terminalFontFamily(font)
-			if font == domain.TerminalFontJetBrainsMonoNL && family == "monospace" {
-				a.setNotice(notificationError, i18n.M("Could not load the font %s.", "JetBrains Mono NL"))
+			if _, label, err := bundledFontFamily(string(font)); err != nil {
+				a.setNotice(notificationError, i18n.M("Could not load the font %s.", label))
 			} else if font != a.Settings.TerminalFont {
+				family := terminalFontFamily(font)
 				a.Settings.TerminalFont = font
 				for _, term := range a.terminals {
 					term.SetFontFamily(family)
