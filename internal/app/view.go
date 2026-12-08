@@ -663,8 +663,15 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 	previous := selected
 	backToHosts := false
 	var hostButton ui.Rect
+	var items []ui.Element
+	selectedIndex := -1
 	item := func(section Section, icon *ui.SVG, label string) ui.Element {
-		return navigationSelectionMotion(c, ui.SidebarItem(c, string(section), icon, a.T(label)))
+		button := sidebarNavigationItem(c, string(section), icon, a.T(label))
+		if string(section) == previous {
+			selectedIndex = len(items)
+		}
+		items = append(items, button)
+		return button
 	}
 	navigation := ui.Sidebar(c.Key("sidebar-navigation"), &selected, func() {
 		item(SectionServices, iconPlug, "Services")
@@ -683,6 +690,7 @@ func (a *App) sidebarNavigation(c *ui.Context) ui.Rect {
 	if a.glassAppearance() {
 		navigation.Background(ui.Transparent)
 	}
+	drawSidebarSelection(c, navigation, items, selectedIndex)
 	navigation.Changed()
 	if selected != previous || backToHosts {
 		if a.hostEditor && (a.Section == SectionVNC || Section(selected) == SectionVNC) {

@@ -399,3 +399,68 @@ func TestSSHReconnectOverlayKeepsTerminalBounds(t *testing.T) {
 		t.Fatalf("the reconnect overlay resized the terminal: %v -> %v", bounds, after)
 	}
 }
+
+func TestSidebarHighlightsSlideBetweenSections(t *testing.T) {
+	a := newTestApp()
+	a.Section = SectionServices
+	a.Settings.UIStyle = domain.UIStyleClassic
+	tt := ui.NewTester(a.View, 1120, 800)
+	find := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		return r
+	}
+	first, last := find("Services"), find("VNC")
+	untouched := find("Port Forwarding")
+	marker := func() float32 {
+		t.Helper()
+		pixels := tt.Image()
+		x := int(first.X + first.W - 24)
+		base := pixels.RGBAAt(x, int(untouched.Y+untouched.H/2))
+		top, bottom := -1, -1
+		for y := int(first.Y); y < int(last.Y+last.H); y++ {
+			if pixels.RGBAAt(x, y) != base {
+				if top < 0 {
+					top = y
+				}
+				bottom = y
+			}
+		}
+		if top < 0 {
+			t.Fatal("no selected background was drawn")
+		}
+		return float32(top+bottom) / 2
+	}
+	start := marker()
+	clickWorkspaceNavigation(t, tt, a, "VNC")
+	tt.Move(650, 30)
+	if a.Section != SectionVNC || find("VNC") != last {
+		t.Fatal("the page should switch immediately and preserve the button bounds")
+	}
+	tt.Advance(navigationDuration / 3)
+	tt.Frame()
+	middle := marker()
+	if middle <= start || middle >= last.Y+last.H/2-1 {
+		t.Fatalf("selected background did not slide: start=%v middle=%v destination=%+v", start, middle, last)
+	}
+	clickWorkspaceNavigation(t, tt, a, "Services")
+	tt.Move(650, 30)
+	if at := marker(); at < middle-1 || at > middle+1 {
+		t.Fatalf("reversing the slide jumped from %v to %v", middle, at)
+	}
+	tt.Advance(navigationDuration)
+	if got := marker(); got < start-1 || got > start+1 {
+		t.Fatalf("selection did not return to Services: %v, want %v", got, start)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	clickWorkspaceNavigation(t, tt, a, "VNC")
+	tt.Move(650, 30)
+	atClick := marker()
+	tt.Advance(navigationDuration)
+	if a.Section != SectionVNC || atClick < last.Y || atClick >= last.Y+last.H || marker() != atClick {
+		t.Fatal("Reduce Motion did not move the selection directly to VNC")
+	}
+}
