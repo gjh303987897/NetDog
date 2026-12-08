@@ -22,17 +22,18 @@ type Connection interface {
 }
 
 type Session struct {
-	conn          Connection
-	mu            sync.Mutex
-	vt            *vt.Emulator
-	input         *io.PipeWriter
-	stop          sync.Once
-	done          chan struct{}
-	outbound      chan []byte
-	resized       chan struct{}
-	output        bytes.Buffer
-	rowIndex      outputRowIndex
-	outputVersion atomic.Uint64
+	conn                 Connection
+	mu                   sync.Mutex
+	vt                   *vt.Emulator
+	defaultFG, defaultBG color.RGBA
+	input                *io.PipeWriter
+	stop                 sync.Once
+	done                 chan struct{}
+	outbound             chan []byte
+	resized              chan struct{}
+	output               bytes.Buffer
+	rowIndex             outputRowIndex
+	outputVersion        atomic.Uint64
 }
 
 func New(conn Connection, history int, changed func(), ended func(error)) *Session {
@@ -40,8 +41,13 @@ func New(conn Connection, history int, changed func(), ended func(error)) *Sessi
 	screen.SetScrollbackSize(max(1, min(history, 2500)))
 	s := &Session{
 		conn: conn, vt: screen, input: screen.InputPipe().(*io.PipeWriter),
+		defaultFG: color.RGBA{255, 255, 255, 255}, defaultBG: color.RGBA{0, 0, 0, 255},
 		done: make(chan struct{}), outbound: make(chan []byte, 64), resized: make(chan struct{}, 1),
 	}
+	// Keep default colors identifiable after OSC 110/111 resets, which store
+	// the current default color back into the emulator.
+	screen.SetDefaultForegroundColor(&s.defaultFG)
+	screen.SetDefaultBackgroundColor(&s.defaultBG)
 	var endOnce sync.Once
 	finish := func(err error) {
 		endOnce.Do(func() {
@@ -216,27 +222,51 @@ type Run struct {
 }
 
 type Frame struct {
-	Lines            [][]Run
-	RowIDs           []any
-	CursorX, CursorY int
-	CursorVisible    bool
-	History, Offset  int
-	FG, BG           color.Color
+	Lines                [][]Run
+	RowIDs               []any
+	CursorX, CursorY     int
+	CursorVisible        bool
+	History, Offset      int
+	FG, BG               color.Color
+	DefaultBG, Alternate bool
 }
 
 func (s *Session) Frame(offset int) Frame {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.frame(offset)
+}
+
+// FrameWithColors follows the app appearance while preserving program colors.
+func (s *Session) FrameWithColors(offset int, fg, bg color.RGBA) Frame {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.defaultFG, s.defaultBG = fg, bg
+	return s.frame(offset)
+}
+
+func (s *Session) frame(offset int) Frame {
 	term := s.vt
-	frame := Frame{Lines: make([][]Run, term.Height()), FG: term.ForegroundColor(), BG: term.BackgroundColor()}
-	if !term.IsAltScreen() {
+	fg, bg := term.ForegroundColor(), term.BackgroundColor()
+	frame := Frame{
+		Lines: make([][]Run, term.Height()), FG: fg, BG: bg,
+		DefaultBG: bg == &s.defaultBG, Alternate: term.IsAltScreen(),
+	}
+	// Frames are drawn after releasing the lock. Keep copies of the defaults.
+	if fg == &s.defaultFG {
+		frame.FG = s.defaultFG
+	}
+	if frame.DefaultBG {
+		frame.BG = s.defaultBG
+	}
+	if !frame.Alternate {
 		frame.History = term.ScrollbackLen()
 	}
 	frame.Offset = min(frame.History, max(0, offset))
 	cursor := term.CursorPosition()
 	frame.CursorX, frame.CursorY = cursor.X, cursor.Y
 	frame.CursorVisible = frame.Offset == 0 && !term.CursorHidden()
-	if s.rowIndex.active && !term.IsAltScreen() {
+	if s.rowIndex.active && !frame.Alternate {
 		frame.RowIDs = make([]any, len(frame.Lines))
 		for y := range frame.RowIDs {
 			frame.RowIDs[y] = s.terminalRowID(frame.History + y - frame.Offset)

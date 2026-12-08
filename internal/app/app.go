@@ -84,6 +84,7 @@ type App struct {
 	settingsShortcuts    bool
 	settingsOutput       bool
 	settingsTelemetry    bool
+	terminalBackground   terminalBackgroundState
 	shortcutEdit         shortcutEditor
 	shortcutError        i18n.Message
 	shortcutErrorAction  domain.ShortcutAction
@@ -1660,6 +1661,7 @@ func (a *App) AttachStore(s *store.Store) error {
 	// A failed load or migration must not enable later writes from the empty
 	// startup state, which could overwrite the user's original vault.
 	a.store = s
+	a.loadTerminalBackgrounds(s)
 	a.loadTransferTasks(s)
 	a.connectionGroups, a.connectionGroupError = s.LoadConnectionGroups()
 	a.recent.history, a.recent.loadError = s.LoadRecentConnections()

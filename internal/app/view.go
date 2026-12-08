@@ -95,12 +95,18 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette, size paneSize) {
 	box := ui.Box(c.Key("terminal-workspace")).Fill().Clip()
 	a.terminalShortcuts(c, box)
+	var workspace ui.Rect
+	if !c.Preferences().HighContrast && a.terminalBackground.slot(c.Theme().Dark).image != nil {
+		// The parent paints before its children, so each split can crop the
+		// same image to its current pane without relying on the previous layout.
+		box.Draw(func(_ *ui.Painter, r ui.Rect) { workspace = r })
+	}
 	rootID := a.workspaceRoot(a.Active)
 	box.Children(func() {
 		if root := a.splitTrees[rootID]; root != nil {
-			a.paneView(c, measurePane(root, a.paneMinimum), size, colors)
+			a.paneView(c, measurePane(root, a.paneMinimum), size, colors, &workspace)
 		} else {
-			a.activeTerminal(c, colors)
+			a.workspacePane(c, a.Active, colors, false, &workspace)
 		}
 		a.terminalConnectionOverlay(c, a.Active)
 	})
@@ -399,6 +405,10 @@ func (a *App) portEditorView(c *ui.Context, colors theme.Palette) {
 }
 
 func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
+	if a.terminalBackground.settings {
+		a.terminalBackgroundSettingsPage(c, colors.Panel)
+		return
+	}
 	if a.settingsTelemetry {
 		a.terminalTelemetrySettingsPage(c, colors.Panel)
 		return
@@ -524,6 +534,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
 			a.terminalFontSetting(c.Key("terminal-font"))
+			a.terminalBackgroundSetting(c)
 			size := float64(a.Settings.TerminalFontSize)
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Textf(c, a.T("Font size: %.0f"), size)
@@ -1198,15 +1209,11 @@ func (a *App) emptyWorkSurface(c *ui.Context, colors theme.Palette) {
 	})
 }
 
-func (a *App) activeTerminal(c *ui.Context, colors theme.Palette) {
-	a.workspacePane(c, a.Active, colors, false)
-}
-
 func terminalViewport(c *ui.Context, content func()) {
 	ui.Column(c.Key("terminal-viewport")).Grow(1).Shrink(1).FillWidth().MinWidth(0).MinHeight(0).Children(content)
 }
 
-func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool) {
+func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFocus, compact bool, workspace *ui.Rect) {
 	session, ok := a.session(id)
 	if !ok {
 		a.emptyWorkSurface(c, colors)
@@ -1240,7 +1247,7 @@ func (a *App) sessionPane(c *ui.Context, colors theme.Palette, id string, autoFo
 			return
 		}
 		terminalViewport(c, func() {
-			view := a.desktopCommandTerminal(c.Key("command-terminal"), id, term).Fill()
+			view := a.desktopCommandTerminal(c.Key("command-terminal"), id, term, workspace).Fill()
 			a.terminalFocus(view, id, autoFocus)
 			a.sshReconnectStatus(c, session)
 		})

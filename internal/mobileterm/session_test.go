@@ -1,6 +1,7 @@
 package mobileterm
 
 import (
+	"image/color"
 	"io"
 	"net"
 	"strings"
@@ -77,5 +78,29 @@ func TestPTYScreenAndInput(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("PTY closure did not finish session")
+	}
+}
+
+func TestFrameAppearanceSwitchPreservesProgramBackground(t *testing.T) {
+	client, peer := net.Pipe()
+	defer peer.Close()
+	s := New(&testPTY{Conn: client, sizes: make(chan [2]int, 1)}, 10, nil, nil)
+	defer s.Close()
+	white, black := color.RGBA{255, 255, 255, 255}, color.RGBA{0, 0, 0, 255}
+	s.write([]byte("\x1b[7mX\x1b[0m"))
+	light := s.FrameWithColors(0, black, white)
+	if !light.DefaultBG || light.BG != white || light.Lines[0][0].BG != black {
+		t.Fatalf("light default and reverse video: %+v, %+v", light.BG, light.Lines[0][0])
+	}
+	s.write([]byte("\x1b]11;#ffffff\x07"))
+	if frame := s.FrameWithColors(0, white, black); frame.DefaultBG || frame.BG == black {
+		t.Fatalf("OSC 11 background was overwritten: %+v", frame.BG)
+	}
+	s.write([]byte("\x1b]111\x07\x1b[?1049h"))
+	if frame := s.FrameWithColors(0, black, white); !frame.DefaultBG || frame.BG != white || !frame.Alternate {
+		t.Fatalf("reset background and alt-screen: %+v", frame)
+	}
+	if frame := s.FrameWithColors(0, white, black); frame.BG != black || light.BG != white {
+		t.Fatal("switching the default mutated the previous frame")
 	}
 }

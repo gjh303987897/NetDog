@@ -178,7 +178,7 @@ func (a *App) proxmoxConsoleView(c *ui.Context, tab domain.Session, console *pro
 				a.mobileTerminalView(c, tab.ID, terminal, connected)
 			}
 		} else if terminal := a.terminals[tab.ID]; terminal != nil {
-			view := desktopTerminalView(c, terminal).Fill()
+			view := a.desktopCommandTerminal(c, tab.ID, terminal, nil).Fill()
 			a.terminalFocus(view, tab.ID, connected)
 		}
 	})

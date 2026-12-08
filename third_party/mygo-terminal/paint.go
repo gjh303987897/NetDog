@@ -124,7 +124,7 @@ func (v *view) layout(r ui.Rect, scale float32) {
 const asciiPrintable = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
 
 // paint updates the rows that changed and draws the terminal.
-func (v *view) paint(p *ui.Painter, r ui.Rect, draw RowPainter) {
+func (v *view) paint(p *ui.Painter, r ui.Rect, draw RowPainter, background BackgroundPainter) {
 	t := v.t
 	v.layout(r, p.Scale())
 	bg := v.theme.Background
@@ -191,7 +191,10 @@ func (v *view) paint(p *ui.Painter, r ui.Rect, draw RowPainter) {
 		draw = nil
 	}
 	rs.Clean()
-	v.draw(p, r, draw)
+	if alternate {
+		background = nil
+	}
+	v.draw(p, r, draw, background)
 }
 
 // updateRows makes the rows of the frame from the render state. A row the
@@ -688,7 +691,7 @@ func (v *view) shape(text []rune, variant int, scale float32) []ui.Glyph {
 const keyText = 5
 
 // draw draws the rows and the cursor.
-func (v *view) draw(p *ui.Painter, r ui.Rect, output RowPainter) {
+func (v *view) draw(p *ui.Painter, r ui.Rect, output RowPainter, background BackgroundPainter) {
 	s := v.scale
 	cw, ch := float32(v.cellW)/s, float32(v.cellH)/s
 	// The grid starts at a whole pixel of the display.
@@ -697,7 +700,9 @@ func (v *view) draw(p *ui.Painter, r ui.Rect, output RowPainter) {
 	base := float32(v.baseline) / s
 	// A transparent terminal still draws a background a program set (OSC
 	// 11), as Ghostty shows it.
-	if !v.t.opts.Transparent || v.colors.Background != rgb(v.theme.Background) {
+	if background != nil && v.colors.Background == rgb(v.theme.Background) {
+		background(p, r, color(v.colors.Background), color(v.colors.Foreground))
+	} else if !v.t.opts.Transparent || v.colors.Background != rgb(v.theme.Background) {
 		p.Fill(r, color(v.colors.Background), 0)
 	}
 	if v.t.opts.PaddingColor != PaddingBackground {

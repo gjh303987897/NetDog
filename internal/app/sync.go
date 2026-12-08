@@ -222,6 +222,7 @@ func (a *App) portableStateLocked() store.State {
 	settings.TerminalLogDisabled = false
 	settings.TerminalStatusDisabled = false
 	settings.TerminalTelemetry = domain.TerminalTelemetry{}
+	settings.TerminalBackgrounds = domain.TerminalBackgrounds{}
 	settings.Shortcuts = nil
 	return store.State{
 		Section:  string(a.Section),
@@ -276,6 +277,7 @@ func (a *App) applySyncedState(state store.State, updated time.Time) {
 		settings.TerminalLogDisabled = a.Settings.TerminalLogDisabled
 		settings.TerminalStatusDisabled = a.Settings.TerminalStatusDisabled
 		settings.TerminalTelemetry = a.Settings.TerminalTelemetry
+		settings.TerminalBackgrounds = a.Settings.TerminalBackgrounds
 		settings.Shortcuts = domain.NormalizeShortcutOverrides(a.Settings.Shortcuts)
 		a.Hosts = state.Hosts
 		a.Keys = state.Keys

@@ -1,0 +1,223 @@
+package app
+
+import (
+	"errors"
+	"image"
+	"image/color"
+	"os"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"netdog/internal/domain"
+	"netdog/internal/i18n"
+	"netdog/internal/store"
+)
+
+type terminalBackgroundImage struct {
+	bitmap    *ui.Bitmap
+	low, high ui.Color
+}
+
+type terminalBackgroundSlot struct {
+	image *terminalBackgroundImage
+	busy  bool
+}
+
+type terminalBackgroundState struct {
+	light, dark           terminalBackgroundSlot
+	settings, editingDark bool
+}
+
+func (s *terminalBackgroundState) slot(dark bool) *terminalBackgroundSlot {
+	if dark {
+		return &s.dark
+	}
+	return &s.light
+}
+
+func newTerminalBackgroundImage(img image.Image) *terminalBackgroundImage {
+	if img == nil {
+		return nil
+	}
+	low, high := ui.RGB(255, 255, 255), ui.RGB(0, 0, 0)
+	bounds := img.Bounds()
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+			if c.A == 0 {
+				continue
+			}
+			low.R, low.G, low.B = min(low.R, c.R), min(low.G, c.G), min(low.B, c.B)
+			high.R, high.G, high.B = max(high.R, c.R), max(high.G, c.G), max(high.B, c.B)
+		}
+	}
+	return &terminalBackgroundImage{ui.NewBitmap(img), low, high}
+}
+
+type terminalBackdrop struct {
+	image    *terminalBackgroundImage
+	settings domain.TerminalBackground
+	dark     bool
+}
+
+func (a *App) terminalBackdrop(dark, highContrast bool) terminalBackdrop {
+	if highContrast {
+		return terminalBackdrop{dark: dark}
+	}
+	return terminalBackdrop{a.terminalBackground.slot(dark).image, *a.Settings.TerminalBackgrounds.For(dark), dark}
+}
+
+func (b terminalBackdrop) muted() ui.Color {
+	if b.dark {
+		return ui.Hex("#a3a3a3")
+	}
+	return ui.Hex("#595959")
+}
+
+func terminalBackdropPalette(dark bool) *ui.Theme {
+	if dark {
+		return ui.DarkTheme()
+	}
+	return ui.LightTheme()
+}
+
+func (b terminalBackdrop) effectiveStrength(bg, fg ui.Color) float32 {
+	requested := float32(b.settings.ImageStrength()) / 100
+	if b.image == nil || b.settings.ProtectionDisabled {
+		return requested
+	}
+	// Independent per-channel extrema bound the luma of even small bright or
+	// dark patches. Include the base color for transparent pixels and margins.
+	low, high := b.image.low, b.image.high
+	low.R, low.G, low.B = min(bg.R, low.R), min(bg.G, low.G), min(bg.B, low.B)
+	high.R, high.G, high.B = max(bg.R, high.R), max(bg.G, high.G), max(bg.B, high.B)
+	muted := b.muted()
+	fgTarget, mutedTarget := min(4.5, contrastRatio(fg, bg)), min(4.5, contrastRatio(muted, bg))
+	safe := func(strength float32) bool {
+		lo, hi := mixBackdropColor(bg, low, strength), mixBackdropColor(bg, high, strength)
+		return backdropContrast(fg, lo, hi) >= fgTarget && backdropContrast(muted, lo, hi) >= mutedTarget
+	}
+	if safe(requested) {
+		return requested
+	}
+	lo, hi := float32(0), requested
+	for range 8 {
+		mid := (lo + hi) / 2
+		if safe(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+func backdropContrast(fg, lightnessLow, lightnessHigh ui.Color) float64 {
+	// If the range straddles the foreground's luminance, some intermediate
+	// shade could match it exactly.
+	black := ui.RGB(0, 0, 0)
+	l := contrastRatio(fg, black)
+	if contrastRatio(lightnessLow, black) <= l && l <= contrastRatio(lightnessHigh, black) {
+		return 1
+	}
+	return min(contrastRatio(fg, lightnessLow), contrastRatio(fg, lightnessHigh))
+}
+
+func mixBackdropColor(base, image ui.Color, strength float32) ui.Color {
+	// Match the quantized mask alpha used by the painter.
+	strength = 1 - float32(base.Alpha(1-strength).A)/255
+	return base.Mix(image, strength)
+}
+
+func (b terminalBackdrop) paint(p *ui.Painter, pane, workspace ui.Rect, bg, fg ui.Color) {
+	p.Fill(pane, bg, 0)
+	if b.image == nil {
+		return
+	}
+	strength := b.effectiveStrength(bg, fg)
+	if strength <= 0 {
+		return
+	}
+	fit := ui.Cover
+	if b.settings.Contain {
+		fit = ui.Contain
+	}
+	if workspace.W <= 0 || workspace.H <= 0 {
+		workspace = pane
+	}
+	p.Clip(pane, 0, func() { p.Image(b.image.bitmap, workspace, fit) })
+	if strength < 1 {
+		p.Fill(pane, bg.Alpha(1-strength), 0)
+	}
+}
+
+func (a *App) loadTerminalBackgrounds(s *store.Store) {
+	for _, dark := range []bool{false, true} {
+		img, err := s.LoadTerminalBackground(dark)
+		if err != nil {
+			a.setNotice(notificationWarning, i18n.M("Could not load a terminal background image."))
+		}
+		a.terminalBackground.slot(dark).image = newTerminalBackgroundImage(img)
+	}
+}
+
+func (a *App) chooseTerminalBackground(dark bool) {
+	parent, title, images := a.Window, a.T("Choose background image"), a.T("PNG and JPEG images")
+	a.chooseTerminalBackgroundWith(dark, func() ([]string, error) {
+		return mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Filters: []mygo.FileFilter{
+			{Name: images, Extensions: []string{"png", "jpg", "jpeg"}, MIMETypes: []string{"image/png", "image/jpeg"}},
+		}})
+	})
+}
+
+func (a *App) chooseTerminalBackgroundWith(dark bool, pick func() ([]string, error)) <-chan struct{} {
+	slot := a.terminalBackground.slot(dark)
+	if slot.busy {
+		return nil
+	}
+	slot.busy = true
+	s, mobile := a.store, a.mobile != nil
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		paths, err := pick()
+		var next *terminalBackgroundImage
+		if err == nil && len(paths) != 0 {
+			path := paths[0]
+			if mobile {
+				defer os.Remove(path) // The mobile picker provides a temporary copy.
+			}
+			var img image.Image
+			img, err = store.ReadTerminalBackgroundImage(path)
+			if err == nil && s != nil {
+				err = s.SaveTerminalBackground(dark, img)
+			}
+			if err == nil {
+				next = newTerminalBackgroundImage(img)
+			}
+		}
+		a.update(func() {
+			slot.busy = false
+			switch {
+			case errors.Is(err, store.ErrTerminalBackgroundImage):
+				a.setNotice(notificationError, i18n.M("Choose a PNG or JPEG image up to 20 MB and 20 megapixels."))
+			case err != nil:
+				a.setNotice(notificationError, i18n.M("Could not import the terminal background image."))
+			case next != nil:
+				slot.image = next
+			}
+		})
+	}()
+	return done
+}
+
+func (a *App) removeTerminalBackground(dark bool) {
+	if a.store != nil {
+		if err := a.store.SaveTerminalBackground(dark, nil); err != nil {
+			a.setNotice(notificationError, i18n.M("Could not remove the terminal background image."))
+			return
+		}
+	}
+	a.terminalBackground.slot(dark).image = nil
+}

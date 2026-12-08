@@ -48,7 +48,7 @@ func (a *App) animatePaneEntry(c *ui.Context, box ui.Element, id string) {
 	c.AnimationFrame()
 }
 
-func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, compact bool) {
+func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, compact bool, workspace *ui.Rect) {
 	if c.Preferences().ReduceMotion {
 		c.DisableAnimations()
 	}
@@ -94,7 +94,7 @@ func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, comp
 	box.Children(func() {
 		switch {
 		case !isTool:
-			a.sessionPane(c, colors, id, active, compact)
+			a.sessionPane(c, colors, id, active, compact, workspace)
 		case tool.kind == toolFiles:
 			a.fileManagerView(c, tool.owner, colors)
 		case tool.kind == toolMonitor:
@@ -103,16 +103,16 @@ func (a *App) workspacePane(c *ui.Context, id string, colors theme.Palette, comp
 	})
 }
 
-func (a *App) paneView(c *ui.Context, layout *paneLayout, size paneSize, colors theme.Palette) {
+func (a *App) paneView(c *ui.Context, layout *paneLayout, size paneSize, colors theme.Palette, workspace *ui.Rect) {
 	pane := layout.pane
 	if pane.Leaf() {
-		a.workspacePane(c, pane.SessionID, colors, true)
+		a.workspacePane(c, pane.SessionID, colors, true, workspace)
 		return
 	}
 	if layout.first == nil {
 		return
 	}
-	a.paneSplit(c, layout, size, colors)
+	a.paneSplit(c, layout, size, colors, workspace)
 }
 
 // The split's containers deliberately do not clip. A matched terminal can move
@@ -120,7 +120,7 @@ func (a *App) paneView(c *ui.Context, layout *paneLayout, size paneSize, colors 
 // callback. Only the terminal pane clips its own contents. ScaleContent keeps
 // the grid at its destination size throughout a transition, avoiding repeated
 // PTY resize messages and terminal reflow on every animation frame.
-func (a *App) paneSplit(c *ui.Context, layout *paneLayout, size paneSize, colors theme.Palette) {
+func (a *App) paneSplit(c *ui.Context, layout *paneLayout, size paneSize, colors theme.Palette, workspace *ui.Rect) {
 	pane := layout.pane
 	vertical := pane.Direction == domain.SplitHorizontal
 	total := size.along(pane.Direction)
@@ -195,7 +195,7 @@ func (a *App) paneSplit(c *ui.Context, layout *paneLayout, size paneSize, colors
 			if slices.Contains(domain.PaneSessions(child.pane), a.activePane()) {
 				e.ZIndex(1)
 			}
-			e.Children(func() { a.paneView(c, child, size.withLength(pane.Direction, length), colors) })
+			e.Children(func() { a.paneView(c, child, size.withLength(pane.Direction, length), colors, workspace) })
 		}
 		child("first", layout.first, share, position)
 		line := ui.Box(c.Key("line")).Shrink(0).Background(c.Theme().Border)

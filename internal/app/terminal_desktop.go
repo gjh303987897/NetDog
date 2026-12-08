@@ -110,14 +110,15 @@ func (a *App) createLocalTerminal(id string) {
 	a.watchLocalTerminalHighlights(id, term, highlight)
 }
 
+var (
+	desktopTerminalLight = terminal.LightTheme()
+	desktopTerminalDark  = terminal.DarkTheme()
+)
+
 func (a *App) terminalOptions(id string) terminal.Options {
-	theme := terminal.LightTheme()
-	if a.Dark {
-		theme = terminal.DarkTheme()
-	}
 	return terminal.Options{
-		Theme:      theme,
-		DarkTheme:  terminal.DarkTheme(),
+		Theme:      desktopTerminalLight,
+		DarkTheme:  desktopTerminalDark,
 		Font:       terminal.Font{Family: terminalFontFamily(a.Settings.TerminalFont), Size: a.Settings.TerminalFontSize},
 		Scrollback: a.Settings.ScrollbackLines * 200,
 		Env:        []string{"NETDOG_SESSION=" + id},

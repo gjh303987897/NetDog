@@ -142,6 +142,7 @@ type Settings struct {
 	RestoreSessions      bool                        `json:"restoreSessions"`
 	DefaultShell         string                      `json:"defaultShell,omitempty"`
 	ScrollbackLines      int                         `json:"scrollbackLines"`
+	TerminalBackgrounds  TerminalBackgrounds         `json:"terminalBackgrounds,omitzero"`
 	TerminalFontSize     float32                     `json:"terminalFontSize"`
 	SyncToken            string                      `json:"syncToken,omitempty"`
 	SyncGistID           string                      `json:"syncGistId,omitempty"`
@@ -204,6 +205,8 @@ func DefaultSettings() Settings {
 // NormalizeSettings fills missing values and clamps ranges.
 func NormalizeSettings(settings Settings) Settings {
 	settings.TerminalTelemetry = settings.TerminalTelemetry.Normalized()
+	settings.TerminalBackgrounds.Light = settings.TerminalBackgrounds.Light.Normalized()
+	settings.TerminalBackgrounds.Dark = settings.TerminalBackgrounds.Dark.Normalized()
 	settings.SSHReconnectAttempts, settings.SSHReconnectSeconds = settings.SSHReconnectLimits()
 	settings.Shortcuts = NormalizeShortcutOverrides(settings.Shortcuts)
 	settings.Language = NormalizeLanguage(settings.Language)

@@ -39,6 +39,17 @@ func View(c *ui.Context, t *Terminal) ui.Element {
 
 // ViewRows optionally redraws individual rows without changing the emulator.
 func ViewRows(c *ui.Context, t *Terminal, draw RowPainter) ui.Element {
+	return ViewSurface(c, t, draw, nil)
+}
+
+// BackgroundPainter paints the ordinary terminal backdrop before the grid.
+// Applications that set their own background or enter the alternate screen
+// retain the terminal's solid background.
+type BackgroundPainter func(p *ui.Painter, bounds ui.Rect, bg, fg ui.Color)
+
+// ViewSurface adds an optional backdrop without changing input, cell styles,
+// or the position of any terminal output.
+func ViewSurface(c *ui.Context, t *Terminal, draw RowPainter, background BackgroundPainter) ui.Element {
 	v := t.viewOf(c)
 	// A terminal's grid is left to right in a right-to-left interface too.
 	e := ui.Box(c).Direction(ui.LeftToRight).Focusable().FocusRing(false).Clip().Label("Terminal")
@@ -50,7 +61,7 @@ func ViewRows(c *ui.Context, t *Terminal, draw RowPainter) ui.Element {
 	e.Cursor(cursor)
 	e.HandleInput(v.input)
 	e.TextCaret(v.caret())
-	e.Draw(func(p *ui.Painter, r ui.Rect) { v.paint(p, r, draw) })
+	e.Draw(func(p *ui.Painter, r ui.Rect) { v.paint(p, r, draw, background) })
 	e.ContextMenu(v.menu)
 	return e
 }

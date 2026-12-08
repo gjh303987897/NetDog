@@ -239,6 +239,7 @@ func (a *App) showMobilePage(page mobilePage) {
 	a.mobile.page = page
 	a.settingsOutput = false
 	a.settingsTelemetry = false
+	a.terminalBackground.settings = false
 	if page != mobileSessions {
 		a.monitorOpen = false
 	}
@@ -405,6 +406,10 @@ func (a *App) mobileSessionsView(c *ui.Context, colors theme.Palette, wide bool)
 }
 
 func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
+	if a.terminalBackground.settings {
+		a.terminalBackgroundSettingsPage(c, c.Theme().Background)
+		return
+	}
 	if a.settingsTelemetry {
 		a.terminalTelemetrySettingsPage(c, c.Theme().Background)
 		return
@@ -456,6 +461,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 			a.sshReconnectSettings(c)
 			ui.Text(c, a.T("Terminal")).FontSize(13).Bold()
 			a.terminalFontSetting(c.Key("terminal-font"))
+			a.terminalBackgroundSetting(c)
 			a.terminalHighlightSettings(c)
 			a.terminalOutputSetting(c)
 			a.terminalTelemetrySetting(c)
@@ -476,6 +482,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 	if console {
 		label = a.T("LXC terminal")
 	}
+	backdrop := a.terminalBackdrop(c.Theme().Dark, c.Preferences().HighContrast)
 	terminalViewport(c, func() {
 		surface := ui.ButtonBase(c.Key("command-terminal")).Fill().Padding(0).Clip().Label(label)
 		if connected && a.mobile.apple {
@@ -489,7 +496,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 		}
 		drawMobileTerminal(surface, term.session, font, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
 			term.history, term.offset = frame.History, frame.Offset
-		}, a.terminalInlineLookup(id))
+		}, a.terminalInlineLookup(id), &backdrop)
 		a.terminalConnectionOverlay(c, id)
 		if tab, ok := a.session(id); ok {
 			a.sshReconnectStatus(c, tab)
@@ -518,8 +525,12 @@ func (a *App) mobileTerminalFont(maxSize float32) ui.Font {
 }
 
 func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font ui.Font, connected bool,
-	offset func() int, update func(mobileterm.Frame), lookup func(any) (inlineOutputRow, bool)) {
+	offset func() int, update func(mobileterm.Frame), lookup func(any) (inlineOutputRow, bool), backdrop *terminalBackdrop) {
 	lh := font.Size * 1.26
+	var palette *ui.Theme
+	if backdrop != nil {
+		palette = terminalBackdropPalette(backdrop.dark)
+	}
 	surface.Draw(func(p *ui.Painter, r ui.Rect) {
 		span := ui.Span{Text: "M", Font: font.Family, Size: font.Size, Weight: font.Weight}
 		cw, _ := p.MeasureText(0, span)
@@ -534,12 +545,23 @@ func drawMobileTerminal(surface ui.Element, terminal *mobileterm.Session, font u
 		if offset != nil {
 			scroll = offset()
 		}
-		frame := terminal.Frame(scroll)
+		var frame mobileterm.Frame
+		if palette != nil {
+			rgba := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255} }
+			frame = terminal.FrameWithColors(scroll, rgba(palette.Text), rgba(palette.Background))
+		} else {
+			frame = terminal.Frame(scroll)
+		}
 		if update != nil {
 			update(frame)
 		}
 		fg, bg := mobileColor(frame.FG, ui.Hex("#e5e7eb")), mobileColor(frame.BG, ui.Hex("#101218"))
-		p.Fill(ui.Rect{X: r.X - 4, Y: r.Y - 4, W: r.W + 8, H: r.H + 8}, bg, 0)
+		bounds := ui.Rect{X: r.X - 4, Y: r.Y - 4, W: r.W + 8, H: r.H + 8}
+		if backdrop != nil && frame.DefaultBG && !frame.Alternate {
+			backdrop.paint(p, bounds, bounds, bg, fg)
+		} else {
+			p.Fill(bounds, bg, 0)
+		}
 		for y, line := range frame.Lines {
 			if lookup != nil && y < len(frame.RowIDs) && frame.RowIDs[y] != nil {
 				if format, ok := lookup(frame.RowIDs[y]); ok {
