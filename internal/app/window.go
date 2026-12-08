@@ -130,20 +130,23 @@ func (a *App) integratedHeader(c *ui.Context) ui.Element {
 		Height(height).
 		Shrink(0).Padding(top, bar.Right+6, bottom, bar.Left+6).
 		AlignItems(ui.Center).Gap(6)
+	seen := ui.Local(header, "tabs-initialized", func() bool { return false })
+	afterFirstFrame := *seen
+	*seen = true
 	header.Children(func() {
 		if side == titleBarSideLeft {
 			a.titleBarBrand(c)
 			a.sidebarToggleButton(c)
 			a.titleBarDragArea(c)
 			if len(a.Sessions) > 0 {
-				a.sessionTabs(c)
+				a.sessionTabs(c, afterFirstFrame)
 			}
 			a.newTerminalButton(c)
 		} else {
 			a.newTerminalButton(c)
 			a.sidebarToggleButton(c)
 			if len(a.Sessions) > 0 {
-				a.sessionTabs(c)
+				a.sessionTabs(c, afterFirstFrame)
 			}
 			a.titleBarDragArea(c)
 			a.titleBarBrand(c)

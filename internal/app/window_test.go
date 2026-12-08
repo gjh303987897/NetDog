@@ -317,6 +317,113 @@ func TestTitleBarSelectionSlidesBetweenTabs(t *testing.T) {
 	}
 }
 
+func TestTitleBarCloseReflowsRemainingTabs(t *testing.T) {
+	app := New()
+	app.WindowOptions("darwin")
+	app.Sessions = []domain.Session{
+		{ID: "a", Title: "First shell", Status: domain.SessionConnecting},
+		{ID: "b", Title: "Second shell", Status: domain.SessionConnecting},
+		{ID: "c", Title: "Third shell", Status: domain.SessionConnecting},
+	}
+	app.Active = "a"
+	tt := ui.NewTester(app.View, 980, 600)
+	first, _ := tt.Find("First shell")
+	second, _ := tt.Find("Second shell")
+	third, _ := tt.Find("Third shell")
+	if err := tt.Click("Close First shell"); err != nil {
+		t.Fatal(err)
+	}
+	if app.Active != "b" || len(app.Sessions) != 2 || tt.HasText("First shell") {
+		t.Fatal("closing the tab did not immediately remove it and select its neighbor")
+	}
+	if start, _ := tt.Find("Second shell"); start.X != second.X {
+		t.Fatalf("the second tab jumped at the start: before=%v after=%v", second.X, start.X)
+	}
+	tt.Advance(sessionTabReflow / 2)
+	tt.Frame()
+	mid, _ := tt.Find("Second shell")
+	if mid.X <= first.X || mid.X >= second.X {
+		t.Fatalf("the second tab did not slide into the vacated space: x=%v, want between %v and %v", mid.X, first.X, second.X)
+	}
+	if err := tt.Click("Close Second shell"); err != nil {
+		t.Fatal(err)
+	}
+	if app.Active != "c" || len(app.Sessions) != 1 {
+		t.Fatalf("the second close action failed during reflow: active=%q tabs=%d", app.Active, len(app.Sessions))
+	}
+	if start, _ := tt.Find("Third shell"); start.X <= first.X || start.X >= third.X {
+		t.Fatalf("another close did not continue from the current position: x=%v", start.X)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if end, _ := tt.Find("Third shell"); end.X != first.X {
+		t.Fatalf("Reduce Motion did not settle reflow: x=%v, want %v", end.X, first.X)
+	}
+}
+
+func TestTitleBarNewTabFadesInPlace(t *testing.T) {
+	app := New()
+	app.WindowOptions("darwin")
+	tt := ui.NewTester(app.View, 980, 600)
+	app.Sessions = []domain.Session{{ID: "a", Title: "New shell", Status: domain.SessionConnecting}}
+	app.Active = "a"
+	tt.Frame()
+	start, ok := tt.Find("New shell")
+	if !ok {
+		t.Fatal("the first tab is unavailable during its entrance")
+	}
+	image := tt.Image()
+	x, y := int(start.X+13), int(start.Y+6)
+	first := image.RGBAAt(x, y)
+	tt.Advance(sessionTabReflow / 2)
+	mid := tt.Image().RGBAAt(x, y)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	end := tt.Image().RGBAAt(x, y)
+	if first == mid || mid == end {
+		t.Fatalf("the first tab did not fade in and then settle: first=%v mid=%v end=%v", first, mid, end)
+	}
+	if r, _ := tt.Find("New shell"); r != start {
+		t.Fatalf("the entrance changed the tab's position: before=%+v after=%+v", start, r)
+	}
+}
+
+func TestTitleBarOverflowHintsFollowScrollAndResize(t *testing.T) {
+	app := New()
+	app.WindowOptions("linux")
+	app.Settings.UIStyle = domain.UIStyleClassic
+	for i := range 6 {
+		app.Sessions = append(app.Sessions, domain.Session{ID: fmt.Sprint(i), Title: fmt.Sprintf("Terminal %d with a long title", i)})
+	}
+	app.Active = ""
+	app.Section = SectionServices
+	tt := ui.NewTesterWith(app.View, 860, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tabs, _ := tt.Find("Session tabs")
+	tt.Scroll(tabs.X+tabs.W/2, tabs.Y+tabs.H/2, app.sessionTabScroll.MaxX/2, 0)
+	tt.Frame()
+	// Both edges should blend toward the strip's backing color.
+	before := tt.Image()
+	bg := app.theme.Background
+	if app.sessionTabScroll.X <= 0 || app.sessionTabScroll.X >= app.sessionTabScroll.MaxX {
+		t.Fatal("the strip did not scroll to the middle")
+	}
+	distance := func(x float32) int {
+		pixel := before.RGBAAt(int(x), int(tabs.Y+5))
+		return abs(int(pixel.R)-int(bg.R)) + abs(int(pixel.G)-int(bg.G)) + abs(int(pixel.B)-int(bg.B))
+	}
+	if distance(tabs.X+6) >= distance(tabs.X+16) || distance(tabs.X+tabs.W-6) >= distance(tabs.X+tabs.W-16) {
+		t.Fatal("the scrolled strip does not fade toward both outer edges")
+	}
+	tt.SetSize(2200, 480)
+	tt.Frame()
+	if app.sessionTabScroll.X != 0 || app.sessionTabScroll.MaxX != 0 {
+		t.Fatal("resizing the strip did not remove its horizontal overflow")
+	}
+	tabs, _ = tt.Find("Session tabs")
+	after := tt.Image()
+	if after.RGBAAt(int(tabs.X+tabs.W-6), int(tabs.Y+9)) != after.RGBAAt(int(tabs.X+tabs.W-19), int(tabs.Y+9)) {
+		t.Fatal("the right edge still fades after all tabs fit")
+	}
+}
+
 func TestTitleBarSessionStatusFollowsConnection(t *testing.T) {
 	for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
 		t.Run(string(style), func(t *testing.T) {

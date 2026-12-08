@@ -1052,7 +1052,7 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 	})
 }
 
-func (a *App) sessionTabs(c *ui.Context) {
+func (a *App) sessionTabs(c *ui.Context, afterFirstFrame bool) {
 	tabs := ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Session tabs")).Grow(1).
 		TrackScroll(&a.sessionTabScroll).HandleInput(a.scrollSessionTabs)
 	glass, mac := a.glassAppearance(), a.macAppearance()
@@ -1068,6 +1068,8 @@ func (a *App) sessionTabs(c *ui.Context) {
 	} else {
 		tabs.Background(c.Theme().Text.Alpha(0.05))
 	}
+	sessionTabOverflow(c, tabs, &a.sessionTabScroll, glass)
+	layout := sessionTabLayout(c)
 	tabs.Children(func() {
 		row := ui.Row(c).Role(ui.RoleTabList).Gap(2).Padding(3).AlignItems(ui.Center)
 		if mac {
@@ -1082,6 +1084,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 			var previousBox ui.Rect
 			var selectedTab ui.Element
 			var selectedID string
+			var closeID, closePaneID string
 			hasTab := false
 			for _, session := range a.Sessions {
 				if session.RootID != "" {
@@ -1093,7 +1096,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 						border = c.Theme().TextMuted
 					}
 					ui.Box(c.Key("tab-divider-"+session.ID)).Size(1, 14).Shrink(0).
-						Background(border).IgnoreInput(true).AccessHidden(true)
+						Background(border).IgnoreInput(true).AccessHidden(true).Transition(layout)
 				}
 				hasTab = true
 				title := session.TabTitle()
@@ -1104,7 +1107,8 @@ func (a *App) sessionTabs(c *ui.Context) {
 				}
 				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Role(ui.RoleTab).AccessSelected(selected).Label(title).Description(status).
 					Tooltip(title+"\n"+status).
-					Shrink(0).Padding(7, 10).Radius(6).FocusRingOffset(-2)
+					Shrink(0).Padding(7, 10).Radius(6).FocusRingOffset(-2).Transition(layout)
+				sessionTabIntro(c, tab, afterFirstFrame)
 				if mac {
 					tab.Height(macTitleBarControlSize).Padding(0, 7).Radius(7).AlignItems(ui.Center)
 				} else if glass {
@@ -1143,7 +1147,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 							Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
 							ui.Icon(c, iconClose).FontSize(11)
 						}).Clicked() {
-							a.CloseSession(session.ID)
+							closeID = session.ID
 						}
 					})
 				})
@@ -1170,7 +1174,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 							closePane.Shortcut(mods, key)
 						}
 						if closePane.Chosen() {
-							a.closePane(target)
+							closePaneID = target
 						}
 					}
 					closeTab := m.Item(a.T("Close tab")).ID("close-tab").Disabled(disabled)
@@ -1180,7 +1184,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 						}
 					}
 					if closeTab.Chosen() {
-						a.CloseSession(session.ID)
+						closeID = session.ID
 					}
 				})
 				if tab.Clicked() {
@@ -1189,6 +1193,16 @@ func (a *App) sessionTabs(c *ui.Context) {
 			}
 			motion.draw(c, row, selectedTab, selectedID, previousBox, tabs.LayoutBounds(), glass, mac)
 			a.revealedTab = activeRoot
+			// Closing a tab compacts Sessions. Finish walking it before
+			// closing so the row never builds a duplicate tab.
+			if closeID != "" {
+				a.CloseSession(closeID)
+				c.Invalidate()
+			}
+			if closePaneID != "" {
+				a.closePane(closePaneID)
+				c.Invalidate()
+			}
 		})
 	})
 }
