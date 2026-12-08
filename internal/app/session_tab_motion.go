@@ -21,7 +21,7 @@ func (s *sessionTabSelection) position(now time.Time) ui.Rect {
 		W: mix(s.from.W, s.to.W), H: mix(s.from.H, s.to.H)}
 }
 
-func (s *sessionTabSelection) draw(c *ui.Context, row, tab ui.Element, id string, previous, viewport ui.Rect, glass bool) {
+func (s *sessionTabSelection) draw(c *ui.Context, row, tab ui.Element, id string, previous, viewport ui.Rect, glass, mac bool) {
 	if id == "" {
 		*s = sessionTabSelection{}
 		return
@@ -56,7 +56,19 @@ func (s *sessionTabSelection) draw(c *ui.Context, row, tab ui.Element, id string
 
 	t := c.Theme()
 	fill, border, radius := t.Surface, t.Border, float32(6)
-	if glass {
+	if mac {
+		accent := t.Accent
+		if !c.WindowActive() {
+			accent = t.TextMuted
+		}
+		fill, border, radius = accent.Alpha(0.14), accent.Alpha(0.5), 7
+		if tab.Pressed() {
+			fill = accent.Alpha(0.23)
+		}
+		if c.Preferences().HighContrast {
+			fill, border = t.Surface, t.Text
+		}
+	} else if glass {
 		opacity := float32(0.09)
 		if !c.WindowActive() {
 			opacity = 0.045

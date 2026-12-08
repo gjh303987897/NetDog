@@ -15,7 +15,12 @@ import (
 	"netdog/internal/theme"
 )
 
-const integratedTitleBarHeight = 44
+const (
+	integratedTitleBarHeight = 44
+	macTitleBarHeight        = 34
+	macTitleBarControlSize   = 26
+	macTitleBarDragWidth     = 28
+)
 
 type titleBarSide uint8
 
@@ -46,6 +51,9 @@ func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 	}
 	if platform == "darwin" {
 		opts.TitleBarStyle = mygo.TitleBarHiddenInset
+		// AppKit still draws and handles the traffic lights. MyGo reports
+		// a symmetrically padded band around this native button group.
+		opts.TrafficLightPosition = &mygo.Point{X: 14, Y: 10}
 		if a.nativeGlass {
 			// MyGo places regional AppKit glass below the UI renderer.
 			// Give it an opaque window background that matches our canvas,
@@ -100,13 +108,27 @@ func (a *App) titleBarButtonSide(bar ui.TitleBar) titleBarSide {
 func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 	bar := c.TitleBar()
 	side := a.titleBarButtonSide(bar)
+	height := float32(integratedTitleBarHeight)
+	var top, bottom float32
+	if a.macAppearance() {
+		height = max(macTitleBarHeight, bar.Height, bar.Bottom)
+		if bar.Height > 0 {
+			// Center on the native buttons even if app zoom makes their
+			// band shorter than the space the app's own controls need.
+			halfControl := float32(macTitleBarControlSize)/2 + 1
+			center := min(height-halfControl, max(halfControl, bar.Height/2))
+			top, bottom = max(0, 2*center-height), max(0, height-2*center)
+		}
+	} else {
+		height = max(height, bar.Height, bar.Bottom)
+	}
 	// Insets are in logical units and can change with DPI, desktop button
 	// placement, maximization and fullscreen. Never position OS controls here.
 	// Make the entire unused header draggable, including empty space inside
 	// the growing tab strip. Interactive descendants take their own clicks.
 	header := ui.Row(c.Key("integrated-titlebar")).Label(a.T("Window title bar")).DragWindow().
-		Height(max(integratedTitleBarHeight, bar.Height, bar.Bottom)).
-		Shrink(0).Padding(0, bar.Right+6, 0, bar.Left+6).
+		Height(height).
+		Shrink(0).Padding(top, bar.Right+6, bottom, bar.Left+6).
 		AlignItems(ui.Center).Gap(6)
 	if !a.glassAppearance() {
 		header.Background(colors.PanelRaised)
@@ -152,8 +174,19 @@ func (a *App) titleBarDragArea(c *ui.Context) {
 	} else {
 		// Keep a usable drag target when the tab strip overflows. This sits
 		// inside the bar, so the new-terminal button can reach the opposite edge.
-		drag.Width(64)
+		width := float32(64)
+		if a.macAppearance() {
+			width = macTitleBarDragWidth
+		}
+		drag.Width(width)
 	}
+}
+
+func (a *App) workspaceTopInset() float32 {
+	if a.macAppearance() {
+		return 3
+	}
+	return 6
 }
 
 type tabRenameDialog struct {

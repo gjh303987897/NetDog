@@ -54,7 +54,7 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 			*previousSidebarHidden = sidebarHidden
 		}
 		if a.glassAppearance() {
-			content.Margin(6, 10, 10, 10).Radius(18).Clip()
+			content.Margin(a.workspaceTopInset(), 10, 10, 10).Radius(18).Clip()
 			if c.Preferences().HighContrast {
 				content.Border(1, c.Theme().Border)
 			}
@@ -581,7 +581,7 @@ func (a *App) sidebar(c *ui.Context, colors theme.Palette, inTerminal bool) {
 	// outer slot keeps its old width, including in narrow and split views.
 	slot := ui.Column(c).Width(sidebarWidth)
 	if a.glassAppearance() {
-		slot.Padding(6, 0, 10, 10)
+		slot.Padding(a.workspaceTopInset(), 0, 10, 10)
 	}
 	slot.Children(func() {
 		sidebar := ui.Column(c.Key("sidebar")).Fill()
@@ -1028,8 +1028,10 @@ func (a *App) field(c *ui.Context, label string, value *string, placeholder stri
 func (a *App) sessionTabs(c *ui.Context) {
 	tabs := ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Session tabs")).Grow(1).
 		TrackScroll(&a.sessionTabScroll).HandleInput(a.scrollSessionTabs)
-	glass := a.glassAppearance()
-	if glass {
+	glass, mac := a.glassAppearance(), a.macAppearance()
+	if mac {
+		tabs.Height(macTitleBarControlSize + 2)
+	} else if glass {
 		tabs.Height(32).Radius(16)
 		a.navigationSurface(c, tabs, c.Theme().Surface)
 	} else {
@@ -1037,7 +1039,9 @@ func (a *App) sessionTabs(c *ui.Context) {
 	}
 	tabs.Children(func() {
 		row := ui.Row(c).Role(ui.RoleTabList).Gap(2).Padding(6).AlignItems(ui.Center)
-		if glass {
+		if mac {
+			row.Gap(4).Padding(1, 0)
+		} else if glass {
 			row.Padding(3)
 		}
 		row.Children(func() {
@@ -1049,10 +1053,20 @@ func (a *App) sessionTabs(c *ui.Context) {
 			var previousBox ui.Rect
 			var selectedTab ui.Element
 			var selectedID string
+			hasTab := false
 			for _, session := range a.Sessions {
 				if session.RootID != "" {
 					continue
 				}
+				if mac && hasTab {
+					border := c.Theme().Text.Alpha(0.18)
+					if c.Preferences().HighContrast {
+						border = c.Theme().TextMuted
+					}
+					ui.Box(c.Key("tab-divider-"+session.ID)).Size(1, 14).Shrink(0).
+						Background(border).IgnoreInput(true).AccessHidden(true)
+				}
+				hasTab = true
 				title := session.TabTitle()
 				selected := activeRoot == session.ID && a.Section == SectionHosts
 				status := a.sessionStatusLabel(session)
@@ -1062,7 +1076,9 @@ func (a *App) sessionTabs(c *ui.Context) {
 				tab := ui.ButtonBase(c.Key("tab-"+session.ID)).Role(ui.RoleTab).AccessSelected(selected).Label(title).Description(status).
 					Tooltip(title+"\n"+status).
 					Shrink(0).Padding(7, 10).Radius(6).FocusRingOffset(-2)
-				if glass {
+				if mac {
+					tab.Height(macTitleBarControlSize).Padding(0, 7).Radius(7).AlignItems(ui.Center)
+				} else if glass {
 					tab.Padding(3, 8).Radius(13)
 					if c.Preferences().HighContrast {
 						tab.Padding(4, 9)
@@ -1082,13 +1098,19 @@ func (a *App) sessionTabs(c *ui.Context) {
 					tab.Background(c.Theme().SurfaceHover)
 				}
 				tab.Children(func() {
-					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(18, 18).Shrink(0).Radius(4).Center().
+					contents := ui.Row(c).Gap(7).AlignItems(ui.Center)
+					iconSize, badgeSize, dotSize := float32(14), float32(18), float32(8)
+					if mac {
+						contents.Gap(5)
+						iconSize, badgeSize, dotSize = 12, 16, 6
+					}
+					contents.Children(func() {
+						ui.Box(c).Size(badgeSize, badgeSize).Shrink(0).Radius(4).Center().
 							Background(c.Theme().Selection).Children(func() {
-							ui.Icon(c, a.sessionTabIcon(session)).FontSize(14).TextColor(c.Theme().Text)
+							ui.Icon(c, a.sessionTabIcon(session)).FontSize(iconSize).TextColor(c.Theme().Text)
 						})
 						ui.Text(c, title).SingleLine().MaxWidth(180)
-						ui.Box(c).Size(8, 8).Shrink(0).Radius(4).Background(sessionTabStatusColor(c.Theme(), session))
+						ui.Box(c).Size(dotSize, dotSize).Shrink(0).Radius(dotSize / 2).Background(sessionTabStatusColor(c.Theme(), session))
 						if ui.ButtonBase(c).Label(a.T("Close %s", title)).Tooltip(a.T("Close")).Disabled(!a.canCloseSession(session.ID)).
 							Size(20, 20).Radius(4).FocusRingOffset(-1).Children(func() {
 							ui.Icon(c, iconClose).FontSize(11)
@@ -1137,7 +1159,7 @@ func (a *App) sessionTabs(c *ui.Context) {
 					a.SelectSession(session.ID)
 				}
 			}
-			motion.draw(c, row, selectedTab, selectedID, previousBox, tabs.LayoutBounds(), glass)
+			motion.draw(c, row, selectedTab, selectedID, previousBox, tabs.LayoutBounds(), glass, mac)
 			a.revealedTab = activeRoot
 		})
 	})
@@ -1185,10 +1207,25 @@ func (a *App) scrollSessionTabs(ev ui.InputEvent) bool {
 
 func (a *App) newTerminalButton(c *ui.Context) {
 	button := ui.ButtonBase(c).Label(a.T("New local terminal")).Tooltip(a.T("New local terminal")).Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2)
-	if a.glassAppearance() {
-		button.Size(32, 32)
+	if a.macAppearance() {
+		t := c.Theme()
+		fill := t.Text.Alpha(0.06)
+		if button.Pressed() {
+			fill = t.SurfacePressed
+		} else if button.Hovered() {
+			fill = t.SurfaceHover
+		}
+		button.Size(macTitleBarControlSize, macTitleBarControlSize).Radius(7).Background(fill)
+		if c.Preferences().HighContrast {
+			button.Border(1, t.Border)
+		}
+	} else {
+		if a.glassAppearance() {
+			button.Size(32, 32)
+		}
+		a.toolbarButton(c, button)
 	}
-	if a.toolbarButton(c, button).Children(func() {
+	if button.Children(func() {
 		icon := ui.Icon(c, iconPlus).FontSize(14)
 		a.pressIconFeedback(c, button, icon)
 	}).Clicked() {

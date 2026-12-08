@@ -132,9 +132,10 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 						t.Fatalf("%s overlaps the native buttons: %+v (width=%v insets=%+v)", label, r, width, tc.bar)
 					}
 				}
-				assertTitleBarEdges(t, tt, tc.side, tc.bar, width, tc.zoom, true)
+				assertTitleBarEdges(t, tt, tc.platform, tc.side, tc.bar, width, tc.zoom, true)
 				top, _ := tt.Find("Search hosts")
-				if top.Y < max(integratedTitleBarHeight*tc.zoom, tc.bar.Height, tc.bar.Bottom) {
+				header, _ := tt.Find("Window title bar")
+				if top.Y < header.Y+header.H || header.H < max(tc.bar.Height, tc.bar.Bottom) {
 					t.Fatalf("sidebar overlaps title bar: %+v", top)
 				}
 				clickWorkspaceNavigation(t, tt, app, "Settings")
@@ -164,11 +165,11 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 				// Native insets disappear in fullscreen, and return on exit.
 				tt.SetTitleBar(ui.TitleBar{})
 				tt.Frame()
-				assertTitleBarEdges(t, tt, tc.side, ui.TitleBar{}, width, tc.zoom, true)
+				assertTitleBarEdges(t, tt, tc.platform, tc.side, ui.TitleBar{}, width, tc.zoom, true)
 				tt.SetTitleBar(tc.bar)
 				tt.SetSize(1180, 760)
 				tt.Frame()
-				assertTitleBarEdges(t, tt, tc.side, tc.bar, 1180, tc.zoom, true)
+				assertTitleBarEdges(t, tt, tc.platform, tc.side, tc.bar, 1180, tc.zoom, true)
 			})
 		}
 	}
@@ -192,7 +193,7 @@ func TestIntegratedTitleBarOverflow(t *testing.T) {
 	if !ok || drag.W < 64 || add.X+add.W > tabs.X || tabs.X+tabs.W > drag.X {
 		t.Fatalf("overflow covers controls or the drag region: tabs=%+v add=%+v drag=%+v", tabs, add, drag)
 	}
-	assertTitleBarEdges(t, tt, titleBarSideRight, ui.TitleBar{Right: 138}, 860, 1, true)
+	assertTitleBarEdges(t, tt, "windows", titleBarSideRight, ui.TitleBar{Right: 138}, 860, 1, true)
 	first, _ := tt.Find("Terminal 00 with a long title")
 	tt.Scroll(tabs.X+tabs.W/2, tabs.Y+tabs.H/2, 10000, 0)
 	last, _ := tt.Find("Terminal 19 with a long title")
@@ -520,7 +521,7 @@ func TestTitleBarOverflowScrollingInputs(t *testing.T) {
 	}
 }
 
-func assertTitleBarEdges(t *testing.T, tt *ui.Tester, side titleBarSide, bar ui.TitleBar, width, zoom float32, hasTabs bool) {
+func assertTitleBarEdges(t *testing.T, tt *ui.Tester, platform string, side titleBarSide, bar ui.TitleBar, width, zoom float32, hasTabs bool) {
 	t.Helper()
 	find := func(label string) ui.Rect {
 		r, ok := tt.Find(label)
@@ -565,7 +566,11 @@ func assertTitleBarEdges(t *testing.T, tt *ui.Tester, side titleBarSide, bar ui.
 		t.Fatalf("terminal strip present=%v, want %v", ok, hasTabs)
 	}
 	if hasTabs {
-		if drag.W < 64*zoom || tabs.W <= 0 || tabs.X < bar.Left || tabs.X+tabs.W > width-bar.Right {
+		dragWidth := float32(64)
+		if platform == "darwin" {
+			dragWidth = macTitleBarDragWidth
+		}
+		if drag.W < dragWidth*zoom || tabs.W <= 0 || tabs.X < bar.Left || tabs.X+tabs.W > width-bar.Right {
 			t.Fatalf("tab overflow covers drag area or OS buttons: tabs=%+v drag=%+v", tabs, drag)
 		}
 		if side == titleBarSideLeft && (drag.X+drag.W > tabs.X || tabs.X+tabs.W > add.X) ||
@@ -597,7 +602,7 @@ func TestEmptyTitleBarEdgePlacement(t *testing.T) {
 			tt := ui.NewTester(app.View, 860, 560)
 			tt.SetTitleBar(tc.bar)
 			tt.Frame()
-			assertTitleBarEdges(t, tt, tc.side, tc.bar, 860, 1, false)
+			assertTitleBarEdges(t, tt, tc.platform, tc.side, tc.bar, 860, 1, false)
 			// The middle becomes a large drag target when there are no tabs.
 			drag, _ := tt.Find("Drag window")
 			if drag.W < 400 {
@@ -625,6 +630,52 @@ func TestTitleBarFollowsLinuxButtonPlacement(t *testing.T) {
 	} {
 		tt.SetTitleBar(tc.bar)
 		tt.Frame()
-		assertTitleBarEdges(t, tt, tc.side, tc.bar, 860, 1, false)
+		assertTitleBarEdges(t, tt, "linux", tc.side, tc.bar, 860, 1, false)
+	}
+}
+
+func TestMacTitleBarControlsAlignAndTabsAreDistinct(t *testing.T) {
+	for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
+		t.Run(string(style), func(t *testing.T) {
+			a := New()
+			a.Settings.UIStyle = style
+			a.Settings.ThemeMode = domain.ThemeLight
+			a.WindowOptions("darwin")
+			a.Section, a.Active = SectionHosts, "a"
+			a.Sessions = []domain.Session{
+				{ID: "a", Title: "First", Status: domain.SessionConnected},
+				{ID: "b", Title: "Second", Status: domain.SessionConnected},
+				{ID: "c", Title: "Third", Status: domain.SessionConnected},
+			}
+			tt := ui.NewTesterWith(a.View, 1100, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetTitleBar(ui.TitleBar{Height: 32, Left: 68, Bottom: 22})
+			find := func(label string) ui.Rect {
+				t.Helper()
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing %q", label)
+				}
+				return r
+			}
+			if header := find("Window title bar"); header.H > 36 || header.H < 32 {
+				t.Fatalf("unexpected compact header bounds: %+v", header)
+			}
+			for _, label := range []string{"Application title", "Hide sidebar", "First", "Second", "Close First", "New local terminal"} {
+				r := find(label)
+				if center := r.Y + r.H/2; math.Abs(float64(center-16)) > 1 {
+					t.Errorf("%q is off the native control center: %+v", label, r)
+				}
+			}
+			first, second, third := find("First"), find("Second"), find("Third")
+			pixels := tt.Image()
+			y := int(second.Y + second.H/2)
+			separator := int((second.X + second.W + third.X) / 2)
+			if third.X <= second.X+second.W || pixels.RGBAAt(separator, y) == pixels.RGBAAt(separator, int(second.Y)+2) {
+				t.Fatal("adjacent inactive tabs have no visible separator")
+			}
+			if pixels.RGBAAt(int(first.X)+3, y) == pixels.RGBAAt(int(second.X)+3, y) {
+				t.Fatal("the selected tab has the same background as an inactive tab")
+			}
+		})
 	}
 }

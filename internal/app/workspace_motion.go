@@ -118,8 +118,11 @@ func disclosureProgress(c *ui.Context, owner ui.Element, open, searching bool, d
 }
 
 func disclosureArrow(c *ui.Context, progress float32) {
-	ui.Box(c).Size(12, 14).Shrink(0).Center().Role(ui.RoleNone).Children(func() {
-		ui.Text(c, "▸").TextColor(c.Theme().TextMuted).Role(ui.RoleNone).Rotate(90 * progress)
+	color := c.Theme().TextMuted
+	ui.Box(c).Size(14, 16).Shrink(0).Role(ui.RoleNone).Rotate(90 * progress).Draw(func(p *ui.Painter, r ui.Rect) {
+		x, y := r.X+r.W/2, r.Y+r.H/2
+		points := [][2]float32{{x - 2, y - 4}, {x + 2, y}, {x - 2, y + 4}}
+		p.StrokePolyline(points, 1.6, color)
 	})
 }
 

@@ -33,7 +33,10 @@ func (a *App) sidebarToggleButton(c *ui.Context) {
 		Size(28, 28).Shrink(0).Radius(6).FocusRingOffset(-2).KeepFocus().
 		Expanded(!a.Settings.SidebarHidden)
 	a.shortcutHint(button, label, domain.ShortcutSidebar)
-	if a.glassAppearance() {
+	if a.macAppearance() {
+		button.Size(macTitleBarControlSize, macTitleBarControlSize)
+	}
+	if a.glassAppearance() && !a.macAppearance() {
 		button.Size(32, 32).Radius(16)
 		a.navigationFeedback(c, button, false)
 	} else if button.Pressed() {
