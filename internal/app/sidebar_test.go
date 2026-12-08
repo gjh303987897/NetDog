@@ -484,7 +484,8 @@ func TestSidebarShortcutFromSearchAndSettingsInput(t *testing.T) {
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Scroll(900, 800, 0, 240)
+	// Bring the full field into view before clicking its center.
+	tt.Scroll(900, 800, 0, 300)
 	field, ok := tt.AccessByRole(ui.RoleTextField, "GitHub token")
 	if !ok || field.Offscreen {
 		t.Fatal("settings input is unavailable")

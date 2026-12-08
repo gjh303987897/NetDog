@@ -175,6 +175,45 @@ func TestIntegratedTitleBarInsetsAndInteractions(t *testing.T) {
 	}
 }
 
+func TestDesktopSurfaceJoinsHeaderToServicesAndTerminal(t *testing.T) {
+	for _, style := range []domain.UIStyle{domain.UIStyleClassic, domain.UIStyleGlass} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/dark=%v", style, dark), func(t *testing.T) {
+				app := New()
+				app.Settings.UIStyle = style
+				app.WindowOptions("darwin")
+				app.Sessions = []domain.Session{{ID: "local", Title: "Local shell", Local: true, Status: domain.SessionConnected}}
+				term := extensionTerminal(t, app, "local")
+				app.Section = SectionServices
+				tt := ui.NewTesterWith(app.View, 1000, 680, ui.TesterOptions{
+					Dark: dark, Preferences: ui.Preferences{ReduceMotion: true},
+				})
+				tt.SetTitleBar(ui.TitleBar{Height: 32, Left: 68, Bottom: 22})
+				checkSurface := func() {
+					t.Helper()
+					drag, _ := tt.Find("Drag window")
+					pixels := tt.Image()
+					header := pixels.RGBAAt(int(drag.X+drag.W/2), int(drag.Y+drag.H/2))
+					if body := pixels.RGBAAt(910, 620); body != header || body.A != 255 {
+						t.Fatalf("the title bar and content have separate backgrounds: header=%v body=%v", header, body)
+					}
+					if pixels.RGBAAt(0, 0) == header || pixels.RGBAAt(999, 0) == header {
+						t.Fatal("the shared surface should have rounded top corners")
+					}
+				}
+				checkSurface()
+				if err := tt.Click("Local shell"); err != nil {
+					t.Fatal(err)
+				}
+				checkSurface()
+				if app.Section != SectionHosts || app.Active != "local" || app.terminals["local"] != term {
+					t.Fatal("switching to the terminal lost the live session")
+				}
+			})
+		}
+	}
+}
+
 func TestIntegratedTitleBarOverflow(t *testing.T) {
 	app := New()
 	app.WindowOptions("windows")
@@ -411,12 +450,11 @@ func TestTitleBarBlankSpaceRemainsAWindowDragHandle(t *testing.T) {
 				app.Sessions = []domain.Session{{ID: "a", Title: "Terminal", Status: domain.SessionConnecting}}
 				app.Active = "a"
 				doubles := 0
-				_, colors := app.appearance(false)
 				tt := ui.NewTester(func(c *ui.Context) {
 					ui.Column(c).Fill().Children(func() {
 						// WindowDoubleClicked observes the same DragWindow input
 						// path as moving/maximizing the real native window.
-						if app.integratedHeader(c, colors).WindowDoubleClicked() {
+						if app.integratedHeader(c).WindowDoubleClicked() {
 							doubles++
 						}
 					})

@@ -18,19 +18,52 @@ import (
 const sidebarWidth float32 = 268
 
 func (a *App) shell(c *ui.Context, colors theme.Palette) {
-	ui.Column(c).Fill().Children(func() {
-		if a.desktopImmersive() {
-			if session, ok := a.session(a.Active); ok {
+	if a.desktopImmersive() {
+		if session, ok := a.session(a.Active); ok {
+			ui.Column(c).Fill().Children(func() {
 				a.remoteDesktopView(c, session)
-				return
-			}
+			})
+			return
 		}
-		a.integratedHeader(c, colors)
-		a.workspace(c, colors)
+	}
+	t := c.Theme()
+	background := a.workspaceBackground(c, colors)
+	ui.Column(c).Fill().Background(t.Background.Mix(t.Border, 0.16)).Children(func() {
+		// Draw one surface behind the header and workspace. It reaches the
+		// top and sides where the OS places its own window controls.
+		surface := ui.Column(c.Key("desktop-surface")).Grow(1).FillWidth().
+			Margin(0, 0, 6, 0).Radius(18).Clip().Background(background)
+		if c.Preferences().HighContrast {
+			surface.InsetShadow(0, 0, 0, 1, t.Border)
+		}
+		surface.Children(func() {
+			a.integratedHeader(c)
+			a.workspace(c, colors, background)
+		})
 	})
 }
 
-func (a *App) workspace(c *ui.Context, colors theme.Palette) {
+func (a *App) workspaceBackground(c *ui.Context, colors theme.Palette) ui.Color {
+	switch a.Section {
+	case SectionHosts:
+		if !a.hostEditor && !a.sftpOpen {
+			if len(a.Sessions) == 0 {
+				return connectionListBackground(c, colors)
+			}
+			if session, ok := a.session(a.Active); ok && session.IsTerminal() && a.terminals[a.Active] != nil {
+				// Match the default terminal canvas while wallpaper and
+				// application-specific terminal colors stay inside the pane.
+				return terminalBackdropPalette(c.Theme().Dark).Background
+			}
+		}
+	case SectionServices, SectionKnownHosts, SectionVNC, SectionDatabase, SectionProxmox,
+		SectionHostFingerprints, SectionPersistentSSH, SectionKeychain, SectionSnippets, SectionPorts:
+		return connectionListBackground(c, colors)
+	}
+	return colors.Panel
+}
+
+func (a *App) workspace(c *ui.Context, colors theme.Palette, background ui.Color) {
 	ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
 		session, active := a.session(a.Active)
 		inTerminal := active && session.Kind == "" && session.Desktop == "" && a.Section == SectionHosts && !a.hostEditor && !a.sftpOpen
@@ -40,24 +73,16 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette) {
 		sidebarHidden := a.Settings.SidebarHidden
 		if !sidebarHidden {
 			a.sidebar(c, colors, inTerminal)
-			if !a.glassAppearance() {
-				ui.Divider(c).Background(colors.SidebarLine)
-			}
 		}
 		// Keep the content identity and keyboard focus when navigation is
 		// removed or restored before it in the layout.
-		content := ui.Column(c.Key("workspace-content")).Grow(1).Background(colors.Panel)
+		content := ui.Column(c.Key("workspace-content")).Grow(1).MinWidth(0).MinHeight(0).
+			Margin(a.workspaceTopInset(), 8, 6, 8).Clip().Background(background)
 		previousSidebarHidden := ui.Local(content, "sidebar-hidden", func() bool { return sidebarHidden })
 		if *previousSidebarHidden != sidebarHidden {
 			// Resize terminal panes immediately when the workspace width changes.
 			c.DisableAnimations()
 			*previousSidebarHidden = sidebarHidden
-		}
-		if a.glassAppearance() {
-			content.Margin(a.workspaceTopInset(), 10, 10, 10).Radius(18).Clip()
-			if c.Preferences().HighContrast {
-				content.Border(1, c.Theme().Border)
-			}
 		}
 		content.Children(func() {
 			body := ui.Box(c.Key("workspace-body")).Grow(1)
@@ -577,19 +602,13 @@ func (a *App) settingSwitch(c *ui.Context, label string, value *bool) {
 }
 
 func (a *App) sidebar(c *ui.Context, colors theme.Palette, inTerminal bool) {
-	// In glass mode the navigation pane floats inside the canvas. The
-	// outer slot keeps its old width, including in narrow and split views.
-	slot := ui.Column(c).Width(sidebarWidth)
-	if a.glassAppearance() {
-		slot.Padding(a.workspaceTopInset(), 0, 10, 10)
-	}
+	slot := ui.Column(c).Width(sidebarWidth).Padding(a.workspaceTopInset(), 0, 6, 8)
 	slot.Children(func() {
-		sidebar := ui.Column(c.Key("sidebar")).Fill()
-		if a.glassAppearance() {
-			sidebar.Radius(20).Clip()
-			if !c.Preferences().HighContrast {
-				sidebar.Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, 0.10))
-			}
+		sidebar := ui.Column(c.Key("sidebar")).Fill().Radius(16).Clip()
+		if !c.Preferences().HighContrast {
+			sidebar.Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.12))
+		} else if !a.glassAppearance() {
+			sidebar.Border(1, c.Theme().Border)
 		}
 		a.navigationSurface(c, sidebar, colors.Sidebar)
 		sidebar.Children(func() { a.sidebarContents(c, colors, inTerminal) })
@@ -1037,20 +1056,22 @@ func (a *App) sessionTabs(c *ui.Context) {
 	tabs := ui.ScrollHorizontal(c.Key("session-tabs")).Label(a.T("Session tabs")).Grow(1).
 		TrackScroll(&a.sessionTabScroll).HandleInput(a.scrollSessionTabs)
 	glass, mac := a.glassAppearance(), a.macAppearance()
+	height := float32(32)
 	if mac {
-		tabs.Height(macTitleBarControlSize + 2)
-	} else if glass {
-		tabs.Height(32).Radius(16)
+		height = macTitleBarControlSize + 2
+	}
+	tabs.Height(height).Radius(height / 2)
+	if glass {
 		a.navigationSurface(c, tabs, c.Theme().Surface)
+	} else if c.Preferences().HighContrast {
+		tabs.Background(c.Theme().Surface).Border(1, c.Theme().Border)
 	} else {
-		tabs.FillHeight()
+		tabs.Background(c.Theme().Text.Alpha(0.05))
 	}
 	tabs.Children(func() {
-		row := ui.Row(c).Role(ui.RoleTabList).Gap(2).Padding(6).AlignItems(ui.Center)
+		row := ui.Row(c).Role(ui.RoleTabList).Gap(2).Padding(3).AlignItems(ui.Center)
 		if mac {
-			row.Gap(4).Padding(1, 0)
-		} else if glass {
-			row.Padding(3)
+			row.Gap(4).Padding(1, 4)
 		}
 		row.Children(func() {
 			motion := ui.Local(row, "session-tab-selection", func() sessionTabSelection { return sessionTabSelection{} })
@@ -1088,9 +1109,8 @@ func (a *App) sessionTabs(c *ui.Context) {
 					tab.Height(macTitleBarControlSize).Padding(0, 7).Radius(7).AlignItems(ui.Center)
 				} else if glass {
 					tab.Padding(3, 8).Radius(13)
-					if c.Preferences().HighContrast {
-						tab.Padding(4, 9)
-					}
+				} else {
+					tab.Padding(3, 8)
 				}
 				if activeRoot == session.ID && a.revealedTab != activeRoot {
 					tab.ScrollIntoView()

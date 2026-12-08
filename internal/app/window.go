@@ -105,7 +105,7 @@ func (a *App) titleBarButtonSide(bar ui.TitleBar) titleBarSide {
 	return titleBarSideRight
 }
 
-func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
+func (a *App) integratedHeader(c *ui.Context) ui.Element {
 	bar := c.TitleBar()
 	side := a.titleBarButtonSide(bar)
 	height := float32(integratedTitleBarHeight)
@@ -130,9 +130,6 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 		Height(height).
 		Shrink(0).Padding(top, bar.Right+6, bottom, bar.Left+6).
 		AlignItems(ui.Center).Gap(6)
-	if !a.glassAppearance() {
-		header.Background(colors.PanelRaised)
-	}
 	header.Children(func() {
 		if side == titleBarSideLeft {
 			a.titleBarBrand(c)
@@ -152,9 +149,6 @@ func (a *App) integratedHeader(c *ui.Context, colors theme.Palette) ui.Element {
 			a.titleBarBrand(c)
 		}
 	})
-	if !a.glassAppearance() {
-		ui.Divider(c).Background(c.Theme().Border)
-	}
 	return header
 }
 

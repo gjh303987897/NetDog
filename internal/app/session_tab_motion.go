@@ -56,7 +56,7 @@ func (s *sessionTabSelection) draw(c *ui.Context, row, tab ui.Element, id string
 
 	t := c.Theme()
 	fill, border, radius := t.Surface, t.Border, float32(6)
-	if mac {
+	if mac && !glass {
 		accent := t.Accent
 		if !c.WindowActive() {
 			accent = t.TextMuted
@@ -77,6 +77,9 @@ func (s *sessionTabSelection) draw(c *ui.Context, row, tab ui.Element, id string
 			opacity = 0.14
 		}
 		fill, border, radius = t.Text.Alpha(opacity), ui.Transparent, 13
+		if mac {
+			radius = 7
+		}
 		if c.Preferences().HighContrast {
 			border = t.Border
 		}

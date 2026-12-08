@@ -47,6 +47,7 @@ func TestSettingsScrollAndSave(t *testing.T) {
 			if err := tt.Click("Settings"); err != nil {
 				t.Fatal(err)
 			}
+			tt.Advance(2 * navigationDuration)
 			const intro = "Application behavior is stored in the native vault file."
 			top, ok := tt.Find(intro)
 			if !ok || top.Y < 42 || top.Y+top.H >= float32(tc.height) {
