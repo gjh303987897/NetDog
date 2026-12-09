@@ -61,7 +61,11 @@ func ViewSurface(c *ui.Context, t *Terminal, draw RowPainter, background Backgro
 	e.Cursor(cursor)
 	e.HandleInput(v.input)
 	e.TextCaret(v.caret())
-	e.Draw(func(p *ui.Painter, r ui.Rect) { v.paint(p, r, draw, background) })
+	now := c.Now()
+	e.Draw(func(p *ui.Painter, r ui.Rect) {
+		v.paint(p, r, draw, background)
+		v.waterDrop.paint(p, r, now)
+	})
 	e.ContextMenu(v.menu)
 	return e
 }
@@ -227,6 +231,7 @@ type view struct {
 	// extending keeps a Shift-click drag anchored to the existing selection.
 	extending bool
 	pointer   [2]float32
+	waterDrop waterDrop
 	// barHeld tells that the primary button drags the scroll bar, held
 	// barGrab DIPs below the thumb's top; overBar that the pointer is over
 	// the bar, as of its last move, and barHover as of the last build;
@@ -354,6 +359,9 @@ func (v *view) build(c *ui.Context, e ui.Element) {
 	reads := t.clipReads
 	t.clipReads = nil
 	term := t.term
+	if v.waterDrop.active() && (term == nil || term.MouseTracking()) {
+		v.waterDrop = waterDrop{}
+	}
 	searching := term != nil && t.find.drive(term)
 	searched := t.find.status
 	// A synchronized update that does not end shows a second after it
@@ -393,6 +401,7 @@ func (v *view) build(c *ui.Context, e ui.Element) {
 			v.preedit, v.pending = "", nil
 		}
 	}
+	v.waterDrop.frame(c, focused)
 	// The cursor blinks, every 600 ms, while the terminal has the focus.
 	if v.focused && v.cursor.Blinking && v.cursor.Visible {
 		since := c.Now().Sub(v.blinkStart)
@@ -625,6 +634,7 @@ func (v *view) menuItem(m *ui.Menu, label string, a Action) *ui.MenuItem {
 func (v *view) input(ev ui.InputEvent) bool {
 	switch ev.Kind {
 	case ui.InputKeyDown:
+		v.waterDrop.deadline = time.Time{}
 		return v.keyDown(ev)
 	case ui.InputKeyUp:
 		return v.keyUp(ev)
@@ -683,6 +693,7 @@ func (v *view) input(ev ui.InputEvent) bool {
 		}
 		return took
 	case ui.InputScroll:
+		v.waterDrop.deadline = time.Time{}
 		return v.scroll(ev)
 	}
 	return false
@@ -1101,6 +1112,7 @@ func (v *view) cellAt(x, y float32) (col, row int) {
 func (v *view) pointerEvent(ev ui.InputEvent) bool {
 	t := v.t
 	v.pointer = [2]float32{ev.X, ev.Y}
+	v.waterDrop.pointer(ev, v.size)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.term == nil || v.cellW == 0 {
@@ -1155,6 +1167,9 @@ func (v *view) pointerEvent(ev ui.InputEvent) bool {
 		ref, ok := t.term.CellAt(col, row)
 		if !ok {
 			return false
+		}
+		if ev.Pointer == ui.PointerMouse && ev.Mods == 0 && ev.Clicks <= 1 {
+			v.waterDrop.arm(ev)
 		}
 		v.selecting = true
 		v.extending = ev.Mods&ui.Shift != 0 && t.term.ExtendSelection(ref)
