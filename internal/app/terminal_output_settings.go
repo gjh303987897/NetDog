@@ -33,10 +33,9 @@ func (a *App) terminalOutputSettingsPage(c *ui.Context, background ui.Color) {
 	if a.mobile != nil {
 		padding = 14
 	}
-	ui.Box(c.Key("terminal-output-settings")).Fill().MinHeight(0).Background(background).Clip().Children(func() {
-		page := ui.Column(c.Key("page")).Fill().MinHeight(0)
-		page.Children(func() { a.terminalOutputSettingsContent(c, padding) })
-	})
+	page := ui.Column(c.Key("terminal-output-settings")).Fill().MinHeight(0).Background(background).Clip()
+	a.backgroundForm(c, page, background)
+	page.Children(func() { a.terminalOutputSettingsContent(c, padding) })
 }
 
 func (a *App) terminalOutputSettingsContent(c *ui.Context, padding float32) {

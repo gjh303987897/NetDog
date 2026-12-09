@@ -56,16 +56,19 @@ func newTerminalBackgroundImage(img image.Image) *terminalBackgroundImage {
 }
 
 type terminalBackdrop struct {
-	image    *terminalBackgroundImage
-	settings domain.TerminalBackground
-	dark     bool
+	image        *terminalBackgroundImage
+	settings     domain.TerminalBackground
+	dark         bool
+	windowBounds *ui.Rect
 }
 
 func (a *App) terminalBackdrop(dark, highContrast bool) terminalBackdrop {
 	if highContrast {
 		return terminalBackdrop{dark: dark}
 	}
-	return terminalBackdrop{a.terminalBackground.slot(dark).image, *a.Settings.TerminalBackgrounds.For(dark), dark}
+	return terminalBackdrop{
+		image: a.terminalBackground.slot(dark).image, settings: *a.Settings.TerminalBackgrounds.For(dark), dark: dark,
+	}
 }
 
 func (b terminalBackdrop) muted() ui.Color {
@@ -87,12 +90,15 @@ func (b terminalBackdrop) effectiveStrength(bg, fg ui.Color) float32 {
 	if b.image == nil || b.settings.ProtectionDisabled {
 		return requested
 	}
+	return b.image.readableStrength(requested, bg, fg, b.muted())
+}
+
+func (img *terminalBackgroundImage) readableStrength(requested float32, bg, fg, muted ui.Color) float32 {
 	// Independent per-channel extrema bound the luma of even small bright or
 	// dark patches. Include the base color for transparent pixels and margins.
-	low, high := b.image.low, b.image.high
+	low, high := img.low, img.high
 	low.R, low.G, low.B = min(bg.R, low.R), min(bg.G, low.G), min(bg.B, low.B)
 	high.R, high.G, high.B = max(bg.R, high.R), max(bg.G, high.G), max(bg.B, high.B)
-	muted := b.muted()
 	fgTarget, mutedTarget := min(4.5, contrastRatio(fg, bg)), min(4.5, contrastRatio(muted, bg))
 	safe := func(strength float32) bool {
 		lo, hi := mixBackdropColor(bg, low, strength), mixBackdropColor(bg, high, strength)
@@ -131,25 +137,76 @@ func mixBackdropColor(base, image ui.Color, strength float32) ui.Color {
 }
 
 func (b terminalBackdrop) paint(p *ui.Painter, pane, workspace ui.Rect, bg, fg ui.Color) {
-	p.Fill(pane, bg, 0)
 	if b.image == nil {
+		p.Fill(pane, bg, 0)
 		return
 	}
-	strength := b.effectiveStrength(bg, fg)
+	if b.windowBounds != nil && b.windowBounds.W > 0 && b.windowBounds.H > 0 {
+		workspace = *b.windowBounds
+	}
+	b.image.paint(p, pane, workspace, bg, b.settings.Contain, b.effectiveStrength(bg, fg))
+}
+
+func (img *terminalBackgroundImage) paint(p *ui.Painter, pane, workspace ui.Rect, bg ui.Color, contain bool, strength float32) {
+	p.Fill(pane, bg, 0)
 	if strength <= 0 {
 		return
 	}
 	fit := ui.Cover
-	if b.settings.Contain {
+	if contain {
 		fit = ui.Contain
 	}
 	if workspace.W <= 0 || workspace.H <= 0 {
 		workspace = pane
 	}
-	p.Clip(pane, 0, func() { p.Image(b.image.bitmap, workspace, fit) })
+	p.Clip(pane, 0, func() { p.Image(img.bitmap, workspace, fit) })
 	if strength < 1 {
 		p.Fill(pane, bg.Alpha(1-strength), 0)
 	}
+}
+
+func (a *App) appBackgroundVisible(c *ui.Context) bool {
+	return a.Settings.TerminalBackgrounds.WholeApp && !c.Preferences().HighContrast &&
+		a.terminalBackground.slot(c.Theme().Dark).image != nil
+}
+
+func appBackgroundBounds(c *ui.Context) *ui.Rect {
+	return ui.Local(c.Root(), "app-background-bounds", func() ui.Rect { return ui.Rect{} })
+}
+
+func (a *App) drawAppBackground(c *ui.Context, surface ui.Element, bg ui.Color) {
+	dark := c.Theme().Dark
+	img := a.terminalBackground.slot(dark).image
+	options := *a.Settings.TerminalBackgrounds.For(dark)
+	t := c.Theme()
+	strength := img.readableStrength(float32(options.AppImageStrength())/100, bg, t.Text, t.TextMuted)
+	bounds := appBackgroundBounds(c)
+	surface.Draw(func(p *ui.Painter, r ui.Rect) {
+		*bounds = r
+		img.paint(p, r, r, bg, options.Contain, strength)
+	})
+}
+
+// Only the empty canvas shows the wallpaper. Controls and dense content use
+// their own surfaces in front of it.
+func (a *App) appCanvas(c *ui.Context, fallback ui.Color) ui.Color {
+	if a.appBackgroundVisible(c) {
+		return ui.Transparent
+	}
+	return fallback
+}
+
+func (a *App) backgroundForm(c *ui.Context, form ui.Element, background ui.Color) {
+	if a.appBackgroundVisible(c) {
+		form.Margin(8).Radius(12).Background(background)
+	}
+}
+
+func (a *App) navigationFill(c *ui.Context, fallback ui.Color) ui.Color {
+	if a.appBackgroundVisible(c) && !c.Preferences().ReduceTransparency {
+		return fallback.Alpha(0.88)
+	}
+	return fallback
 }
 
 func (a *App) loadTerminalBackgrounds(s *store.Store) {

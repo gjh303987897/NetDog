@@ -33,6 +33,9 @@ func (a *App) shell(c *ui.Context, colors theme.Palette) {
 		// top and sides where the OS places its own window controls.
 		surface := ui.Column(c.Key("desktop-surface")).Grow(1).FillWidth().
 			Margin(0, 0, 6, 0).Radius(18).Clip().Background(background)
+		if a.appBackgroundVisible(c) {
+			a.drawAppBackground(c, surface, colors.Panel)
+		}
 		if c.Preferences().HighContrast {
 			surface.InsetShadow(0, 0, 0, 1, t.Border)
 		}
@@ -77,7 +80,7 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette, background ui.Color
 		// Keep the content identity and keyboard focus when navigation is
 		// removed or restored before it in the layout.
 		content := ui.Column(c.Key("workspace-content")).Grow(1).MinWidth(0).MinHeight(0).
-			Margin(a.workspaceTopInset(), 8, 6, 8).Clip().Background(background)
+			Margin(a.workspaceTopInset(), 8, 6, 8).Clip().Background(a.appCanvas(c, background))
 		previousSidebarHidden := ui.Local(content, "sidebar-hidden", func() bool { return sidebarHidden })
 		if *previousSidebarHidden != sidebarHidden {
 			// Resize terminal panes immediately when the workspace width changes.
@@ -120,18 +123,20 @@ func (a *App) workspace(c *ui.Context, colors theme.Palette, background ui.Color
 func (a *App) terminalWorkspace(c *ui.Context, colors theme.Palette, size paneSize) {
 	box := ui.Box(c.Key("terminal-workspace")).Fill().Clip()
 	a.terminalShortcuts(c, box)
-	var workspace ui.Rect
-	if !c.Preferences().HighContrast && a.terminalBackground.slot(c.Theme().Dark).image != nil {
+	workspace := new(ui.Rect)
+	if a.appBackgroundVisible(c) {
+		workspace = appBackgroundBounds(c)
+	} else if !c.Preferences().HighContrast && a.terminalBackground.slot(c.Theme().Dark).image != nil {
 		// The parent paints before its children, so each split can crop the
 		// same image to its current pane without relying on the previous layout.
-		box.Draw(func(_ *ui.Painter, r ui.Rect) { workspace = r })
+		box.Draw(func(_ *ui.Painter, r ui.Rect) { *workspace = r })
 	}
 	rootID := a.workspaceRoot(a.Active)
 	box.Children(func() {
 		if root := a.splitTrees[rootID]; root != nil {
-			a.paneView(c, measurePane(root, a.paneMinimum), size, colors, &workspace)
+			a.paneView(c, measurePane(root, a.paneMinimum), size, colors, workspace)
 		} else {
-			a.workspacePane(c, a.Active, colors, false, &workspace)
+			a.workspacePane(c, a.Active, colors, false, workspace)
 		}
 		a.terminalConnectionOverlay(c, a.Active)
 	})
@@ -436,6 +441,7 @@ func (a *App) settingsPage(c *ui.Context, colors theme.Palette) {
 func (a *App) settingsMainPage(c *ui.Context, colors theme.Palette) {
 	ui.Scroll(c.Key("settings-scroll")).Fill().TrackScroll(&a.settingsScroll).Children(func() {
 		page := ui.Column(c).MaxWidth(680).FillWidth().Padding(28).Gap(18)
+		a.backgroundForm(c, page, colors.Panel)
 		page.Children(func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("Settings")).FontSize(24).Bold().Grow(1)

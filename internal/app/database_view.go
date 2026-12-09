@@ -19,7 +19,11 @@ func (a *App) databaseView(c *ui.Context, colors theme.Palette, mobile bool) {
 	a.loadDatabaseConnections()
 	workspace := &a.database
 	c = c.Key("database-workspace")
-	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(colors.Panel).Children(func() {
+	background := colors.Panel
+	if workspace.draft == nil {
+		background = a.appCanvas(c, background)
+	}
+	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(background).Children(func() {
 		if workspace.draft != nil {
 			ui.Text(c, a.T("Databases (Beta)")).Bold().FontSize(22).Padding(14, 18)
 			ui.Divider(c).Background(c.Theme().Border)
@@ -34,7 +38,11 @@ func (a *App) databaseView(c *ui.Context, colors theme.Palette, mobile bool) {
 }
 
 func (a *App) databaseTab(c *ui.Context, session *databaseSession, wide bool) {
-	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
+	page := ui.Column(c).Fill().MinWidth(0).MinHeight(0)
+	if a.mobile != nil && a.appBackgroundVisible(c) {
+		page.Background(c.Theme().Background)
+	}
+	page.Children(func() {
 		ui.Row(c).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, session.config.Name).Bold().FontSize(20).SingleLine().Grow(1).MinWidth(0)
 			if session.operation != nil && !session.savingRow && ui.Button(c, a.T("Cancel request")).Height(40).Clicked() {

@@ -86,7 +86,7 @@ func (a *App) SetColorScheme(scheme domain.ColorScheme) error {
 func (a *App) navigationSurface(c *ui.Context, e ui.Element, fallback ui.Color) {
 	prefs := c.Preferences()
 	if !a.glassAppearance() || prefs.ReduceTransparency || prefs.HighContrast {
-		e.Background(fallback)
+		e.Background(a.navigationFill(c, fallback))
 		if a.glassAppearance() && prefs.HighContrast {
 			e.Border(1, c.Theme().Border)
 		}
@@ -97,7 +97,8 @@ func (a *App) navigationSurface(c *ui.Context, e ui.Element, fallback ui.Color) 
 		tint = fallback.Alpha(0.18)
 	}
 	e.Material(glass.Glass{
-		Style: glass.Regular, Native: a.macAppearance() && a.nativeGlass, Tint: tint,
+		// The in-app glass can sample the wallpaper already painted by MyGo.
+		Style: glass.Regular, Native: a.macAppearance() && a.nativeGlass && !a.appBackgroundVisible(c), Tint: tint,
 	})
 }
 

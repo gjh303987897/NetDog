@@ -48,8 +48,9 @@ func TestTerminalBackgroundsPersistAndResetIndependently(t *testing.T) {
 	save(false, light)
 	save(true, dark)
 	settings := domain.DefaultSettings()
+	settings.TerminalBackgrounds.WholeApp = true
 	settings.TerminalBackgrounds.Light.Strength = 25
-	settings.TerminalBackgrounds.Dark = domain.TerminalBackground{Strength: 44, Contain: true, ProtectionDisabled: true}
+	settings.TerminalBackgrounds.Dark = domain.TerminalBackground{Strength: 44, AppStrength: 36, Contain: true, ProtectionDisabled: true}
 	if err := s.Save(State{Settings: settings}); err != nil {
 		t.Fatal(err)
 	}

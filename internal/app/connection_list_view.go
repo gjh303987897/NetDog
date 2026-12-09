@@ -23,7 +23,7 @@ func (a *App) connectionListPage(c *ui.Context, colors theme.Palette, title, lis
 		divider = divider.Mix(canvas, 0.42)
 	}
 	height := a.connectionToolbarHeight()
-	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvas).Children(func() {
+	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(a.appCanvas(c, canvas)).Children(func() {
 		toolbar := c.Key("toolbar")
 		ui.Row(toolbar).FillWidth().Shrink(0).Wrap().Padding(8, 18).Gap(8).Justify(ui.SpaceBetween).AlignItems(ui.Center).
 			Children(func() {

@@ -132,6 +132,9 @@ func (a *App) mobileView(c *ui.Context, colors theme.Palette) (bottomNavigationH
 	}
 	// MyGo already pads the root for system bars and the software keyboard.
 	shell := ui.Column(c).Fill()
+	if a.appBackgroundVisible(c) {
+		a.drawAppBackground(c, shell, colors.Panel)
+	}
 	showPage := func(section Section, draw func()) {
 		// The native add-host material keeps its screen position on iOS.
 		navigationPage(c, shell, section, section != SectionKnownHosts || !a.mobileGlassEnabled(), draw)
@@ -176,7 +179,8 @@ func (a *App) mobileView(c *ui.Context, colors theme.Palette) (bottomNavigationH
 			}
 			body.Children(func() {
 				if wide {
-					ui.Column(c.Key("sidebar")).Width(264).Shrink(0).FillHeight().Background(colors.Sidebar).Children(func() {
+					ui.Column(c.Key("sidebar")).Width(264).Shrink(0).FillHeight().
+						Background(a.navigationFill(c, colors.Sidebar)).Children(func() {
 						a.mobileHostsSidebar(c, colors.Sidebar)
 						if !a.mobileGlassEnabled() {
 							a.mobileNavigation(c, true)
@@ -412,6 +416,7 @@ func (a *App) mobileSettingsView(c *ui.Context, colors theme.Palette) {
 func (a *App) mobileSettingsMainPage(c *ui.Context, colors theme.Palette) {
 	ui.Scroll(c.Key("settings-scroll")).Fill().TrackScroll(&a.settingsScroll).Children(func() {
 		page := ui.Column(c).FillWidth().Padding(14).Gap(12)
+		a.backgroundForm(c, page, c.Theme().Background)
 		page.Children(func() {
 			ui.Text(c, a.T("Settings")).FontSize(24).Bold()
 			if a.mobile.glass != nil {
@@ -473,6 +478,9 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 		label = a.T("LXC terminal")
 	}
 	backdrop := a.terminalBackdrop(c.Theme().Dark, c.Preferences().HighContrast)
+	if a.appBackgroundVisible(c) {
+		backdrop.windowBounds = appBackgroundBounds(c)
+	}
 	terminalViewport(c, func() {
 		surface := ui.ButtonBase(c.Key("command-terminal")).Fill().Padding(0).Clip().Label(label)
 		if connected && a.mobile.apple {

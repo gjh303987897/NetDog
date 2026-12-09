@@ -134,6 +134,7 @@ func TestTerminalBackgroundSettingsEntryAndSync(t *testing.T) {
 	a := newTestApp()
 	a.Settings.Language = domain.LanguageEnglish
 	a.ApplyLanguage()
+	a.terminalBackground.dark.image = solidTestBackdrop(color.Black)
 	tt := ui.NewTester(func(c *ui.Context) {
 		if a.terminalBackground.settings {
 			a.terminalBackgroundSettingsPage(c, c.Theme().Background)
@@ -156,12 +157,22 @@ func TestTerminalBackgroundSettingsEntryAndSync(t *testing.T) {
 	if !a.terminalBackground.editingDark {
 		t.Fatal("could not select dark appearance independently")
 	}
+	if err := tt.Click("Background scope"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Entire app"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.Settings.TerminalBackgrounds.WholeApp || !tt.HasText("App image strength: 28%") {
+		t.Fatal("whole-app mode did not expose its strength control")
+	}
 	a.Settings.TerminalBackgrounds.Dark.Strength = 35
-	if a.portableState().Settings.TerminalBackgrounds.Dark.Strength != 0 {
+	a.Settings.TerminalBackgrounds.Dark.AppStrength = 45
+	if a.portableState().Settings.TerminalBackgrounds != (domain.TerminalBackgrounds{}) {
 		t.Fatal("background settings were included in the sync payload")
 	}
 	a.applySyncedState(store.State{Settings: domain.DefaultSettings()}, time.Unix(200, 0))
-	if a.Settings.TerminalBackgrounds.Dark.Strength != 35 {
+	if b := a.Settings.TerminalBackgrounds; !b.WholeApp || b.Dark.Strength != 35 || b.Dark.AppStrength != 45 {
 		t.Fatal("sync overwrote the device-local options")
 	}
 }
@@ -198,6 +209,114 @@ func TestTerminalBackgroundSpansSplitWorkspace(t *testing.T) {
 		if got := pixels.RGBAAt(sample.x, 100); got != sample.want {
 			t.Fatalf("workspace x=%d: got %v, want %v", sample.x, got, sample.want)
 		}
+	}
+}
+
+func TestAppBackgroundShowsAcrossPagesAndFollowsAppearance(t *testing.T) {
+	for _, platform := range []string{"linux", "android", "ios", "ipados"} {
+		t.Run(platform, func(t *testing.T) {
+			a := newTestApp()
+			a.Settings.ThemeMode = domain.ThemeSystem
+			a.terminalBackground.light.image = solidTestBackdrop(color.NRGBA{R: 255, A: 255})
+			a.terminalBackground.dark.image = solidTestBackdrop(color.NRGBA{B: 255, A: 255})
+			w, h, x := 1160, 650, 1080
+			if platform == "linux" {
+				a.WindowOptions(platform)
+				a.Section = SectionServices
+			} else {
+				mobilePlatform := platform
+				if platform == "ipados" {
+					mobilePlatform = "ios"
+				}
+				a.MobileWindowOptions(mobilePlatform)
+				a.showMobilePage(mobileServices)
+				w, h, x = 400, 720, 3
+				if platform == "ipados" {
+					w, h, x = 1100, 800, 268
+				}
+			}
+			const y = 310
+			tt := ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			pixel := func() color.RGBA { return tt.Image().RGBAAt(x, y) }
+			plain := pixel()
+			a.Settings.TerminalBackgrounds.WholeApp = true
+			tt.Frame()
+			light := pixel()
+			if light == plain || light.R <= light.G+10 {
+				t.Fatalf("service page did not show the light wallpaper: %v → %v", plain, light)
+			}
+			a.Settings.TerminalBackgrounds.Light.AppStrength = 1
+			tt.Frame()
+			if got := pixel(); got == light {
+				t.Fatalf("app strength did not change the service canvas: %v", got)
+			}
+			a.Settings.TerminalBackgrounds.Light.AppStrength = 0
+			if platform == "linux" {
+				a.Section = SectionSettings
+			} else {
+				a.showMobilePage(mobileSettings)
+			}
+			tt.Frame()
+			if got := pixel(); got != light {
+				t.Fatalf("settings canvas differed from the service page: %v vs %v", got, light)
+			}
+			tt.SetDark(true)
+			if got := pixel(); got.B <= got.R+10 {
+				t.Fatalf("dark appearance did not use its own wallpaper: %v", got)
+			}
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true, HighContrast: true})
+			highContrast := pixel()
+			a.Settings.TerminalBackgrounds.WholeApp = false
+			tt.Frame()
+			if got := pixel(); got != highContrast {
+				t.Fatalf("wallpaper remained visible in high contrast: %v vs %v", highContrast, got)
+			}
+		})
+	}
+}
+
+func TestAppBackgroundAlignsWithDesktopSplitTerminal(t *testing.T) {
+	a := terminalOutputApp(t)
+	a.WindowOptions("linux")
+	a.Section = SectionHosts
+	for _, id := range []string{"one", "two"} {
+		term := extensionTerminal(t, a, id)
+		term.Feed([]byte("\x1b[?25l"))
+	}
+	a.Sessions[1].RootID = "one"
+	layout := &domain.Pane{SessionID: "one"}
+	domain.SplitPaneToward(&layout, "one", "two", domain.PaneRight)
+	a.splitTrees["one"] = layout
+	a.Settings.TerminalBackgrounds = domain.TerminalBackgrounds{
+		WholeApp: true, Light: domain.TerminalBackground{Strength: 100, AppStrength: 35, ProtectionDisabled: true},
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, 120, 70))
+	red, green := color.RGBA{R: 220, A: 255}, color.RGBA{G: 220, A: 255}
+	for y := range 70 {
+		for x := range 120 {
+			shade := red
+			if x >= 60 {
+				shade = green
+			}
+			img.Set(x, y, shade)
+		}
+	}
+	a.terminalBackground.light.image = newTerminalBackgroundImage(img)
+	tt := ui.NewTesterWith(a.View, 1200, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	left, ok := tt.Find("Terminal pane Local Terminal")
+	if !ok || left.X >= 570 || left.X+left.W <= 630 {
+		t.Fatalf("left split did not cover the wallpaper seam: %+v", left)
+	}
+	y := int(left.Y + left.H/2)
+	for x, want := range map[int]color.RGBA{570: red, 630: green} {
+		if got := tt.Image().RGBAAt(x, y); got != want {
+			t.Fatalf("expected the window's wallpaper at terminal x=%d: got %v want %v", x, got, want)
+		}
+	}
+	a.Settings.TerminalBackgrounds.Light.AppStrength = 1
+	tt.Frame()
+	if got := tt.Image().RGBAAt(630, y); got != green {
+		t.Fatalf("the app strength changed the terminal's background: %v", got)
 	}
 }
 

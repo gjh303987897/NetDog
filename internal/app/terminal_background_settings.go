@@ -8,7 +8,7 @@ import (
 
 func (a *App) terminalBackgroundSetting(c *ui.Context) {
 	ui.Row(c.Key("terminal-background-setting")).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, a.T("Terminal background")).Grow(1)
+		ui.Text(c, a.T("Background image")).Grow(1)
 		if ui.Button(c, a.T("Customize background")).MinHeight(40).Clicked() {
 			a.terminalBackground.settings = true
 			a.terminalBackground.editingDark = a.Dark
@@ -18,15 +18,25 @@ func (a *App) terminalBackgroundSetting(c *ui.Context) {
 }
 
 func (a *App) terminalBackgroundSettingsPage(c *ui.Context, background ui.Color) {
-	ui.Scroll(c.Key("terminal-background-page")).Fill().Background(background).Children(func() {
+	ui.Scroll(c.Key("terminal-background-page")).Fill().Background(a.appCanvas(c, background)).Children(func() {
 		page := ui.Column(c).FillWidth().MaxWidth(680).Padding(16).Gap(14)
+		a.backgroundForm(c, page, background)
 		page.Children(func() {
 			if ui.Button(c, a.T("Back to settings")).MinHeight(40).Clicked() {
 				a.terminalBackground.settings = false
 				c.Invalidate()
 			}
-			ui.Text(c, a.T("Terminal background")).FontSize(24).Bold()
+			ui.Text(c, a.T("Background image")).FontSize(24).Bold()
 			ui.Text(c, a.T("Choose a separate image for light and dark mode. Images stay on this device.")).TextColor(c.Theme().TextMuted)
+			scope := "terminal"
+			if a.Settings.TerminalBackgrounds.WholeApp {
+				scope = "app"
+			}
+			if a.selectValue(c.Key("background-scope"), &scope, []string{"terminal", "app"},
+				[]string{"Terminal only", "Entire app"}, "Background scope").FillWidth().MinHeight(40).Changed() {
+				a.Settings.TerminalBackgrounds.WholeApp = scope == "app"
+				a.saveBackgroundSettings(c)
+			}
 			mode := "light"
 			if a.terminalBackground.editingDark {
 				mode = "dark"
@@ -40,14 +50,16 @@ func (a *App) terminalBackgroundSettingsPage(c *ui.Context, background ui.Color)
 	})
 }
 
+func (a *App) saveBackgroundSettings(c *ui.Context) {
+	if err := a.persist(); err != nil {
+		a.setNotice(notificationError, i18n.M("Could not save the background settings."))
+	}
+	c.Invalidate()
+}
+
 func (a *App) terminalBackgroundControls(c *ui.Context, dark bool) {
 	slot := a.terminalBackground.slot(dark)
 	settings := a.Settings.TerminalBackgrounds.For(dark)
-	update := func() {
-		if err := a.persist(); err != nil {
-			a.setNotice(notificationError, i18n.M("Could not save terminal background settings."))
-		}
-	}
 	ui.Row(c.Key("background-actions")).FillWidth().Gap(8).Wrap().Children(func() {
 		label := "Choose background image"
 		if slot.image != nil {
@@ -68,25 +80,30 @@ func (a *App) terminalBackgroundControls(c *ui.Context, dark bool) {
 		if settings.Contain {
 			fit = "contain"
 		}
-		if a.selectValue(c.Key("background-fit"), &fit, []string{"cover", "contain"},
-			[]string{"Fill the terminal", "Show entire image"}, "Image fit").FillWidth().MinHeight(40).Changed() {
-			settings.Contain = fit == "contain"
-			update()
+		fill := "Fill the terminal"
+		if a.Settings.TerminalBackgrounds.WholeApp {
+			fill = "Fill the window"
 		}
-		strength := float64(settings.ImageStrength())
-		ui.Row(c.Key("background-strength")).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.T("Image strength: %.0f%%", strength)).FontSize(13)
-			if ui.Slider(c, &strength, 1, 100).Step(1).Label(a.T("Image strength")).Grow(1).MinWidth(0).Changed() {
-				settings.Strength = int(strength)
-				update()
-			}
-		})
+		if a.selectValue(c.Key("background-fit"), &fit, []string{"cover", "contain"},
+			[]string{fill, "Show entire image"}, "Image fit").FillWidth().MinHeight(40).Changed() {
+			settings.Contain = fit == "contain"
+			a.saveBackgroundSettings(c)
+		}
+		if a.Settings.TerminalBackgrounds.WholeApp &&
+			a.backgroundStrengthSlider(c.Key("app-strength"), "App image strength", "App image strength: %.0f%%",
+				&settings.AppStrength, settings.AppImageStrength()) {
+			a.saveBackgroundSettings(c)
+		}
+		if a.backgroundStrengthSlider(c.Key("terminal-strength"), "Terminal image strength", "Terminal image strength: %.0f%%",
+			&settings.Strength, settings.ImageStrength()) {
+			a.saveBackgroundSettings(c)
+		}
 		protect := !settings.ProtectionDisabled
 		ui.Row(c.Key("background-protection")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, a.T("Prioritize readability")).Grow(1)
 			if ui.Switch(c, &protect).Label(a.T("Prioritize readability")).Changed() {
 				settings.ProtectionDisabled = !protect
-				update()
+				a.saveBackgroundSettings(c)
 			}
 		})
 	}
@@ -95,7 +112,7 @@ func (a *App) terminalBackgroundControls(c *ui.Context, dark bool) {
 	font := terminalFontFamily(a.Settings.TerminalFont)
 	ui.Text(c, a.T("Terminal background preview")).Bold().FontSize(13)
 	if slot.image != nil && preview.image == nil {
-		ui.Text(c, a.T("High contrast mode uses a solid terminal background.")).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Text(c, a.T("High contrast mode uses a solid background.")).FontSize(12).TextColor(c.Theme().TextMuted)
 	} else if preview.image != nil && !settings.ProtectionDisabled {
 		strength := int(preview.effectiveStrength(palette.Background, palette.Text)*100 + 0.5)
 		if strength < settings.ImageStrength() {
@@ -116,4 +133,16 @@ func (a *App) terminalBackgroundControls(c *ui.Context, dark bool) {
 		p.Fill(ui.Rect{X: r.X + 14, Y: r.Y + 91, W: 104, H: 24}, palette.Selection.Over(palette.Background), 3)
 		draw(20, 94, a.T("Selected text"), palette.Text)
 	})
+}
+
+func (a *App) backgroundStrengthSlider(c *ui.Context, label, valueLabel string, setting *int, value int) bool {
+	strength := float64(value)
+	changed := false
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, a.T(valueLabel, strength)).FontSize(13)
+		if ui.Slider(c, &strength, 1, 100).Step(1).Label(a.T(label)).Grow(1).MinWidth(0).Changed() {
+			*setting, changed = int(strength), true
+		}
+	})
+	return changed
 }

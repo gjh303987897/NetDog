@@ -17,8 +17,10 @@ type shortcutEditor struct {
 }
 
 func (a *App) shortcutsPage(c *ui.Context, colors theme.Palette) {
-	ui.Scroll(c.Key("shortcuts-scroll")).Fill().Background(colors.Panel).Children(func() {
-		ui.Column(c).MaxWidth(800).FillWidth().Padding(28).Gap(16).Children(func() {
+	ui.Scroll(c.Key("shortcuts-scroll")).Fill().Background(a.appCanvas(c, colors.Panel)).Children(func() {
+		page := ui.Column(c).MaxWidth(800).FillWidth().Padding(28).Gap(16)
+		a.backgroundForm(c, page, colors.Panel)
+		page.Children(func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, a.T("Keyboard shortcuts")).FontSize(24).Bold().Grow(1)
 				if ui.Button(c, a.T("Back to settings")).Clicked() {

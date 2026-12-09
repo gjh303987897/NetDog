@@ -31,7 +31,8 @@ func (a *App) settingsNavigation(c *ui.Context, colors theme.Palette, background
 	if c.Direction() == ui.RightToLeft {
 		dx = -dx
 	}
-	host := ui.Box(c.Key("settings-navigation")).Fill().Clip().Background(background)
+	canvas := a.appCanvas(c, background)
+	host := ui.Box(c.Key("settings-navigation")).Fill().Clip().Background(canvas)
 	animate := motionEnabled(c)
 	if animate {
 		host.ChildExit(ui.Motion{X: -dx, Opacity: 0.80})
@@ -40,7 +41,7 @@ func (a *App) settingsNavigation(c *ui.Context, colors theme.Palette, background
 		c.DisableAnimations()
 	}
 	host.Children(func() {
-		view := ui.Box(c.Key(key)).Fill().Clip().Background(background)
+		view := ui.Box(c.Key(key)).Fill().Clip().Background(canvas)
 		if animate {
 			view.Transition(ui.ElementTransition{
 				Position: true, Duration: settingsPageIntroDuration,

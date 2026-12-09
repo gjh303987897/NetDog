@@ -28,7 +28,7 @@ application metadata; there is no Node/npm build step or Electron runtime.
 - [Custom title bar and platform differences](features/title-bar.md)
 - [Automatic, Classic and Liquid Glass appearance](features/macos-liquid-glass.md)
 - [Interface and terminal fonts](features/fonts.md)
-- [Separate terminal backgrounds for light and dark mode](features/terminal-background.md)
+- [Application and terminal backgrounds for light and dark mode](features/terminal-background.md)
 - [Workspace motion design](features/workspace-motion.md)
 - [English and Simplified Chinese localization](features/i18n.md)
 - [Formatted terminal output](features/terminal-output.md)

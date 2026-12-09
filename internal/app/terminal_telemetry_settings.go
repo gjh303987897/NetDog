@@ -22,6 +22,7 @@ func (a *App) terminalTelemetrySettingsPage(c *ui.Context, background ui.Color) 
 		padding = 14
 	}
 	page := ui.Column(c.Key("terminal-telemetry-page")).Fill().MinHeight(0).Padding(padding).Gap(10).Background(background)
+	a.backgroundForm(c, page, background)
 	page.Children(func() {
 		back := ui.Button(c, a.T("Back to settings"))
 		if a.mobile != nil {
