@@ -1,10 +1,20 @@
 package app
 
 import (
+	"fmt"
+
 	"github.com/egoist/mygo/ui"
+
 	"netdog/internal/domain"
 	"netdog/internal/theme"
 )
+
+func schemeAppearance(scheme domain.ColorScheme, accent string, dark, glass bool) (*ui.Theme, theme.Palette) {
+	if scheme == domain.ColorSchemeCustom {
+		return theme.ForCustomScheme(accent, dark, glass)
+	}
+	return theme.ForScheme(scheme, dark, glass)
+}
 
 var colorSchemePresets = [...]struct {
 	id   domain.ColorScheme
@@ -39,14 +49,16 @@ var schemePreviews = func() map[schemePreviewKey]schemePreview {
 		for _, dark := range []bool{false, true} {
 			for _, glass := range []bool{false, true} {
 				t, colors := theme.ForScheme(preset.id, dark, glass)
-				previews[schemePreviewKey{preset.id, dark, glass}] = schemePreview{
-					colors: colors, accent: t.Accent, border: t.Border, strokes: t.TextMuted.Alpha(0.36),
-				}
+				previews[schemePreviewKey{preset.id, dark, glass}] = newSchemePreview(t, colors)
 			}
 		}
 	}
 	return previews
 }()
+
+func newSchemePreview(t *ui.Theme, colors theme.Palette) schemePreview {
+	return schemePreview{colors: colors, accent: t.Accent, border: t.Border, strokes: t.TextMuted.Alpha(0.36)}
+}
 
 func (a *App) colorSchemeSetting(c *ui.Context, panelRaised ui.Color) {
 	t, prefs := c.Theme(), c.Preferences()
@@ -104,11 +116,110 @@ func (a *App) colorSchemeSetting(c *ui.Context, panelRaised ui.Color) {
 				})
 			}
 		}).Label(heading).Row().Wrap().FillWidth().MaxWidth(612).Gap(8).AlignItems(ui.Stretch)
+		a.customColorSchemeSetting(c.Key("custom-scheme"), current == domain.ColorSchemeCustom)
 	})
 	if next != current {
 		_ = a.SetColorScheme(next)
 		c.Invalidate()
 	}
+}
+
+type customColorEditor struct {
+	open, saveFailed bool
+	color            ui.Color
+}
+
+func (a *App) customColorSchemeSetting(c *ui.Context, selected bool) {
+	title := a.T("Custom color scheme")
+	t := c.Theme()
+	row := ui.Row(c).FillWidth().MaxWidth(612).MinWidth(0).Gap(9).Padding(8, 10).
+		AlignItems(ui.Center).Radius(t.Radius+2).Background(t.Surface).Border(1, t.Border)
+	if selected {
+		row.BorderColor(t.Accent)
+	}
+	draft := ui.Local(row, "custom-color-editor", func() customColorEditor { return customColorEditor{} })
+	row.Children(func() {
+		value := domain.NormalizeCustomAccent(a.Settings.CustomAccent)
+		color := t.Accent
+		if value != "" {
+			color = ui.Hex(value).Over(t.Surface)
+		}
+		ui.Box(c).Size(24, 24).Radius(7).Border(1, t.Border).Background(color).Shrink(0)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(c, title).Bold()
+			if selected {
+				ui.Text(c, a.T("Active color scheme")).FontSize(11).TextColor(t.TextMuted)
+			}
+		})
+		if ui.Button(c, a.T("Choose color")).MinHeight(44).Clicked() {
+			if value != "" {
+				color = ui.Hex(value)
+			}
+			*draft = customColorEditor{open: true, color: color}
+			c.Invalidate()
+		}
+	})
+	if draft.open {
+		a.customColorSchemeDialog(c.Key("picker"), draft, title)
+	}
+}
+
+func (a *App) customColorSchemeDialog(c *ui.Context, draft *customColorEditor, title string) {
+	width, height := c.Size()
+	top, right, bottom, left := c.SafeArea()
+	bodyWidth := min(360, max(0, width-left-right-52))
+	ui.Modal(c, &draft.open, func() {
+		ui.Column(c).Width(bodyWidth).Gap(10).Children(func() {
+			ui.Text(c, title).FontSize(18).Bold()
+			ui.Scroll(c).FillWidth().Shrink(1).MinHeight(0).MaxHeight(max(72, height-top-bottom-158)).
+				Children(func() {
+					ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+						if ui.ColorPicker(c.Key("accent"), &draft.color).FillWidth().MinWidth(0).Changed() {
+							draft.saveFailed = false
+							c.Invalidate()
+						}
+						value := customAccentHex(draft.color)
+						ui.Row(c).FillWidth().Gap(8).Children(func() {
+							for _, dark := range []bool{false, true} {
+								label := "Light"
+								if dark {
+									label = "Dark"
+								}
+								widgets, colors := theme.ForCustomScheme(value, dark, a.glassAppearance())
+								preview := newSchemePreview(widgets, colors)
+								ui.Column(c.Key(dark)).Basis(0).Grow(1).MinWidth(0).Gap(3).Children(func() {
+									ui.Text(c, a.T(label)).FontSize(12).TextColor(c.Theme().TextMuted)
+									ui.Box(c).Height(46).FillWidth().Draw(preview.draw)
+								})
+							}
+						})
+					})
+				})
+			if draft.saveFailed {
+				ui.Text(c, a.T("Could not save the color scheme.")).TextColor(c.Theme().Danger)
+			}
+			ui.Row(c).FillWidth().Wrap().Gap(8).Justify(ui.End).Children(func() {
+				if ui.Button(c, a.T("Cancel")).MinHeight(44).Clicked() {
+					draft.open = false
+				}
+				if ui.PrimaryButton(c, a.T("Apply")).MinHeight(44).Clicked() {
+					unlock := a.lockStateIfNeeded()
+					err := a.setColorScheme(domain.ColorSchemeCustom, customAccentHex(draft.color))
+					unlock()
+					draft.saveFailed = err != nil
+					draft.open = err != nil
+					c.Invalidate()
+				}
+			})
+		})
+	}).Label(title)
+}
+
+func customAccentHex(color ui.Color) string {
+	if color.A != 255 {
+		return fmt.Sprintf("#%02x%02x%02x%02x", color.R, color.G, color.B, color.A)
+	}
+	return fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
 }
 
 func (preview schemePreview) draw(p *ui.Painter, r ui.Rect) {

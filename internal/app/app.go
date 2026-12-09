@@ -129,6 +129,7 @@ type App struct {
 	themePlatform     string
 	themeGlass        bool
 	themeScheme       domain.ColorScheme
+	themeCustomAccent string
 	themeFontFamily   string
 	themePrefs        ui.Preferences
 	theme             *ui.Theme
@@ -1824,6 +1825,13 @@ func (a *App) appearance(dark bool) (*ui.Theme, theme.Palette) {
 func (a *App) appearanceWithPreferences(dark bool, prefs ui.Preferences) (*ui.Theme, theme.Palette) {
 	glass := a.glassAppearance()
 	scheme := domain.NormalizeColorScheme(a.Settings.ColorScheme)
+	accent := ""
+	if scheme == domain.ColorSchemeCustom {
+		accent = domain.NormalizeCustomAccent(a.Settings.CustomAccent)
+		if accent == "" {
+			scheme = domain.ColorSchemeDefault
+		}
+	}
 	family := interfaceFontFamily(a.Settings.InterfaceFont)
 	followPreferences := glass || a.mobile != nil && a.mobile.apple || scheme != domain.ColorSchemeDefault
 	if !followPreferences {
@@ -1833,14 +1841,16 @@ func (a *App) appearanceWithPreferences(dark bool, prefs ui.Preferences) (*ui.Th
 		prefs.Accent = ui.Transparent
 	}
 	if a.theme == nil || a.themeDark != dark || a.themePlatform != a.windowPlatform ||
-		a.themeGlass != glass || a.themeScheme != scheme || a.themeFontFamily != family || a.themePrefs != prefs {
+		a.themeGlass != glass || a.themeScheme != scheme || a.themeCustomAccent != accent ||
+		a.themeFontFamily != family || a.themePrefs != prefs {
 		a.themeDark = dark
 		a.themePlatform = a.windowPlatform
 		a.themeGlass = glass
 		a.themeScheme = scheme
+		a.themeCustomAccent = accent
 		a.themeFontFamily = family
 		a.themePrefs = prefs
-		a.theme, a.colors = theme.ForScheme(scheme, dark, glass)
+		a.theme, a.colors = schemeAppearance(scheme, accent, dark, glass)
 		a.theme.Font = family
 		if followPreferences {
 			a.theme = a.theme.WithPreferences(prefs)

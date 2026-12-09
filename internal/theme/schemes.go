@@ -1,6 +1,8 @@
 package theme
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 
 	"netdog/internal/domain"
@@ -65,23 +67,87 @@ func ForScheme(scheme domain.ColorScheme, dark, glass bool) (*ui.Theme, Palette)
 		accentText = ui.Hex("#111318")
 		selection, focus = 0.34, 0.68
 	}
+	tintSurfaces(t, &palette, colors.tint)
+	t.Accent, t.AccentHover, t.AccentPressed = colors.accent, colors.hover, colors.pressed
+	t.AccentText = accentText
+	t.Selection, t.Focus = colors.accent.Alpha(selection), colors.accent.Alpha(focus)
+	return t, palette
+}
+
+// ForCustomScheme derives both appearances from the same user color.
+func ForCustomScheme(value string, dark, glass bool) (*ui.Theme, Palette) {
+	t := ForStyle(dark, glass)
+	palette := ColorsForStyle(dark, glass)
+	value = domain.NormalizeCustomAccent(value)
+	if value == "" {
+		return t, palette
+	}
+	color := ui.Hex(value).Over(t.Accent)
+	tintSurfaces(t, &palette, color)
+	black, white := ui.RGB(0, 0, 0), ui.RGB(255, 255, 255)
+	target, text := black, white
+	if dark {
+		target, text = white, black
+	}
+	// The accent is used for text on panels and as a fill under text.
+	backgrounds := [...]ui.Color{t.Background, t.Surface, t.SurfaceHover, t.SurfacePressed, palette.Sidebar, palette.Panel, palette.PanelRaised, text}
+	readable := func(color ui.Color) ui.Color {
+		for step := range 101 {
+			candidate := color.Mix(target, float32(step)/100)
+			safe := true
+			for _, bg := range backgrounds {
+				if ContrastRatio(candidate, bg) < 4.5 {
+					safe = false
+					break
+				}
+			}
+			if safe {
+				return candidate
+			}
+		}
+		return target
+	}
+	t.Accent = readable(color)
+	t.AccentHover = readable(t.Accent.Mix(target, 0.15))
+	t.AccentPressed = readable(t.Accent.Mix(target, 0.27))
+	t.AccentText = text
+	selection, focus := float32(0.22), float32(0.55)
+	if dark {
+		selection, focus = 0.34, 0.68
+	}
+	t.Selection, t.Focus = t.Accent.Alpha(selection), t.Accent.Alpha(focus)
+	return t, palette
+}
+
+func tintSurfaces(t *ui.Theme, palette *Palette, color ui.Color) {
 	// Start from neutrals of the same brightness to keep the surface
 	// hierarchy of each style while giving it the selected hue.
 	tint := func(c ui.Color, amount float32) ui.Color {
 		gray := uint8((2126*int(c.R) + 7152*int(c.G) + 722*int(c.B) + 5000) / 10000)
-		return ui.RGB(gray, gray, gray).Mix(colors.tint, amount)
+		return ui.RGB(gray, gray, gray).Mix(color, amount)
 	}
 	t.Background = tint(t.Background, 0.12)
 	t.Surface = tint(t.Surface, 0.19)
 	t.SurfaceHover = tint(t.SurfaceHover, 0.22)
 	t.SurfacePressed = tint(t.SurfacePressed, 0.26)
 	t.Border = tint(t.Border, 0.22)
-	t.Accent, t.AccentHover, t.AccentPressed = colors.accent, colors.hover, colors.pressed
-	t.AccentText = accentText
-	t.Selection, t.Focus = colors.accent.Alpha(selection), colors.accent.Alpha(focus)
 	palette.Sidebar = tint(palette.Sidebar, 0.22)
 	palette.SidebarLine = tint(palette.SidebarLine, 0.22)
 	palette.Panel = tint(palette.Panel, 0.09)
 	palette.PanelRaised = tint(palette.PanelRaised, 0.17)
-	return t, palette
+}
+
+func ContrastRatio(a, b ui.Color) float64 {
+	linear := func(n uint8) float64 {
+		s := float64(n) / 255
+		if s <= 0.04045 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	luminance := func(c ui.Color) float64 {
+		return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
+	}
+	l, r := luminance(a), luminance(b)
+	return (max(l, r) + 0.05) / (min(l, r) + 0.05)
 }

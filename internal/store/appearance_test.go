@@ -24,12 +24,15 @@ func TestUIStyleRoundTripAndLegacyDefault(t *testing.T) {
 	for _, tc := range []struct {
 		style  domain.UIStyle
 		scheme domain.ColorScheme
+		accent string
 	}{
-		{domain.UIStyleGlass, domain.ColorSchemeViolet},
-		{domain.UIStyleClassic, domain.ColorSchemeTerracotta},
-		{domain.UIStyleAuto, domain.ColorSchemeOlive},
+		{domain.UIStyleGlass, domain.ColorSchemeViolet, ""},
+		{domain.UIStyleClassic, domain.ColorSchemeTerracotta, ""},
+		{domain.UIStyleAuto, domain.ColorSchemeCustom, "#fab102"},
+		{domain.UIStyleAuto, domain.ColorSchemeOlive, "#fab102"},
 	} {
 		state.Settings.UIStyle, state.Settings.ColorScheme = tc.style, tc.scheme
+		state.Settings.CustomAccent = tc.accent
 		if err := s.Save(state); err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +42,8 @@ func TestUIStyleRoundTripAndLegacyDefault(t *testing.T) {
 			t.Fatal(err)
 		}
 		loaded, found, err := reopened.Load()
-		if err != nil || !found || loaded.Settings.UIStyle != tc.style || loaded.Settings.ColorScheme != tc.scheme {
+		if err != nil || !found || loaded.Settings.UIStyle != tc.style || loaded.Settings.ColorScheme != tc.scheme ||
+			loaded.Settings.CustomAccent != tc.accent {
 			t.Fatalf("appearance round trip: found=%v err=%v settings=%+v", found, err, loaded.Settings)
 		}
 		if loaded.Settings.ThemeMode != domain.ThemeDark || loaded.Settings.TerminalFontSize != 17 ||

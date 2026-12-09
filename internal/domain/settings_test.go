@@ -88,6 +88,26 @@ func TestColorSchemeNormalization(t *testing.T) {
 	}
 }
 
+func TestCustomColorNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		input, want string
+	}{
+		{" #12AB34 ", "#12ab34"},
+		{"00FF0080", "#00ff0080"},
+		{"#00FF00FF", "#00ff00"},
+		{"#badhex", ""},
+	} {
+		got := NormalizeSettings(Settings{ColorScheme: ColorSchemeCustom, CustomAccent: tc.input})
+		scheme := ColorSchemeCustom
+		if tc.want == "" {
+			scheme = ColorSchemeDefault
+		}
+		if got.CustomAccent != tc.want || got.ColorScheme != scheme {
+			t.Errorf("%q normalized to %q, %q, want %q, %q", tc.input, got.ColorScheme, got.CustomAccent, scheme, tc.want)
+		}
+	}
+}
+
 func TestFileManagerModeDefaultsAndOverrides(t *testing.T) {
 	for _, tc := range []struct {
 		mode, desktop, mobile FileManagerMode

@@ -12,7 +12,6 @@ import (
 
 	"netdog/internal/brand"
 	"netdog/internal/domain"
-	"netdog/internal/theme"
 )
 
 const (
@@ -58,15 +57,15 @@ func (a *App) WindowOptions(platform string) mygo.WindowOptions {
 			// MyGo places regional AppKit glass below the UI renderer.
 			// Give it an opaque window background that matches our canvas,
 			// including when glass is enabled after the window is created.
-			opts.BackgroundColor = glassWindowBackground(a.Settings.ColorScheme)
+			opts.BackgroundColor = a.glassWindowBackground()
 		}
 	}
 	return opts
 }
 
-func glassWindowBackground(scheme domain.ColorScheme) string {
-	light, _ := theme.ForScheme(scheme, false, true)
-	dark, _ := theme.ForScheme(scheme, true, true)
+func (a *App) glassWindowBackground() string {
+	light, _ := schemeAppearance(a.Settings.ColorScheme, a.Settings.CustomAccent, false, true)
+	dark, _ := schemeAppearance(a.Settings.ColorScheme, a.Settings.CustomAccent, true, true)
 	bg, darkBG := light.Background, dark.Background
 	return fmt.Sprintf("light-dark(#%02x%02x%02x, #%02x%02x%02x)",
 		bg.R, bg.G, bg.B, darkBG.R, darkBG.G, darkBG.B)

@@ -48,7 +48,7 @@ func TestTerminalBackgroundReadabilityAndSolidFallback(t *testing.T) {
 			c := tt.Image().RGBAAt(50, 50)
 			return ui.RGB(c.R, c.G, c.B)
 		}
-		if bg := pixel(); bg == palette.Background || contrastRatio(b.muted(), bg) < 4.49 || contrastRatio(palette.Text, bg) < 4.49 {
+		if bg := pixel(); bg == palette.Background || theme.ContrastRatio(b.muted(), bg) < 4.49 || theme.ContrastRatio(palette.Text, bg) < 4.49 {
 			t.Fatalf("dark=%v: rendered image does not protect contrast: %+v", dark, bg)
 		}
 		tt.SetPreferences(ui.Preferences{HighContrast: true})

@@ -47,7 +47,7 @@ func TestColorSchemeSwitchInSettings(t *testing.T) {
 	app.Active = "live"
 	term := extensionTerminal(t, app, "live")
 	prefs := ui.Preferences{Accent: ui.Hex("#215ed3"), TextScale: 1.1}
-	tt := ui.NewTesterWith(app.View, 1000, 680, ui.TesterOptions{Preferences: prefs})
+	tt := ui.NewTesterWith(app.View, 1000, 760, ui.TesterOptions{Preferences: prefs})
 	before, beforeColors := app.theme, app.colors
 	assertSelection := func(selected string) {
 		t.Helper()
@@ -91,6 +91,77 @@ func TestColorSchemeSwitchInSettings(t *testing.T) {
 	tt.Frame()
 	if app.colors != beforeColors || app.theme.Accent != prefs.Accent {
 		t.Fatal("selecting the default palette did not restore the system accent")
+	}
+}
+
+func TestCustomColorSchemePicker(t *testing.T) {
+	for _, platform := range []string{"linux", "android", "ios"} {
+		t.Run(platform, func(t *testing.T) {
+			a := New()
+			t.Cleanup(a.CloseAll)
+			s, err := store.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := a.AttachStore(s); err != nil {
+				t.Fatal(err)
+			}
+			a.Settings.Language = domain.LanguageEnglish
+			width := 1000
+			if platform == "linux" {
+				a.WindowOptions(platform)
+				a.Section = SectionSettings
+			} else {
+				a.MobileWindowOptions(platform)
+				a.showMobilePage(mobileSettings)
+				width = 360
+			}
+			tt := ui.NewTesterWith(a.View, width, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			open := func() {
+				t.Helper()
+				if r, ok := tt.Find("Choose color"); !ok || r.Y+r.H > 690 {
+					tt.Scroll(float32(width-18), 505, 0, 470)
+				}
+				click("Choose color")
+			}
+			open()
+			if !tt.HasText("Light") || !tt.HasText("Dark") {
+				t.Fatal("the picker did not show both appearances")
+			}
+			click("Red")
+			click("Cancel")
+			if a.Settings.CustomAccent != "" || a.Settings.ColorScheme != domain.ColorSchemeDefault {
+				t.Fatal("discarding a draft changed the active scheme")
+			}
+			open()
+			click("Hex")
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type("#b061dc")
+			click("Apply")
+			if a.Settings.CustomAccent != "#b061dc" || a.Settings.ColorScheme != domain.ColorSchemeCustom ||
+				a.theme.Accent == theme.For(false).Accent {
+				t.Fatalf("the typed color did not take effect: %q, %q", a.Settings.CustomAccent, a.Settings.ColorScheme)
+			}
+			if loaded, found, err := s.Load(); err != nil || !found ||
+				loaded.Settings.CustomAccent != "#b061dc" || loaded.Settings.ColorScheme != domain.ColorSchemeCustom {
+				t.Fatalf("custom color was not saved: found=%v err=%v", found, err)
+			}
+			if err := a.SetColorScheme(domain.ColorSchemeForest); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			open()
+			click("Apply")
+			if a.Settings.CustomAccent != "#b061dc" || a.Settings.ColorScheme != domain.ColorSchemeCustom {
+				t.Fatal("the custom color did not survive switching to a preset")
+			}
+		})
 	}
 }
 

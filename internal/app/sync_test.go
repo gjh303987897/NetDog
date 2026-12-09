@@ -23,16 +23,18 @@ func TestPortableStateStripsSecrets(t *testing.T) {
 func TestSyncKeepsUIColorSchemeOnThisDevice(t *testing.T) {
 	app := New()
 	defer app.CloseAll()
-	app.Settings.ColorScheme = domain.ColorSchemeForest
+	app.Settings.ColorScheme = domain.ColorSchemeCustom
+	app.Settings.CustomAccent = "#12ab34"
 	app.Settings.InterfaceFont = domain.InterfaceFontInter
 	app.Settings.TerminalFont = domain.TerminalFontJetBrainsMonoNL
 	portable := app.portableState().Settings
-	if portable.ColorScheme != "" || portable.InterfaceFont != "" || portable.TerminalFont != "" {
+	if portable.ColorScheme != "" || portable.CustomAccent != "" || portable.InterfaceFont != "" || portable.TerminalFont != "" {
 		t.Fatal("appearance preferences were included in metadata sync")
 	}
-	incoming := store.State{Settings: domain.Settings{ColorScheme: domain.ColorSchemeAmber}}
+	incoming := store.State{Settings: domain.Settings{ColorScheme: domain.ColorSchemeCustom, CustomAccent: "#ff12ab"}}
 	app.applySyncedState(incoming, time.Unix(200, 0))
-	if app.Settings.ColorScheme != domain.ColorSchemeForest || app.Settings.InterfaceFont != domain.InterfaceFontInter ||
+	if app.Settings.ColorScheme != domain.ColorSchemeCustom || app.Settings.CustomAccent != "#12ab34" ||
+		app.Settings.InterfaceFont != domain.InterfaceFontInter ||
 		app.Settings.TerminalFont != domain.TerminalFontJetBrainsMonoNL {
 		t.Fatal("sync overwrote the device's appearance preferences")
 	}

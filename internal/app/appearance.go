@@ -70,13 +70,26 @@ func (a *App) SetUIStyle(style domain.UIStyle) error {
 func (a *App) SetColorScheme(scheme domain.ColorScheme) error {
 	unlock := a.lockStateIfNeeded()
 	defer unlock()
-	a.Settings.ColorScheme = domain.NormalizeColorScheme(scheme)
-	if a.Window != nil && a.macAppearance() && a.nativeGlass {
-		_ = a.Window.SetBackgroundColor(glassWindowBackground(a.Settings.ColorScheme))
+	return a.setColorScheme(scheme, a.Settings.CustomAccent)
+}
+
+func (a *App) setColorScheme(scheme domain.ColorScheme, accent string) error {
+	scheme = domain.NormalizeColorScheme(scheme)
+	accent = domain.NormalizeCustomAccent(accent)
+	if scheme == domain.ColorSchemeCustom && accent == "" {
+		scheme = domain.ColorSchemeDefault
 	}
-	err := a.persist()
+	before, oldAccent := a.Settings.ColorScheme, a.Settings.CustomAccent
+	a.Settings.ColorScheme, a.Settings.CustomAccent = scheme, accent
+	if err := a.persist(); err != nil {
+		a.Settings.ColorScheme, a.Settings.CustomAccent = before, oldAccent
+		return err
+	}
+	if a.Window != nil && a.macAppearance() && a.nativeGlass {
+		_ = a.Window.SetBackgroundColor(a.glassWindowBackground())
+	}
 	a.refresh()
-	return err
+	return nil
 }
 
 // Each navigation region owns exactly one Regular material. In particular,

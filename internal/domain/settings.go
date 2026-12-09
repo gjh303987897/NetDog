@@ -28,16 +28,31 @@ const (
 	ColorSchemeRose       ColorScheme = "rose"
 	ColorSchemeTerracotta ColorScheme = "terracotta"
 	ColorSchemeOlive      ColorScheme = "olive"
+	ColorSchemeCustom     ColorScheme = "custom"
 )
 
 func NormalizeColorScheme(scheme ColorScheme) ColorScheme {
 	switch scheme {
 	case ColorSchemeGraphite, ColorSchemeForest, ColorSchemeViolet, ColorSchemeAmber,
-		ColorSchemeOcean, ColorSchemeTeal, ColorSchemeRose, ColorSchemeTerracotta, ColorSchemeOlive:
+		ColorSchemeOcean, ColorSchemeTeal, ColorSchemeRose, ColorSchemeTerracotta, ColorSchemeOlive, ColorSchemeCustom:
 		return scheme
 	default:
 		return ColorSchemeDefault
 	}
+}
+
+// NormalizeCustomAccent validates stored RGB and RGBA values before rendering.
+func NormalizeCustomAccent(value string) string {
+	hex := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(value)), "#")
+	if len(hex) != 6 && len(hex) != 8 || strings.ContainsFunc(hex, func(r rune) bool {
+		return (r < '0' || r > '9') && (r < 'a' || r > 'f')
+	}) {
+		return ""
+	}
+	if len(hex) == 8 {
+		hex = strings.TrimSuffix(hex, "ff")
+	}
+	return "#" + hex
 }
 
 type InterfaceFont string
@@ -128,6 +143,7 @@ type Settings struct {
 	Language             string                      `json:"language,omitempty"`
 	ThemeMode            ThemeMode                   `json:"themeMode,omitempty"`
 	ColorScheme          ColorScheme                 `json:"colorScheme,omitempty"`
+	CustomAccent         string                      `json:"customAccent,omitempty"`
 	InterfaceFont        InterfaceFont               `json:"interfaceFont,omitempty"`
 	TerminalFont         TerminalFont                `json:"terminalFont,omitempty"`
 	UIStyle              UIStyle                     `json:"uiStyle,omitempty"`
@@ -213,6 +229,10 @@ func NormalizeSettings(settings Settings) Settings {
 	settings.Shortcuts = NormalizeShortcutOverrides(settings.Shortcuts)
 	settings.Language = NormalizeLanguage(settings.Language)
 	settings.ColorScheme = NormalizeColorScheme(settings.ColorScheme)
+	settings.CustomAccent = NormalizeCustomAccent(settings.CustomAccent)
+	if settings.ColorScheme == ColorSchemeCustom && settings.CustomAccent == "" {
+		settings.ColorScheme = ColorSchemeDefault
+	}
 	settings.InterfaceFont = NormalizeInterfaceFont(settings.InterfaceFont)
 	settings.TerminalFont = NormalizeTerminalFont(settings.TerminalFont)
 	settings.UIStyle = NormalizeUIStyle(settings.UIStyle)

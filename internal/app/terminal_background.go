@@ -12,6 +12,7 @@ import (
 	"netdog/internal/domain"
 	"netdog/internal/i18n"
 	"netdog/internal/store"
+	"netdog/internal/theme"
 )
 
 type terminalBackgroundImage struct {
@@ -99,7 +100,7 @@ func (img *terminalBackgroundImage) readableStrength(requested float32, bg, fg, 
 	low, high := img.low, img.high
 	low.R, low.G, low.B = min(bg.R, low.R), min(bg.G, low.G), min(bg.B, low.B)
 	high.R, high.G, high.B = max(bg.R, high.R), max(bg.G, high.G), max(bg.B, high.B)
-	fgTarget, mutedTarget := min(4.5, contrastRatio(fg, bg)), min(4.5, contrastRatio(muted, bg))
+	fgTarget, mutedTarget := min(4.5, theme.ContrastRatio(fg, bg)), min(4.5, theme.ContrastRatio(muted, bg))
 	safe := func(strength float32) bool {
 		lo, hi := mixBackdropColor(bg, low, strength), mixBackdropColor(bg, high, strength)
 		return backdropContrast(fg, lo, hi) >= fgTarget && backdropContrast(muted, lo, hi) >= mutedTarget
@@ -123,11 +124,11 @@ func backdropContrast(fg, lightnessLow, lightnessHigh ui.Color) float64 {
 	// If the range straddles the foreground's luminance, some intermediate
 	// shade could match it exactly.
 	black := ui.RGB(0, 0, 0)
-	l := contrastRatio(fg, black)
-	if contrastRatio(lightnessLow, black) <= l && l <= contrastRatio(lightnessHigh, black) {
+	l := theme.ContrastRatio(fg, black)
+	if theme.ContrastRatio(lightnessLow, black) <= l && l <= theme.ContrastRatio(lightnessHigh, black) {
 		return 1
 	}
-	return min(contrastRatio(fg, lightnessLow), contrastRatio(fg, lightnessHigh))
+	return min(theme.ContrastRatio(fg, lightnessLow), theme.ContrastRatio(fg, lightnessHigh))
 }
 
 func mixBackdropColor(base, image ui.Color, strength float32) ui.Color {

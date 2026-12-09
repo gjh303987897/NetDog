@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -21,6 +20,7 @@ type appearanceMotion struct {
 	from, current, target appearanceFrame
 	started, sampled      time.Time
 	scheme                domain.ColorScheme
+	customAccent          string
 }
 
 func (a *App) viewAppearance(c *ui.Context) theme.Palette {
@@ -37,17 +37,18 @@ func (a *App) viewAppearance(c *ui.Context) theme.Palette {
 	widgets, colors := a.appearanceWithPreferences(dark, prefs)
 	target := appearanceFrame{widgets, colors}
 	motion := ui.Local(c.Root(), "appearance-motion", func() appearanceMotion {
-		return appearanceMotion{target: target, current: target, scheme: a.themeScheme}
+		return appearanceMotion{target: target, current: target, scheme: a.themeScheme, customAccent: a.themeCustomAccent}
 	})
 	now := c.Now()
 	if motion.target != target {
-		if motion.target.theme.Dark != dark || motion.scheme != a.themeScheme {
+		if motion.target.theme.Dark != dark || motion.scheme != a.themeScheme || motion.customAccent != a.themeCustomAccent {
 			motion.from, motion.started = motion.current, now
 		} else {
 			// Preference and style changes take effect immediately.
 			motion.started = time.Time{}
 		}
 		motion.target, motion.scheme = target, a.themeScheme
+		motion.customAccent = a.themeCustomAccent
 		motion.sampled = time.Time{}
 	}
 	elapsed := now.Sub(motion.started)
@@ -107,29 +108,14 @@ func blendAppearance(from, to appearanceFrame, progress float32) appearanceFrame
 		// Interpolating opposite foregrounds through the changing canvas
 		// would make text disappear around the middle of the transition.
 		frame.Text, frame.TextMuted = next.Text, next.TextMuted
-		if contrastRatio(old.Text, colors.Panel) > contrastRatio(next.Text, colors.Panel) {
+		if theme.ContrastRatio(old.Text, colors.Panel) > theme.ContrastRatio(next.Text, colors.Panel) {
 			frame.Text, frame.TextMuted = old.Text, old.TextMuted
 			frame.Dark = old.Dark
 		}
 		frame.AccentText = next.AccentText
-		if contrastRatio(old.AccentText, frame.Accent) > contrastRatio(next.AccentText, frame.Accent) {
+		if theme.ContrastRatio(old.AccentText, frame.Accent) > theme.ContrastRatio(next.AccentText, frame.Accent) {
 			frame.AccentText = old.AccentText
 		}
 	}
 	return appearanceFrame{&frame, colors}
-}
-
-func contrastRatio(a, b ui.Color) float64 {
-	linear := func(n uint8) float64 {
-		s := float64(n) / 255
-		if s <= 0.04045 {
-			return s / 12.92
-		}
-		return math.Pow((s+0.055)/1.055, 2.4)
-	}
-	luminance := func(c ui.Color) float64 {
-		return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
-	}
-	l, r := luminance(a), luminance(b)
-	return (max(l, r) + 0.05) / (min(l, r) + 0.05)
 }
