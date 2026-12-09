@@ -62,23 +62,32 @@ const (
 	InterfaceFontSystem          InterfaceFont = ""
 	InterfaceFontInter           InterfaceFont = "inter"
 	InterfaceFontJetBrainsMonoNL InterfaceFont = "jetbrains-mono-nl"
-	TerminalFontSystem           TerminalFont  = ""
-	TerminalFontInter            TerminalFont  = "inter"
-	TerminalFontJetBrainsMonoNL  TerminalFont  = "jetbrains-mono-nl"
+	InterfaceFontSarasaFixedSC   InterfaceFont = "sarasa-fixed-sc"
+	InterfaceFontNotoSansSC      InterfaceFont = "noto-sans-sc"
+	InterfaceFontGeistSans       InterfaceFont = "geist-sans"
+	InterfaceFontGeistMono       InterfaceFont = "geist-mono"
+
+	TerminalFontSystem          = TerminalFont(InterfaceFontSystem)
+	TerminalFontInter           = TerminalFont(InterfaceFontInter)
+	TerminalFontJetBrainsMonoNL = TerminalFont(InterfaceFontJetBrainsMonoNL)
+	TerminalFontSarasaFixedSC   = TerminalFont(InterfaceFontSarasaFixedSC)
+	TerminalFontNotoSansSC      = TerminalFont(InterfaceFontNotoSansSC)
+	TerminalFontGeistSans       = TerminalFont(InterfaceFontGeistSans)
+	TerminalFontGeistMono       = TerminalFont(InterfaceFontGeistMono)
 )
 
 func NormalizeInterfaceFont(font InterfaceFont) InterfaceFont {
-	if font == InterfaceFontInter || font == InterfaceFontJetBrainsMonoNL {
+	switch font {
+	case InterfaceFontInter, InterfaceFontJetBrainsMonoNL, InterfaceFontSarasaFixedSC,
+		InterfaceFontNotoSansSC, InterfaceFontGeistSans, InterfaceFontGeistMono:
 		return font
+	default:
+		return InterfaceFontSystem
 	}
-	return InterfaceFontSystem
 }
 
 func NormalizeTerminalFont(font TerminalFont) TerminalFont {
-	if font == TerminalFontInter || font == TerminalFontJetBrainsMonoNL {
-		return font
-	}
-	return TerminalFontSystem
+	return TerminalFont(NormalizeInterfaceFont(InterfaceFont(font)))
 }
 
 // UIStyle selects control styling independently from light/dark appearance.

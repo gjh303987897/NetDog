@@ -8,16 +8,27 @@ import (
 	"netdog/internal/i18n"
 )
 
+var bundledFonts = []struct {
+	choice domain.InterfaceFont
+	label  string
+	load   func() (string, error)
+}{
+	{domain.InterfaceFontInter, "Inter", fonts.Inter},
+	{domain.InterfaceFontJetBrainsMonoNL, "JetBrains Mono NL", fonts.JetBrainsMonoNL},
+	{domain.InterfaceFontSarasaFixedSC, "Sarasa Fixed SC", fonts.SarasaFixedSC},
+	{domain.InterfaceFontNotoSansSC, "Noto Sans SC", fonts.NotoSansSC},
+	{domain.InterfaceFontGeistSans, "Geist Sans", fonts.GeistSans},
+	{domain.InterfaceFontGeistMono, "Geist Mono", fonts.GeistMono},
+}
+
 func bundledFontFamily(choice string) (family, label string, err error) {
-	switch choice {
-	case string(domain.InterfaceFontInter):
-		family, err = fonts.Inter()
-		label = "Inter"
-	case string(domain.TerminalFontJetBrainsMonoNL):
-		family, err = fonts.JetBrainsMonoNL()
-		label = "JetBrains Mono NL"
+	for _, font := range bundledFonts {
+		if string(font.choice) == choice {
+			family, err = font.load()
+			return family, font.label, err
+		}
 	}
-	return family, label, err
+	return "", "", nil
 }
 
 func interfaceFontFamily(choice domain.InterfaceFont) string {
@@ -32,6 +43,10 @@ func terminalFontFamily(choice domain.TerminalFont) string {
 		return family + ", monospace"
 	}
 	return "monospace"
+}
+
+func proportionalTerminalFont(choice domain.TerminalFont) bool {
+	return choice == domain.TerminalFontInter || choice == domain.TerminalFontNotoSansSC || choice == domain.TerminalFontGeistSans
 }
 
 func (a *App) fontSettings(c *ui.Context) {
@@ -59,8 +74,12 @@ func (a *App) fontSettings(c *ui.Context) {
 }
 
 func (a *App) selectFont(c *ui.Context, choice *string, label string) bool {
-	return a.selectValue(c, choice, []string{"", string(domain.InterfaceFontInter), string(domain.TerminalFontJetBrainsMonoNL)},
-		[]string{"System default", "Inter", "JetBrains Mono NL"}, label).FillWidth().Changed()
+	values, labels := []string{""}, []string{"System default"}
+	for _, font := range bundledFonts {
+		values = append(values, string(font.choice))
+		labels = append(labels, font.label)
+	}
+	return a.selectValue(c, choice, values, labels, label).FillWidth().Changed()
 }
 
 func (a *App) interfaceFontSetting(c *ui.Context) {
@@ -70,7 +89,7 @@ func (a *App) interfaceFontSetting(c *ui.Context) {
 		if a.selectFont(c.Key("interface-font-choice"), &choice, "Choose interface font") {
 			font := domain.NormalizeInterfaceFont(domain.InterfaceFont(choice))
 			if _, label, err := bundledFontFamily(string(font)); err != nil {
-				a.setNotice(notificationError, i18n.M("Could not load the font %s.", label))
+				a.setNotice(notificationError, i18n.M("Could not load the font %s.", a.T(label)))
 			} else {
 				a.Settings.InterfaceFont = font
 				_ = a.persist()
@@ -87,7 +106,7 @@ func (a *App) terminalFontSetting(c *ui.Context) {
 		if a.selectFont(c.Key("terminal-font-choice"), &choice, "Choose terminal font") {
 			font := domain.NormalizeTerminalFont(domain.TerminalFont(choice))
 			if _, label, err := bundledFontFamily(string(font)); err != nil {
-				a.setNotice(notificationError, i18n.M("Could not load the font %s.", label))
+				a.setNotice(notificationError, i18n.M("Could not load the font %s.", a.T(label)))
 			} else if font != a.Settings.TerminalFont {
 				family := terminalFontFamily(font)
 				a.Settings.TerminalFont = font
@@ -123,6 +142,12 @@ func (a *App) bundledFontLicenses(c *ui.Context) {
 					ui.Text(c, fonts.InterLicense).Selectable()
 					ui.Text(c, "JetBrains Mono NL").Bold()
 					ui.Text(c, fonts.JetBrainsMonoNLLicense).Selectable()
+					ui.Text(c, a.T("Sarasa Fixed SC")).Bold()
+					ui.Text(c, fonts.SarasaFixedSCLicense).Selectable()
+					ui.Text(c, "Noto Sans SC").Bold()
+					ui.Text(c, fonts.NotoSansSCLicense).Selectable()
+					ui.Text(c, "Geist Sans / Geist Mono").Bold()
+					ui.Text(c, fonts.GeistLicense).Selectable()
 				})
 			})
 			if ui.Button(c, a.T("Close")).AlignSelf(ui.End).Clicked() {

@@ -55,8 +55,10 @@ func TestFontSettingsSelectIndependently(t *testing.T) {
 				t.Fatalf("interface font selection affected the terminal or did not load Inter: %q", a.theme.Font)
 			}
 			click("Bundled font licenses")
-			if !tt.HasText("The Inter Project Authors") || !tt.HasText("The JetBrains Mono Project Authors") {
-				t.Fatal("the bundled licenses are missing their copyright notices")
+			for _, notice := range []string{"The Inter Project Authors", "The JetBrains Mono Project Authors", "Renzhi Li", "2014-2021 Adobe", "The Geist Project Authors"} {
+				if !tt.HasText(notice) {
+					t.Errorf("the bundled licenses are missing %q", notice)
+				}
 			}
 			click("Close")
 

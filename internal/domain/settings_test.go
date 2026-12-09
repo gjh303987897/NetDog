@@ -15,6 +15,10 @@ func TestNormalizeFontSettings(t *testing.T) {
 		{Settings{}, InterfaceFontSystem, TerminalFontSystem},
 		{Settings{InterfaceFont: InterfaceFontInter, TerminalFont: TerminalFontJetBrainsMonoNL}, InterfaceFontInter, TerminalFontJetBrainsMonoNL},
 		{Settings{InterfaceFont: InterfaceFontJetBrainsMonoNL, TerminalFont: TerminalFontInter}, InterfaceFontJetBrainsMonoNL, TerminalFontInter},
+		{Settings{InterfaceFont: InterfaceFontSarasaFixedSC, TerminalFont: TerminalFontNotoSansSC}, InterfaceFontSarasaFixedSC, TerminalFontNotoSansSC},
+		{Settings{InterfaceFont: InterfaceFontNotoSansSC, TerminalFont: TerminalFontSarasaFixedSC}, InterfaceFontNotoSansSC, TerminalFontSarasaFixedSC},
+		{Settings{InterfaceFont: InterfaceFontGeistSans, TerminalFont: TerminalFontGeistMono}, InterfaceFontGeistSans, TerminalFontGeistMono},
+		{Settings{InterfaceFont: InterfaceFontGeistMono, TerminalFont: TerminalFontGeistSans}, InterfaceFontGeistMono, TerminalFontGeistSans},
 		{Settings{InterfaceFont: "unknown", TerminalFont: "unknown"}, InterfaceFontSystem, TerminalFontSystem},
 	} {
 		got := NormalizeSettings(test.settings)

@@ -492,7 +492,7 @@ func (a *App) mobileTerminalView(c *ui.Context, id string, term *mobileTerminal,
 			term.offset = max(0, min(term.history, term.offset+step))
 			term.drag -= float32(step) * lh
 		}
-		drawMobileTerminal(surface, term.session, font, a.Settings.TerminalFont == domain.TerminalFontInter, connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
+		drawMobileTerminal(surface, term.session, font, proportionalTerminalFont(a.Settings.TerminalFont), connected, func() int { return term.offset }, func(frame mobileterm.Frame) {
 			term.history, term.offset = frame.History, frame.Offset
 		}, a.terminalInlineLookup(id), &backdrop)
 		a.terminalConnectionOverlay(c, id)

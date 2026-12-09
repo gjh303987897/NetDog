@@ -843,6 +843,7 @@
   "Choose interface font": "选择界面字体",
   "Choose terminal font": "选择终端字体",
   "System default": "系统默认",
+  "Sarasa Fixed SC": "Sarasa Fixed SC（更纱等宽）",
   "Bundled font licenses": "内置字体许可",
   "Could not load the font %s.": "无法加载字体 %s。",
   "Interface style": "界面样式",
